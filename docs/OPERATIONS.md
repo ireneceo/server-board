@@ -58,6 +58,14 @@ When: forgot the password · lost the phone with the authenticator (and no backu
 - Final approver — with backup codes: type one in the authenticator field (each works once) → then run 5 to register the authenticator on the new phone · without: 5
 - Member — the final approver sends a new **Sign-in link** from their row → they register the new phone and set the password again (old authenticator, backup codes and sessions stop working). If urgent, «Sign out» first
 
+### 6-1. Authenticator code keeps failing (phone still there · backup codes never written down)
+Once the password is right, the sign-in screen (board and dev-site gate) lists the steps below. For members, the final approver sees «code wrong N times (last time)» in row ④ of their entry in ⚙ Team & roles and, if the clock is the cause, **«their phone clock is about N min fast/slow»** (deliberately not on the sign-in screen — it would confirm to someone who knows the password which code will pass minutes later).
+1. Turn on **automatic** date & time in the phone settings and enter the new code — usually that is it. (Android: Settings → Date & time → Automatic · iPhone: Settings → General → Date & Time → Set Automatically. Google Authenticator on Android also has ⋮ → Settings → Time correction → Sync now.)
+2. No clock message — make sure they read the **«Server Board · server name»** entry (not another server or service). If several have the same name, use the most recently added one — leftovers from opening the link several times.
+3. With a backup code: use one, then members follow step 4 and the main final approver section 5 to register again.
+4. Nothing works (no backup codes) — **member**: the final approver presses ③ **«Make new invitation»** in their row and sends it 1:1 → the link registers password and app from scratch (no backup code needed · delete the old «Server Board · server name» entry first) → the wrong-code record and the 15-minute lock are cleared too. Tell them to write down the 10 backup codes this time. **Main final approver**: section 5, `dev recover`.
+- Clock offset is detected only within ±10 minutes (team screen only · beyond that just «wrong N times»). Detecting it never lets the code in — the clock has to be fixed.
+
 ## 7. Right after installing (server-wide)
 ✔ First setup through the SSH tunnel · phone sign-in over Tailscale with the authenticator — done on a real server (2026-10-29)
 While the final approver has no password, the first-setup screen appears only in a browser opened through **the board account's SSH tunnel** (`ssh -L <port>:127.0.0.1:<port> …`). If you will only use a phone or Tailscale, do the first setup with the link from `dev recover` in a server terminal.
@@ -123,7 +131,10 @@ To change a board's port (on that server, owner):
 
 ## 13. Build from a design doc — continuous development (per project · final approver)
 Give one design doc; the board splits it into steps, develops them one after another, and stops only where planned. Design and review: `AUTO_DEV_PLAN.md` section 6 on the origin server.
-1. Project card «📐 Build from a design doc» → a doc path inside the project folder (e.g. `docs/design.md`) · sessions per day (default 4) → «Plan it».
+1. Project card «📐 Build from a design doc» → pick the design (no typing paths) · sessions per day (default 4) → «Plan it».
+   - **📎 File** (default): one design doc (md, txt or pdf — save Word/HWP as PDF) + optional reference images. A read-only copy goes to the plan's `design/` folder (git-ignored) and the plan uses it.
+   - **💬 Session**: pick a session from the last 14 days that made the design; the documents it wrote are listed → pick one (copied). If it wrote none, «Use this conversation as the design» — the planning session writes only what was settled into a «Confirmed design» section at the top of `plan.md` (open points go to the approval card), and step sessions never read the raw conversation. «📐 Build from this design» on an expanded finished session opens the same box with it preselected.
+   - **📄 Doc**: the project's documents (8 most recent · search). The original is used, so if it changes, development stops.
 2. A planning session writes `.claude/programs/<id>/plan.md` and `plan.json` (per step: doc section, scope, pass condition, confirm or not, safe to ship or not). Open decisions (gaps in the doc, DB shape, permissions) are collected into the approval card, not asked mid-way.
 3. «Dev plan approval» card at the top — «✓ Approve and start» (decisions as recommended) or «✎ Ask for changes» (the same planning session revises it). If the doc or plan files change after approval, development stops.
 4. Each step runs in a new session. The board judges the step by reading only: first report line ✅ with no «not verified» · a commit since the step started · no new uncommitted files · changed files inside the step scope · no open question card from that session · «단계 n 통과» in `progress.md`. The board never runs commands written in the plan.
@@ -131,6 +142,14 @@ Give one design doc; the board splits it into steps, develops them one after ano
 6. Confirm-point steps (money, login/permissions, outbound messages, public URLs, deletion/data moves, leaving the approved DB shape, a fork the doc doesn't answer) wait for «▶ Next step». New screens don't stop — they go to «Where to check».
 7. When a not-safe-to-ship step (safe=false) starts, deploys for that project are held; they are released when a safe step passes. Ending a plan keeps the hold — lift it if the code is fine.
 8. Maintenance tasks that were waiting go first between steps (up to 6 h). «Run now» and the deploy button always come first. One running plan per project.
+
+## 14. Development progress (project card «📊 Progress»)
+Per project: a «done/total» bar for each design track in progress · one line on where things stand · up to 3 key issues. Basis: `PROGRESS_VIEW_PLAN.md` on the origin server (independent reviewer's design opinion).
+- **No project-wide %** — the work-log documents have no «total», so any such number would be false precision.
+- Two kinds of track: **Verified** (a «Build from a design doc» plan — steps the board passed from git facts) · **Self-reported** (`.claude/progress.json`, updated by the project session at dev-done — a step counts only with a commit that exists in git; others are shown as «not counted»).
+- A track without settled scope shows «No scope» and no bar. If the session has not updated it for over 14 days the box dims and says «Stale».
+- The board only reads the file (no AI re-assessment · no cost). Field contract: SERVER-GUIDE section 4.
+- Team members see self-reported tracks only (plans are owner-only).
 
 ## To be added (next stages)
 Key and password rotation · incident response (block → stop → revoke/rotate → keep evidence → restore) · backup and restore (code rollback vs database restore, restore drills) · what changes after OS account separation

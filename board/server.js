@@ -76,6 +76,7 @@ const GATE_NAME_RE = new RegExp('^\\/(' + CMD.deploy + '|' + CMD.devdone + ')');
 const DEPLOY_NAME_RE = new RegExp('^\\/' + CMD.deploy);
 const runner = require('./deploy-runner');
 const PRG = require('./program');   // 설계 문서 → 자동 연속 개발 (AUTO_DEV_PLAN.md 6절)
+const PGV = require('./progress');   // 솔루션 개발 진행 안내 — 묶음별 «몇 중 몇» (PROGRESS_VIEW_PLAN.md)
 const backup = require('./backup');
 const auth = require('./auth');
 const gate = require('./gate');
@@ -1485,63 +1486,94 @@ function pendingQuestionRaw(id) {
 }
 
 /** 대화 내용 — 사람 글과 Claude 글만 (도구 실행 기록은 뺀다). 내부 형식이라 실패하면 null */
-const msgCache = new Map();   // 파일 → { k, v }
-function readMessages(file, limit = 80) {
+const msgCache = new Map();   // 파일 → { ino, size, out, rest, skip }
+const MSG_KEEP = 400, MSG_CHUNK = 1024 * 1024, MSG_LINE_MAX = 8 * 1024 * 1024, MSG_BIG_LINE = 64 * 1024;
+const TOOL_RESULT_MARK = Buffer.from('"type":"tool_result"');
+function readMessages(file, limit = 300) {
   try {
-    const st = fs.statSync(file); const k = st.mtimeMs + ':' + st.size;
-    const c = msgCache.get(file);
-    if (c && c.k === k) return c.v;
-    const v = readMessagesRaw(file, limit, st.size);
-    if (msgCache.size > 30) msgCache.delete(msgCache.keys().next().value);
-    msgCache.set(file, { k, v });
-    return v;
+    const st = fs.statSync(file);
+    let c = msgCache.get(file);
+    if (!c || c.ino !== st.ino || st.size < c.size) c = { ino: st.ino, size: 0, out: [], rest: [], restLen: 0, skip: false };
+    if (st.size > c.size) {
+      msgScan(file, c, st.size);
+      msgCache.delete(file);
+      if (msgCache.size >= 30) msgCache.delete(msgCache.keys().next().value);
+      msgCache.set(file, c);
+    } else if (!msgCache.has(file)) msgCache.set(file, c);
+    return c.out.slice(-limit);
   } catch (_) { return null; }
 }
-const MSG_TAIL = 3 * 1024 * 1024;
-function readMessagesRaw(file, limit, size) {
+// 파일의 c.size ~ size 를 1MB 조각으로 읽어 줄마다 처리 — 끝나지 않은 마지막 줄은 다음 번에 잇는다.
+//   큰 명령 결과 줄(64KB 넘고 tool_result)은 해석하지 않고 건너뛴다 · 8MB 넘는 줄은 통째로 버린다(메모리)
+function msgScan(file, c, size) {
+  const fd = fs.openSync(file, 'r');
   try {
-    let lines = readSlice(file, true, MSG_TAIL).split('\n');
-    if (size > MSG_TAIL) lines = lines.slice(1);   // 잘린 첫 줄은 버린다
-    const out = [];
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let o; try { o = JSON.parse(line); } catch (_) { continue; }
-      if (o.isSidechain) continue;
-      const m = o.message;
-      if (!m) continue;
-      if (o.type === 'user' && m.role === 'user') {
-        let t = textOf(m).trim();
-        // «/개발시작» 같은 명령은 펼쳐진 원문(수십 줄)이 들어온다 — 명령 이름만 남긴다
-        const cmd = t.match(/<command-name>([^<]+)<\/command-name>/);
-        if (cmd) { out.push({ who: 'owner', at: o.timestamp || null, text: cmd[1].trim() + K('  (명령)', '  (command)') }); continue; }
-        if (o.isMeta) continue;                    // 명령이 펼친 안내문 등 — 사람이 쓴 글 아님
-        const bin = t.match(/^<bash-input>([\s\S]*?)<\/bash-input>/);
-        if (bin) { out.push({ who: 'owner', bash: true, at: o.timestamp || null, text: '! ' + bin[1].trim().slice(0, 1500) }); continue; }
-        if (!t || t.startsWith('<')) continue;   // 시스템이 넣은 글·명령 결과는 뺀다
-        const sys = /^(Another Claude session sent a message|\[SYSTEM|\[Subagent|\[상황판 |\[Board )/.test(t) || /<task-notification>|<agent-message/.test(t);
-        out.push({ who: sys ? 'system' : 'owner', at: o.timestamp || null, text: (sys ? K('(자동 알림) ', '(auto notice) ') : '') + t.slice(0, 6000) });
-      } else if (o.type === 'assistant' && m.role === 'assistant') {
-        let t = textOf(m).trim();
-        if (Array.isArray(m.content)) {
-          for (const b of m.content) {
-            if (b && b.type === 'tool_use' && b.name === 'AskUserQuestion' && b.input && Array.isArray(b.input.questions)) {
-              const q = b.input.questions.map((qq) => K('⏸ 질문: ', '⏸ Question: ') + (qq.question || '') + '\n' +
-                (qq.options || []).map((op, i) => `  ${i + 1}) ${op.label}${op.description ? ' — ' + op.description : ''}`).join('\n')).join('\n\n');
-              t = (t ? t + '\n\n' : '') + q + K('\n\n(아래 칸에 답을 적어 보내세요 — 번호나 선택지 이름)', '\n\n(Type your answer below — the number or the option name)');
-            }
-          }
+    const buf = Buffer.alloc(MSG_CHUNK);
+    let pos = c.size;
+    while (pos < size) {
+      const n = fs.readSync(fd, buf, 0, Math.min(MSG_CHUNK, size - pos), pos);
+      if (n <= 0) break;
+      pos += n;
+      let from = 0;
+      for (;;) {
+        const nl = buf.indexOf(10, from);
+        const end = nl < 0 || nl >= n ? n : nl;
+        if (!c.skip) {
+          c.rest.push(Buffer.from(buf.subarray(from, end))); c.restLen += end - from;
+          if (c.restLen > MSG_LINE_MAX) { c.rest = []; c.restLen = 0; c.skip = true; }
         }
-        if (!t) continue;
-        const prev = out[out.length - 1];
-        // 한 답이 여러 조각으로 저장된다 — 이어진 Claude 글은 한 말풍선: 마지막 조각 = 보고(text), 앞 조각들 = 진행 메모(notes)
-        if (prev && prev.who === 'claude') {
-          prev.notes.push(prev.text); if (prev.notes.length > 40) prev.notes.shift();
-          prev.text = t.slice(0, 12000); prev.at = o.timestamp || prev.at;
-        } else out.push({ who: 'claude', at: o.timestamp || null, text: t.slice(0, 12000), notes: [] });
+        if (end === n) break;          // 줄이 조각 끝을 넘어감 — 다음 조각에서 잇기
+        if (!c.skip) { const line = c.rest.length === 1 ? c.rest[0] : Buffer.concat(c.rest); msgLine(line, c.out); }
+        c.rest = []; c.restLen = 0; c.skip = false;
+        from = nl + 1;
       }
     }
-    return out.slice(-limit);
-  } catch (_) { return null; }
+    c.size = pos;
+  } finally { fs.closeSync(fd); }
+  if (c.out.length > MSG_KEEP + 100) c.out.splice(0, c.out.length - MSG_KEEP);
+}
+// 한 말풍선 글자 상한 — 넘으면 잘린 것을 알린다(말없이 잘리면 «다 안 나옴» 으로 보임)
+function msgCut(t, n) { return t.length > n ? t.slice(0, n) + K('\n\n…(글이 길어 여기까지만 보여요 — 전체는 터미널에서 이 방을 열면 보여요)', '\n\n…(long message, shown up to here — open this session in the terminal for the rest)') : t; }
+function msgLine(lineBuf, out) {
+  if (lineBuf.length < 2) return;
+  if (lineBuf.length > MSG_BIG_LINE && lineBuf.indexOf(TOOL_RESULT_MARK) >= 0) return;   // 큰 명령 결과 — 말풍선 아님
+  const line = lineBuf.toString('utf8');
+  try {
+    let o; try { o = JSON.parse(line); } catch (_) { return; }
+    if (o.isSidechain) return;
+    const m = o.message;
+    if (!m) return;
+    if (o.type === 'user' && m.role === 'user') {
+      let t = textOf(m).trim();
+      // «/개발시작» 같은 명령은 펼쳐진 원문(수십 줄)이 들어온다 — 명령 이름만 남긴다
+      const cmd = t.match(/<command-name>([^<]+)<\/command-name>/);
+      if (cmd) { out.push({ who: 'owner', at: o.timestamp || null, text: cmd[1].trim() + K('  (명령)', '  (command)') }); return; }
+      if (o.isMeta) return;                    // 명령이 펼친 안내문 등 — 사람이 쓴 글 아님
+      const bin = t.match(/^<bash-input>([\s\S]*?)<\/bash-input>/);
+      if (bin) { out.push({ who: 'owner', bash: true, at: o.timestamp || null, text: '! ' + bin[1].trim().slice(0, 1500) }); return; }
+      if (!t || t.startsWith('<')) return;   // 시스템이 넣은 글·명령 결과는 뺀다
+      const sys = /^(Another Claude session sent a message|\[SYSTEM|\[Subagent|\[상황판 |\[Board )/.test(t) || /<task-notification>|<agent-message/.test(t);
+      out.push({ who: sys ? 'system' : 'owner', at: o.timestamp || null, text: (sys ? K('(자동 알림) ', '(auto notice) ') : '') + msgCut(t, 6000) });
+    } else if (o.type === 'assistant' && m.role === 'assistant') {
+      let t = textOf(m).trim();
+      if (Array.isArray(m.content)) {
+        for (const b of m.content) {
+          if (b && b.type === 'tool_use' && b.name === 'AskUserQuestion' && b.input && Array.isArray(b.input.questions)) {
+            const q = b.input.questions.map((qq) => K('⏸ 질문: ', '⏸ Question: ') + (qq.question || '') + '\n' +
+              (qq.options || []).map((op, i) => `  ${i + 1}) ${op.label}${op.description ? ' — ' + op.description : ''}`).join('\n')).join('\n\n');
+            t = (t ? t + '\n\n' : '') + q + K('\n\n(아래 칸에 답을 적어 보내세요 — 번호나 선택지 이름)', '\n\n(Type your answer below — the number or the option name)');
+          }
+        }
+      }
+      if (!t) return;
+      const prev = out[out.length - 1];
+      // 한 답이 여러 조각으로 저장된다 — 이어진 Claude 글은 한 말풍선: 마지막 조각 = 보고(text), 앞 조각들 = 진행 메모(notes)
+      if (prev && prev.who === 'claude') {
+        prev.notes.push(prev.text); if (prev.notes.length > 40) prev.notes.shift();
+        prev.text = msgCut(t, 12000); prev.at = o.timestamp || prev.at;
+      } else out.push({ who: 'claude', at: o.timestamp || null, text: msgCut(t, 12000), notes: [] });
+    }
+  } catch (_) { /* 깨진 줄 — 건너뜀 */ }
 }
 
 /**
@@ -3359,6 +3391,7 @@ async function buildBoard0(gen) {
         .concat(!holdingRooms(rooms, p.key, now).length && wokeRecently(p.key, now, rooms) ? [K('다음 일을 막 시작했어요 — 방이 목록에 잡히는 중(몇 초)', 'Next task just started — waiting for it to appear in the list (a few seconds)')] : []),
       runner: runner.conf(p) ? runner.summary(p) : null,
       backup: backupView(p, st, rooms),
+      progress: PGV.view(p, Object.values(st.programs || {}).filter((g) => g.project === p.key && (PROG_LIVE.has(g.status) || g.status === 'stopped')), now),   // 📊 진행 — 설계 묶음별 몇 중 몇 · 지금 위치 · 이슈 3개
       devdone: p.noDevDone ? null : devdoneState(st, rooms, p.key, now),
       prodDeploy: p.prodMarker ? Object.assign({}, (st.prodSeen || {})[p.key] || {}, prodErr[p.key] ? { error: prodErr[p.key].error } : {}) : null,
       ...devInfo[p.key] })),
@@ -4315,6 +4348,7 @@ function inqReplyTask(proj, x, opt) {
 /** 팀원·보기 전용에게 보낼 상황판 자료 — 맡은 솔루션 것만 */
 function scopeBoard(out, who) {
   if (!isOwner(who) && out && out.programs) out = Object.assign({}, out, { programs: [] });   // 개발 계획 칸은 주인만
+  if (!isOwner(who) && out && Array.isArray(out.projects)) out = Object.assign({}, out, { projects: out.projects.map((p) => p && p.progress && p.progress.tracks ? Object.assign({}, p, { progress: Object.assign({}, p.progress, { tracks: p.progress.tracks.filter((t) => t.kind !== 'machine') }) }) : p) });   // 📊 진행의 개발 계획 묶음도 주인만
   if (!isOwner(who) && CONFIG.filesTeam !== true) {   // 📥 방이 내준 파일 단추는 주인 화면에만(기본) — 설정 filesTeam
     const nf = (x) => x && x.files ? Object.assign({}, x, { files: [] }) : x;
     out = Object.assign({}, out, { rooms: (out.rooms || []).map(nf) }, Array.isArray(out.completed) ? { completed: out.completed.map(nf) } : {});
@@ -4945,6 +4979,67 @@ async function findRoom(id, anyFolder) {
   return { a, proj };
 }
 
+// ── 개발 계획 설계 자료 — 어디서 가져오나 ──
+//   src.kind: file(📎 올린 주 문서 + 참고 첨부) · room(그 방이 쓴 문서) · talk(그 방 대화) → 계획 폴더 design/ 에 복사본
+//             doc(📄 솔루션 문서 — 원본 참조, 바뀌면 멈춤 그대로)
+//   → { doc, src } | { err }
+function progLabel(p) { return (p.src && p.src.label) || p.doc; }
+async function progSource(proj, pid, src, who) {
+  src = src || {};
+  const kind = String(src.kind || '');
+  if (kind === 'doc') {
+    const doc = PRG.cleanDoc(proj, src.doc);
+    if (!doc) return { err: K('그 문서를 찾지 못했어요 — 목록에서 다시 골라 주세요', 'Document not found — pick it from the list again') };
+    if (PRG.docRefuse(doc, fs.statSync(path.join(proj.dir, doc)).size)) return { err: K(PRG.docRefuse(doc, fs.statSync(path.join(proj.dir, doc)).size), 'Design docs must be md, txt or pdf (≤300KB text, ≤10MB PDF)') };
+    return { doc, src: { kind, label: path.basename(doc) } };
+  }
+  if (kind === 'file') {
+    const ids = [String(src.main || '')].concat(Array.isArray(src.refs) ? src.refs.map(String) : []).filter(Boolean);
+    if (!src.main) return { err: K('설계 문서 파일(md·txt·pdf)을 올려 주세요', 'Upload the design doc (md, txt or pdf)') };
+    const r = attachResolve(proj.key, ids, who);
+    if (r.err) return { err: r.err };
+    const main = r.list[0], why = PRG.docRefuse(main.name, main.size);
+    if (why) return { err: K(why, 'Design docs must be md, txt or pdf (≤300KB text, ≤10MB PDF) — save Word/HWP as PDF') };
+    try {
+      const doc = PRG.designCopy(proj, pid, main.file, main.name);
+      for (const a of r.list.slice(1)) PRG.designCopy(proj, pid, a.file, a.name);
+      return { doc, src: { kind, label: main.name, refs: r.list.length - 1 } };
+    } catch (e) { return { err: K('파일을 계획 폴더에 옮기지 못했어요: ', 'Could not copy the file: ') + (e.code || e.message) }; }
+  }
+  if (kind === 'room' || kind === 'talk') {
+    const f = await findRoom(String(src.room || ''));
+    if (f.error) return { err: f.error[1] };
+    if (!f.proj || f.proj.key !== proj.key) return { err: K('다른 솔루션의 작업방이에요', 'That session belongs to another project') };
+    const tp = transcriptPath(f.a.cwd, f.a.sessionId), rname = String(f.a.name || f.a.id).replace(/\s+/g, ' ').slice(0, 80);
+    try {
+      if (kind === 'room') {
+        const hit = PRG.roomDocs(proj, tp).find((x) => x.path === String(src.file || '') && PRG.cleanDoc(proj, x.path) === x.path);   // 링크로 밖을 가리키는 문서 거절 (Fable 완료 검증 ④)
+        if (!hit) return { err: K('그 방이 쓴 문서가 아니거나 없어졌어요 — 다시 골라 주세요', 'Not a document that session wrote — pick again') };
+        const doc = PRG.designCopy(proj, pid, path.join(proj.dir, hit.path), path.basename(hit.path));
+        return { doc, src: { kind, label: path.basename(hit.path), from: hit.path, room: f.a.id, roomName: rname } };
+      }
+      const t = PRG.roomTalk(tp, rname);
+      if (t.n < 2) return { err: K('그 방 대화를 읽지 못했어요(대화가 거의 없음)', 'Could not read that session\'s conversation') };
+      const doc = PRG.designWrite(proj, pid, 'room-' + f.a.id + '.md', t.text);
+      return { doc, src: { kind, label: K('«' + rname + '» 방 대화', 'Session «' + rname + '» conversation'), room: f.a.id, roomName: rname } };
+    } catch (e) { return { err: K('설계 자료를 만들지 못했어요: ', 'Could not prepare the design source: ') + (e.code || e.message) }; }
+  }
+  return { err: K('설계 자료를 골라 주세요', 'Choose a design source') };
+}
+/** 고르기 목록 — 최근 14일 그 솔루션 작업방 · 솔루션 문서 · (room 을 주면) 그 방이 쓴 문서 */
+async function progSources(proj, roomId) {
+  if (roomId) {
+    const f = await findRoom(roomId);
+    if (f.error || !f.proj || f.proj.key !== proj.key) return { ok: false, message: K('그 방을 찾지 못했어요', 'Session not found') };
+    return { ok: true, roomDocs: PRG.roomDocs(proj, transcriptPath(f.a.cwd, f.a.sessionId)) };
+  }
+  const since = Date.now() - 14 * 864e5;
+  const rooms = ((cache.data && cache.data.rooms) || []).filter((r) => r.project === proj.key && r.kind === 'background' && r.id && (r.lastActivity || r.startedAt || 0) >= since)
+    .sort((a, b) => (b.lastActivity || b.startedAt || 0) - (a.lastActivity || a.startedAt || 0)).slice(0, 40)
+    .map((r) => ({ id: r.id, name: r.name, at: r.lastActivity || r.startedAt || null, status: r.status && r.status.code, report: String(r.lastReport || '').split('\n').map((x) => x.trim()).find(Boolean) || '' }))
+    .map((r) => Object.assign(r, { report: r.report.slice(0, 140) }));
+  return { ok: true, rooms, docs: PRG.listDocs(proj, 400) };
+}
 //
 //   body.when: 'after' = 지금 방이 끝나면 다른 대기 일보다 먼저 · 'park' = 일하는 방을 저장하고 멈추게 한 뒤 바로 · 'now' = 그대로 지금(겹침 위험)
 //   처리했으면(응답을 보냈으면) true, 지금 바로 실행해야 하면 false
@@ -6516,21 +6611,28 @@ async function handleAction(req, res, url, who) {
   // 개발 계획 — 넣기 { project, doc, limit? } · /api/programs/:pid/(approve|next|pause|resume|stop|revise|unhold) — 주인만(permit 기본 거절)
   const mpg = url.match(/^\/api\/programs(?:\/(g[0-9a-z]{6,20})\/(approve|next|pause|resume|stop|revise|unhold))?$/);
   if (mpg) {
-    const st = loadState(); const now = new Date().toISOString();
+    const now = new Date().toISOString();
     if (!mpg[1]) {
       const proj = loadProjects().find((x) => x.key === body.project);
       if (!proj) return send(res, 400, { ok: false, message: K('솔루션을 골라 주세요', 'Choose a project') });
-      const doc = PRG.cleanDoc(proj, body.doc);
-      if (!doc) return send(res, 400, { ok: false, message: K('설계 문서는 ' + proj.dir + ' 안의 파일 경로로 적어 주세요(예: docs/설계.md)', 'Give a file path inside ' + proj.dir) });
-      const live = Object.values(st.programs).find((x) => x.project === proj.key && (PROG_LIVE.has(x.status) || x.status === 'stopped'));   // 멈춘 계획도 하나로 셈 — 이어 가면 둘이 돌게 됨 (Fable 완료 검증 ⑤)
-      if (live) return send(res, 409, { ok: false, message: K(proj.name + ' 에 진행 중인 개발 계획이 있어요(' + (live.title || live.doc) + ') — 끝내거나 멈춘 뒤 «✕ 끝내기» 하고 넣어 주세요', 'A plan is already running for ' + proj.name) });
+      const liveOf = (s0) => Object.values(s0.programs).find((x) => x.project === proj.key && (PROG_LIVE.has(x.status) || x.status === 'stopped'));   // 멈춘 계획도 하나로 셈 — 이어 가면 둘이 돌게 됨 (Fable 완료 검증 ⑤)
+      const busy = (live) => send(res, 409, { ok: false, message: K(proj.name + ' 에 진행 중인 개발 계획이 있어요(' + (live.title || (live.src && live.src.label) || live.doc) + ') — 끝내거나 멈춘 뒤 «✕ 끝내기» 하고 넣어 주세요', 'A plan is already running for ' + proj.name) });
+      { const live = liveOf(loadState()); if (live) return busy(live); }
       const limit = Math.max(1, Math.min(PRG.DAY_LIMIT_MAX, Number(body.limit) || PRG.DAY_LIMIT_DEFAULT));
       const pid = 'g' + Date.now().toString(36);
-      st.programs[pid] = { pid, project: proj.key, doc, docHash: PRG.sha(path.join(proj.dir, doc)), status: 'planning', createdAt: now, by: actorOf(who) || who.role, limit, day: { d: PRG.today(Date.now(), TZ), n: 0 }, steps: [], cur: 0 };
-      saveState(st); writeLog({ action: 'program-add', pid, project: proj.key, doc, limit });
+      const made = await progSource(proj, pid, body.src || { kind: 'doc', doc: body.doc }, who);
+      if (made.err) { PRG.designDrop(proj, pid); return send(res, 400, { ok: false, message: made.err }); }
+      const doc = made.doc;
+      const st = loadState();
+      { const live = liveOf(st); if (live) { if (made.src.kind !== 'doc') PRG.designDrop(proj, pid); return busy(live); } }
+      const docHash = PRG.sha(path.join(proj.dir, doc));
+      if (!docHash) { PRG.designDrop(proj, pid); return send(res, 400, { ok: false, message: K('설계 문서를 읽지 못했어요 — 다시 골라 주세요', 'Could not read the design doc — pick it again') }); }
+      st.programs[pid] = { pid, project: proj.key, doc, src: made.src, docHash, status: 'planning', createdAt: now, by: actorOf(who) || who.role, limit, day: { d: PRG.today(Date.now(), TZ), n: 0 }, steps: [], cur: 0 };
+      saveState(st); writeLog({ action: 'program-add', pid, project: proj.key, doc, src: made.src.kind, limit });
       setTimeout(() => queueTick().catch(() => {}), 300); cache.at = 0;
       return send(res, 200, { ok: true, pid, message: K('개발 계획을 넣었어요 — 계획 방이 단계표를 만들면 맨 위에 승인 카드가 떠요', 'Plan added — an approval card appears once the plan is written') });
     }
+    const st = loadState();
     const p = st.programs[mpg[1]];
     if (!p) return send(res, 404, { ok: false, message: K('그 개발 계획이 없어요', 'No such plan') });
     const proj = loadProjects().find((x) => x.key === p.project);
@@ -6549,7 +6651,7 @@ async function handleAction(req, res, url, who) {
     } else if (act === 'resume') {
       if (p.status === 'paused') p.status = p.pausedFrom || 'running';
       else if (p.status === 'stopped') {
-        if (!(p.steps || []).length) Object.assign(p, { status: 'planning', planQid: null, planSid: null, reviseAt: null, docHash: PRG.sha(PRG.docPath(proj, p)) });   // 계획 단계에서 멈춤 → 다시 계획
+        if (!(p.steps || []).length) { if (!PRG.sha(PRG.docPath(proj, p))) return bad(K('설계 문서(' + progLabel(p) + ')가 없어졌어요 — «✕ 끝내기» 뒤 새로 넣어 주세요', 'The design doc is gone — end this plan and add a new one')); Object.assign(p, { status: 'planning', planQid: null, planSid: null, reviseAt: null, docHash: PRG.sha(PRG.docPath(proj, p)) }); }   // 계획 단계에서 멈춤 → 다시 계획
         else {
           if (PRG.sha(PRG.docPath(proj, p)) !== p.docHash) return bad(K('설계 문서가 바뀌었어요 — «✕ 끝내기» 뒤 새 계획으로 넣어 주세요', 'The doc changed — end this plan and add a new one'));
           if (PRG.planHash(proj, p.pid) !== p.planHash) return bad(K('승인한 계획 파일이 바뀌었어요 — «✕ 끝내기» 뒤 새 계획으로', 'The approved plan changed — end it and add a new one'));
@@ -6569,7 +6671,7 @@ async function handleAction(req, res, url, who) {
       if (p.status !== 'approval' || !p.planSid) return bad(K('승인 기다리는 계획만 고쳐 달라고 할 수 있어요', 'Only a plan waiting for approval'));
       if (!text) return send(res, 400, { ok: false, message: K('무엇을 고칠지 적어 주세요', 'Write what to change') });
       const qid = 'prg' + Date.now().toString(36);
-      st.queue.unshift({ qid, project: proj.key, program: p.pid, resumeSessionId: p.planSid, resumeCwd: proj.dir, title: K('계획 고치기: ', 'Revise plan: ') + path.basename(p.doc), createdAt: now,
+      st.queue.unshift({ qid, project: proj.key, program: p.pid, resumeSessionId: p.planSid, resumeCwd: proj.dir, title: K('계획 고치기: ', 'Revise plan: ') + progLabel(p), createdAt: now,
         task: K('[__OWNER__ 가 계획 승인 카드에서 고쳐 달라고 함]\n', '[__OWNER__ asked to revise the plan]\n') + text + K('\n\n→ plan.md·plan.json 을 고쳐 다시 보고 첫 줄 ✅ (코드는 고치지 않음)', '\n\n→ update plan.md and plan.json, report ✅ again (no code changes)') });
       Object.assign(p, { status: 'planning', planQid: qid, reviseAt: now, steps: [] });
     } else if (act === 'unhold') {
@@ -7170,6 +7272,16 @@ const LOGIN_WHY = {
   off: K('비상 복구 중이라 로그인이 막혀 있어요 — 서버 터미널의 복구 링크로 다시 설정하세요', 'Login is closed during emergency recovery — use the recovery link from the server terminal'),
   path: K('이 계정은 이 길(통로·사설망)로 들어올 수 없어요', 'This account cannot sign in through this route'),
 };
+/** 인증 앱 숫자가 틀렸을 때 — 비밀번호는 맞은 뒤에만 오는 글. 시계가 어긋났으면 그 분만큼 알려 주고, 아니면 스스로 풀 순서 + 막혔을 때 누구에게 */
+function totpWrongMessage(id, gate) {
+  // 늘 같은 글 — 시계가 몇 분 어긋났는지는 여기 넣지 않는다(비밀번호를 아는 사람에게 «곧 맞을 숫자» 를 확인해 주게 됨 · Fable 완료 검증). 어긋남은 최종 컨펌자 팀 화면에만.
+  const owner = String(id || '').toLowerCase() === OWNER_ID;   // dev recover 는 상황판을 돌리는 계정(주인)만 — 다른 최종 컨펌자는 주인에게 새 링크
+  const lab = gate ? AUTH_ISSUER : AUTH_ISSUER + ' · ' + serverLabel();   // 인터넷에 열린 관문에는 서버 이름을 내보내지 않음
+  const last = owner ? K('그래도 안 되고 예비 코드도 없으면 서버 터미널에서 dev recover 로 비밀번호·인증 앱을 다시 정해요.', 'Still failing with no backup code? Run dev recover in a server terminal to set password and app again.')
+    : K('그래도 안 되고 예비 코드도 없으면 최종 컨펌자에게 «새 로그인 링크» 를 받아 인증 앱을 처음부터 다시 등록해요(비밀번호도 다시 정함).', 'Still failing with no backup code? Ask the final approver for a new «Sign-in link» and register the app again from scratch (password too).');
+  return K('인증 앱 코드가 맞지 않아요(30초마다 바뀜). 계속 안 맞으면 ① 휴대폰 설정에서 날짜·시간 «자동» 켜기 ② 앱의 «' + lab + '» 줄 숫자인지(같은 이름이 여럿이면 가장 최근에 넣은 것) ③ 휴대폰을 잃었으면 예비 코드 하나. ',
+    'The authenticator code is wrong (it changes every 30 s). If it keeps failing: ① turn on automatic date & time in the phone settings ② use the «' + lab + '» entry (if there are several, the most recently added) ③ lost phone? one backup code. ') + last;
+}
 async function handleAuth(req, res, url, who) {
   const sock = req.socket._sock || sockOf(req);
   const q = new URL(req.url, ORIGIN).searchParams;
@@ -7196,7 +7308,7 @@ async function handleAuth(req, res, url, who) {
     if (!r.ok && r.why === 'totp-missing' && p && p.role !== 'owner') r.why = 'totp-enroll';   // 팀원 — 인증 앱을 켜기 전에 비밀번호만 정한 사람: 최종 컨펌자의 새 링크로 등록
     if (!r.ok) {
       writeLog({ action: 'login-fail', user: id.slice(0, 60), why: r.why, via: sock.kind });
-      return send(res, r.why === 'locked' ? 429 : 401, { ok: false, why: r.why, message: r.why === 'locked' ? K('여러 번 틀려 잠시 막혔어요 — ', 'Too many tries — locked until ') + tzMDHM(r.until) : LOGIN_WHY[r.why] || LOGIN_WHY.bad });
+      return send(res, r.why === 'locked' ? 429 : 401, { ok: false, why: r.why, message: r.why === 'locked' ? K('여러 번 틀려 잠시 막혔어요 — ', 'Too many tries — locked until ') + tzMDHM(r.until) : r.why === 'totp' ? totpWrongMessage(id) : LOGIN_WHY[r.why] || LOGIN_WHY.bad });
     }
     if (!pathOk(sock, p, req.headers['tailscale-user-login'])) { writeLog({ action: 'login-fail', user: id, why: 'path', via: sock.kind }); return send(res, 403, { ok: false, why: 'path', message: LOGIN_WHY.path }); }
     setCookie(req, res, auth.createSession(id, sock.kind, r.totp, ua), Math.floor(auth.ABS_MS / 1000));
@@ -7443,7 +7555,7 @@ function renderLogin() {
     // 로그인 화면에서도 일꾼(sw.js)을 깐다 — 아이폰 홈 화면 앱은 로그인이 Safari 와 따로라 처음엔 늘 여기서 시작 · 깔려 있어야 상황판 재시작 중 «다시 켜는 중» 화면이 뜬다
     + '<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></body></html>';
 }
-gate.init({ secretsDir: process.env.BOARD_AUTH_DIR || path.join(__dirname, 'secrets'), boardDir: __dirname, loadProjects, personOf, needTotpFor, canSee: (w, k) => canSee(w, k), writeLog, K, auth, nginxUser: String(CONFIG.nginxUser || 'www-data') });
+gate.init({ secretsDir: process.env.BOARD_AUTH_DIR || path.join(__dirname, 'secrets'), boardDir: __dirname, loadProjects, personOf, needTotpFor, canSee: (w, k) => canSee(w, k), writeLog, K, auth, totpWrongMessage, nginxUser: String(CONFIG.nginxUser || 'www-data') });
 const server = http.createServer(async (req, res) => {
   // 같은 기계 안에서 온 요청만 — 127.0.0.1 에만 열어 두지만 한 겹 더
   const ra = req.socket.remoteAddress || '';
@@ -7722,6 +7834,16 @@ async function serveReq(req, res, who) {
     if (mcs) return consultStream(req, res, mcs[1]);
     const mfl = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/stream$/);
     if (mfl) return await flowStream(req, res, mfl[1]);
+    // 📐 설계 자료 고르기 목록 — 주인만 (개발 계획 넣기가 주인만)
+    if (url === '/api/programs/sources') {
+      if (!isOwner(who)) return send(res, 403, { ok: false, message: K('주인만 볼 수 있어요', 'Owner only') });
+      const q = new URL(req.url, ORIGIN).searchParams;
+      const proj = loadProjects().find((x) => x.key === q.get('project'));
+      if (!proj) return send(res, 400, { ok: false, message: K('솔루션을 골라 주세요', 'Choose a project') });
+      const rid = q.get('room');
+      if (rid && !/^[0-9a-f]{8}$/.test(rid)) return send(res, 400, { ok: false, message: 'bad room' });
+      return send(res, 200, await progSources(proj, rid));
+    }
     const mg = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/messages$/);
     if (mg) {
       const found = await findRoom(mg[1]);
@@ -8119,9 +8241,9 @@ function progStop(st, p, proj, why) {
   st.queue = st.queue.filter((q) => !(q.program === p.pid && !q.resumeSessionId));   // 아직 시작 안 한 단계 일은 뺌(이어 가던 방 답은 그대로)
   const held = !!(((st.deployHold || {})[proj.key] || {})['p' + p.pid]);
   progAsk(st, p, proj, 'stopped', proj.name + K(' 개발 계획 멈춤 — ', ' dev plan stopped — ') + p.why.slice(0, 50),
-    K('«' + (p.title || p.doc) + '» 개발이 멈췄어요.\n까닭: ' + p.why + (held ? '\n\n⚠ 지금 코드는 운영에 나가면 안 되는 구간이라 배포 막음 표식이 남아 있어요 — 이어 가거나, 괜찮으면 «배포 막음 풀기».' : '') +
+    K('«' + (p.title || progLabel(p)) + '» 개발이 멈췄어요.\n까닭: ' + p.why + (held ? '\n\n⚠ 지금 코드는 운영에 나가면 안 되는 구간이라 배포 막음 표식이 남아 있어요 — 이어 가거나, 괜찮으면 «배포 막음 풀기».' : '') +
       '\n\n**이 자리부터 이어 갈까요?** («▶ 이어 가기» = 같은 단계를 다시 넣음 · «✕ 끝내기» = 계획 닫기)',
-      '«' + (p.title || p.doc) + '» stopped.\nWhy: ' + p.why + (held ? '\n\n⚠ The code is in a not-safe-to-ship stretch, so the deploy hold stays — continue, or lift it.' : '') + '\n\n**Continue from here?**'),
+      '«' + (p.title || progLabel(p)) + '» stopped.\nWhy: ' + p.why + (held ? '\n\n⚠ The code is in a not-safe-to-ship stretch, so the deploy hold stays — continue, or lift it.' : '') + '\n\n**Continue from here?**'),
     K('까닭을 고친 뒤 «▶ 이어 가기»', 'Fix the cause, then «▶ Continue»'));
   writeLog({ action: 'program-stop', pid: p.pid, project: proj.key, why: p.why });
 }
@@ -8181,11 +8303,11 @@ function programTick(st, rooms, now) {
     const before = JSON.stringify(p);
     PRG.dayLeft(p, now, TZ);
     // 설계 문서 지문 — 바뀌면 멈추고 다시 계획(Fable 꼭 고칠 것 ⑥)
-    if (PRG.sha(PRG.docPath(proj, p)) !== p.docHash) { progStop(st, p, proj, K('설계 문서(' + p.doc + ')가 계획 뒤 바뀜 — 새 문서로 계획을 다시 넣어 주세요', 'The design doc changed after planning — start a new plan')); changed = true; continue; }
+    if (PRG.sha(PRG.docPath(proj, p)) !== p.docHash) { progStop(st, p, proj, K('설계 문서(' + progLabel(p) + ')가 계획 뒤 바뀜 — 새 문서로 계획을 다시 넣어 주세요', 'The design doc changed after planning — start a new plan')); changed = true; continue; }
     if (p.status === 'planning') {
       if (!p.planQid) {
         if (PRG.dayLeft(p, now, TZ) <= 0 || limitActive()) { p.note = K('오늘 방 한도·Claude 한도 — 풀리면 계획 방을 엶', 'daily/Claude limit — waits'); }
-        else { p.planQid = progQueue(st, p, proj, PRG.planTask(proj, p), K('개발 계획 세우기: ', 'Dev plan: ') + path.basename(p.doc)); p.note = ''; }
+        else { p.planQid = progQueue(st, p, proj, PRG.planTask(proj, p), K('개발 계획 세우기: ', 'Dev plan: ') + progLabel(p)); p.note = ''; }
       } else if (!st.queue.some((q) => q.qid === p.planQid) && !startingQ.has(p.planQid)) {
         const r = progRoom(st, rooms, p.planQid, p.planSid);
         if (r && r.sessionId) p.planSid = r.sessionId;
@@ -8199,13 +8321,13 @@ function programTick(st, rooms, now) {
             Object.assign(p, { title: rp.plan.title, estimate: rp.plan.estimate, decisions: rp.plan.decisions, steps: rp.plan.steps.map((s) => Object.assign(s, { state: 'todo' })), cur: 0, planHash: PRG.planHash(proj, p.pid), status: 'approval' });
             const f = PRG.files(proj, p.pid);
             const conf = p.steps.filter((s) => s.confirm).map((s) => s.n), uns = p.steps.filter((s) => !s.safe).map((s) => s.n);
-            progAsk(st, p, proj, 'approve', proj.name + K(' 개발 계획 승인 — ', ' dev plan approval — ') + (p.title || path.basename(p.doc)),
-              K('설계 문서 ' + p.doc + ' → ' + p.steps.length + '단계' + (p.estimate ? ' (' + p.estimate + ')' : '') + '\n' +
+            progAsk(st, p, proj, 'approve', proj.name + K(' 개발 계획 승인 — ', ' dev plan approval — ') + (p.title || progLabel(p)),
+              K('설계 문서 ' + progLabel(p) + ' → ' + p.steps.length + '단계' + (p.estimate ? ' (' + p.estimate + ')' : '') + '\n' +
                 p.steps.map((s) => s.n + '. ' + s.title + (s.confirm ? ' — ⏸ 컨펌: ' + s.confirm : '') + (s.safe ? '' : ' — 배포 막음 구간') + '\n   범위: ' + s.scope.join(', ') + (PRG.sensitive(s.scope).length ? ' ⚠ 규칙·배포·설정 파일 포함: ' + PRG.sensitive(s.scope).join(', ') : '')).join('\n') +
                 (p.decisions.length ? '\n\n승인하면 아래는 권고대로 정해져요(바꾸려면 «✎ 고쳐 달라고 하기»):\n' + p.decisions.map((d, i) => (i + 1) + ') ' + d.q + (d.recommend ? ' → 권고: ' + d.recommend : '')).join('\n') : '') +
                 '\n\n계획 전문: ' + f.plan + '\n하루 방 ' + p.limit + '개까지 · 컨펌 지점 ' + (conf.length ? conf.join('·') + '단계 뒤' : '없음') + ' · 배포 막음 ' + (uns.length ? uns.join('·') + '단계' : '없음') +
                 '\n\n**이 계획대로 개발을 시작할까요?**',
-                'Design doc ' + p.doc + ' → ' + p.steps.length + ' steps\n' + p.steps.map((s) => s.n + '. ' + s.title + (s.confirm ? ' — ⏸ confirm' : '') + (s.safe ? '' : ' — deploy held')).join('\n') + '\n\n**Start development with this plan?**'),
+                'Design doc ' + progLabel(p) + ' → ' + p.steps.length + ' steps\n' + p.steps.map((s) => s.n + '. ' + s.title + (s.confirm ? ' — ⏸ confirm' : '') + (s.safe ? '' : ' — deploy held')).join('\n') + '\n\n**Start development with this plan?**'),
               K('«✓ 승인하고 시작»', '«✓ Approve and start»'));
             p.approveCard = p.card;
             writeLog({ action: 'program-planned', pid: p.pid, project: proj.key, steps: p.steps.length });
@@ -8222,7 +8344,7 @@ function programTick(st, rooms, now) {
         else if (gapLeft.length && now - Date.parse(p.gapAt || 0) < PRG.GAP_MAX_MS) p.note = K('기다리던 유지보수 일 ' + gapLeft.length + '개 먼저', gapLeft.length + ' maintenance task(s) first');
         else if (PRG.dayLeft(p, now, TZ) <= 0) p.note = K('오늘 방 한도(' + p.limit + '개) — 내일 이어서', 'daily session limit reached — continues tomorrow');
         else {
-          if (!s.safe) PRG.setHold(st, p, K('개발 계획 ' + (p.title || p.doc) + ' ' + s.n + '단계 — 운영에 나가면 안 되는 구간', 'dev plan step ' + s.n + ' — not safe to ship'));
+          if (!s.safe) PRG.setHold(st, p, K('개발 계획 ' + (p.title || progLabel(p)) + ' ' + s.n + '단계 — 운영에 나가면 안 되는 구간', 'dev plan step ' + s.n + ' — not safe to ship'));
           s.tries = (s.tries || 0) + 1; s.state = 'queued'; p.note = '';
           s.qid = progQueue(st, p, proj, PRG.stepTask(proj, p, s, s.fixWhy), K('개발 ', 'Dev ') + s.n + '/' + p.steps.length + (s.fixWhy ? K(' 고치기', ' fix') : '') + ': ' + s.title, { step: s.n });
         }
@@ -8250,7 +8372,7 @@ function programTick(st, rooms, now) {
               p.cur++; p.gap = st.queue.filter((q) => q.project === proj.key && !q.program).map((q) => q.qid); p.gapAt = new Date(now).toISOString();
               if (p.cur >= p.steps.length) {
                 p.status = 'done'; p.doneAt = new Date(now).toISOString(); PRG.clearHold(st, p);
-                progAsk(st, p, proj, 'done', proj.name + K(' 개발 계획 끝 — ', ' dev plan finished — ') + (p.title || p.doc),
+                progAsk(st, p, proj, 'done', proj.name + K(' 개발 계획 끝 — ', ' dev plan finished — ') + (p.title || progLabel(p)),
                   K(p.steps.length + '단계 모두 통과했어요.\n' + p.steps.map((x) => x.n + '. ' + x.title + ' — ' + String(x.endHead || '').slice(0, 7)).join('\n') + '\n\n각 단계 «확인할 곳» 은 끝난 일 목록의 그 방 보고에 있어요. 운영 반영: 다음 배포 때.',
                     'All ' + p.steps.length + ' steps passed. Where to check: each step report in the done list. Production: next deploy.'), null);
               } else if (s.confirm) {
@@ -8272,7 +8394,7 @@ function programTick(st, rooms, now) {
 }
 function programsView(st) {
   return Object.values(st.programs || {}).filter((p) => PROG_LIVE.has(p.status) || Date.now() - Date.parse(p.doneAt || p.stoppedAt || p.createdAt) < 7 * 864e5)
-    .map((p) => ({ pid: p.pid, project: p.project, doc: p.doc, title: p.title || '', status: p.status, why: p.why || '', note: p.note || '', cur: p.cur || 0, limit: p.limit, today: (p.day || {}).n || 0, createdAt: p.createdAt,
+    .map((p) => ({ pid: p.pid, project: p.project, doc: p.doc, src: p.src ? { kind: p.src.kind, label: p.src.label, room: p.src.room || null, roomName: p.src.roomName || null, from: p.src.from || null, refs: p.src.refs || 0 } : null, title: p.title || '', status: p.status, why: p.why || '', note: p.note || '', cur: p.cur || 0, limit: p.limit, today: (p.day || {}).n || 0, createdAt: p.createdAt,
       held: !!(((st.deployHold || {})[p.project] || {})['p' + p.pid]),
       steps: (p.steps || []).map((s) => ({ n: s.n, title: s.title, state: s.state, confirm: !!s.confirm, safe: s.safe, room: s.room || null, why: s.judged && !s.judged.pass ? s.judged.why : null, fix: !!s.fixWhy })) }))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -10409,4 +10531,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { todoAssignee, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { todoAssignee, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

@@ -146,7 +146,7 @@ async function handle(req, res, url, sock, body) {
     const id = String(body.id || '').trim().toLowerCase();
     const p = H.personOf(id);
     const r = await H.auth.checkLogin(p ? id : '\u0000' + id, String(body.password || ''), body.code, H.needTotpFor ? H.needTotpFor(p) : !!p && p.role === 'owner', 'gate');   // 잠금은 따로 셈(상황판 로그인을 못 잠그게)
-    if (!r.ok) { H.writeLog({ action: 'gate-login-fail', project: proj.key, user: id.slice(0, 60), why: r.why }); return send(r.why === 'locked' ? 429 : 401, { ok: false, message: LOGIN_WHY()[r.why] || LOGIN_WHY().bad }); }
+    if (!r.ok) { H.writeLog({ action: 'gate-login-fail', project: proj.key, user: id.slice(0, 60), why: r.why }); return send(r.why === 'locked' ? 429 : 401, { ok: false, message: r.why === 'totp' && H.totpWrongMessage ? H.totpWrongMessage(id, true) : LOGIN_WHY()[r.why] || LOGIN_WHY().bad }); }
     if (!H.canSee(p, proj.key)) { H.writeLog({ action: 'gate-login-fail', project: proj.key, user: id, why: 'scope' }); return send(403, { ok: false, message: LOGIN_WHY().scope }); }
     H.writeLog({ action: 'gate-login', project: proj.key, by: p.role + ':' + id, totp: r.totp });
     return send(200, { ok: true, next: safeNext(body.next) }, { 'Set-Cookie': COOKIE + '=' + sign(id, host) + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + MAX_AGE });

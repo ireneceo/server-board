@@ -92,6 +92,16 @@ function totpCheck(secret, code, lastStep) {
   }
   return -1;
 }
+/** 맞지 않은 코드가 휴대폰 시계 어긋남 때문인지 — 앞뒤 10분(20칸) 안에서 맞는 칸이 있으면 몇 초 어긋났는지(+ = 휴대폰이 빠름) · 없으면 null.
+ */
+function totpSkew(secret, code) {
+  code = String(code || '').replace(/\s/g, '');
+  if (!secret || !/^\d{6}$/.test(code)) return null;
+  const key = b32dec(secret), step = Math.floor(now() / 30000);
+  let hit = null; const cb = Buffer.from(code);
+  for (let a = 2; a <= 20; a++) for (const d of [a, -a]) if (crypto.timingSafeEqual(Buffer.from(hotp(key, step + d)), cb) && hit == null) hit = d * 30;
+  return hit;
+}
 function newTotpSecret() { return b32enc(crypto.randomBytes(20)); }
 function otpauthUri(secret, id, issuer) {
   const lab = encodeURIComponent(issuer + ':' + id);
@@ -106,6 +116,8 @@ function setTotp(id, secret, step) {
   const u = users(); const rec = u.users[id]; if (!rec) return null;
   const b = newBackupCodes();
   Object.assign(rec, { totp: secret, lastStep: step || 0, backup: b.hashes, totpAt: new Date().toISOString() });
+  // 새로 등록 = 틀린 기록·잠금도 처음부터(다시 등록한 사람이 옛 틀림 때문에 15분 막히지 않게)
+  for (const k of ['fails', 'lockUntil', 'gate_fails', 'gate_lockUntil', 'totpFails', 'totpFailAt', 'totpSkew']) delete rec[k];
   saveUsers();
   return b.codes;
 }
@@ -147,8 +159,14 @@ async function checkLogin(id, pw, code, needTotp, bucket) {
   if (needTotp || rec.totp) {
     if (!rec.totp) return { ok: false, why: 'totp-missing' };
     const r = useSecondFactor(rec, code);
-    if (!r) { noteFail(id, b); return { ok: false, why: 'totp' }; }
+    if (!r) {
+      // 최종 컨펌자가 팀 화면에서 «번호가 계속 안 맞는 사람» 을 알아보게 — 몇 번 · 언제 · 시계 어긋남
+      const sk = totpSkew(rec.totp, code);
+      rec.totpFails = (rec.totpFails || 0) + 1; rec.totpFailAt = new Date().toISOString(); rec.totpSkew = sk;
+      noteFail(id, b); return { ok: false, why: 'totp' };
+    }
     usedTotp = true;
+    delete rec.totpFails; delete rec.totpFailAt; delete rec.totpSkew;
   }
   rec[BK(b, 'fails')] = 0; rec[BK(b, 'lockUntil')] = 0; rec.lastLogin = new Date().toISOString(); saveUsers();
   return { ok: true, id, totp: usedTotp };
@@ -242,7 +260,7 @@ function useReset(token) {
 // ── 상태
 const hasUser = (id) => !!(users().users[id] && users().users[id].hash);
 const hasTotp = (id) => !!(users().users[id] && users().users[id].totp);
-function userInfo(id) { const r = users().users[id]; return r ? { id, pwAt: r.pwAt || null, totp: !!r.totp, backupLeft: (r.backup || []).length, lastLogin: r.lastLogin || null, locked: r.lockUntil > now() } : null; }
+function userInfo(id) { const r = users().users[id]; return r ? { id, pwAt: r.pwAt || null, totp: !!r.totp, backupLeft: (r.backup || []).length, lastLogin: r.lastLogin || null, totpFails: r.totpFails || 0, totpFailAt: r.totpFailAt || null, totpSkew: r.totpSkew == null ? null : r.totpSkew, locked: r.lockUntil > now() } : null; }
 /** 아직 안 쓴 로그인 링크가 언제까지 열리는지 — ⚙ 팀·권한 줄에 «링크 보냄 · ~시각까지» */
 function inviteExp(id) { let e = 0; for (const r of Object.values(users().resets)) if (r.id === id && r.exp > now() && r.exp > e) e = r.exp; return e || null; }
 function recovering() { return !!users().recovering; }
@@ -257,7 +275,7 @@ function resetOwnerFactors(id) { const u = users(); const r = u.users[id]; if (r
 
 module.exports = {
   DIR, USERS, SESS, IDLE_MS, ABS_MS, FRESH_MS, LOCK_FAILS, LOCK_MS,
-  pwProblem, setPassword, checkLogin, reverify, newTotpSecret, otpauthUri, totpCheck, totpNow, setTotp, renewBackup,
+  pwProblem, setPassword, checkLogin, reverify, newTotpSecret, otpauthUri, totpCheck, totpSkew, totpNow, setTotp, renewBackup,
   createSession, getSession, dropSession, dropSessionKey, dropUserSessions, listSessions, isFresh,
   makeReset, peekReset, useReset, dropResets, inviteExp, hasUser, hasTotp, clearTotp, userInfo, recovering, setRecovering, removeUser, resetOwnerFactors,
   b32enc, b32dec, hotp, sha,

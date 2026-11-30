@@ -7,6 +7,7 @@
 2. Open the **sign-in link** the final approver sent you (24 hours, single use). Follow the screen: app ＋ → scan the QR (on a phone, tap «Add to authenticator») → type the 6 digits of the new **«Server Board · server name»** entry → set a password (10+ characters) → write down the **10 backup codes** (password manager or paper — not photos, chat or an AI chat).
 3. Next time, open the board address and sign in with **ID + password + the 6 digits**. ID = your server account name.
 - **Several servers?** Each server has its own link and registration. The app shows one «Server Board · server name» entry per server — use the one for the server you are signing in to.
+- Code keeps failing? Follow the sign-in screen — first turn on **automatic** date & time on the phone (usually the fix) · check you read the «Server Board · server name» entry · still failing with no backup code: ask the final approver for a **new sign-in link** (register again from scratch).
 - Lost your phone? A backup code (each works once) gets you in. To register a new phone, ask the final approver for a **new sign-in link** (you set the password again too).
 - If the final approver turned off «Members also use an authenticator» on a server, its link has no app step — password only.
 - **Route in** (the board is not open to the internet — the final approver creates your server account):
