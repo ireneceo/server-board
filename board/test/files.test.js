@@ -83,7 +83,15 @@ test('내려받기 — 내주기 권한·경로 막기·사본·받기·카드 �
     assert.equal((await req('POST', '/api/files/' + id2 + '/drop', JSON.stringify({ room: ROOM }), 'agent')).code, 200, '내준 방');
     assert.equal(board.filesByRoom()[ROOM].length, 1);
     r = await offer({ path: tmpf, name: '다시.pdf' }); const id3 = r.j.id;
-    assert.equal((await req('POST', '/api/files/' + id3 + '/drop', '{}', 'terminal')).code, 200, '주인');
+    assert.equal(board.filesByRoom()[ROOM].find((x) => x.id === id3).srcLeft, true, '원본 그대로');
+    const keep = fs.readFileSync(tmpf); fs.unlinkSync(tmpf);
+    assert.equal(board.filesByRoom()[ROOM].find((x) => x.id === id3).srcLeft, false, '원본 없음');
+    assert.equal((await req('POST', '/api/files/' + id3 + '/drop', JSON.stringify({ room: ROOM }), 'agent')).code, 403, '마지막 사본은 방이 못 지움');
+    fs.writeFileSync(tmpf, Buffer.concat([keep, Buffer.from('x')]));
+    assert.equal(board.filesByRoom()[ROOM].find((x) => x.id === id3).srcLeft, false, '원본 바뀜');
+    fs.writeFileSync(tmpf, keep);
+    const d3 = await req('POST', '/api/files/' + id3 + '/drop', '{}', 'terminal');
+    assert.equal(d3.code, 200, '주인'); assert.match(d3.j.message, /사본을 삭제|Deleted the board copy/);
     // 받은 사람 기록
     const logTxt = fs.readdirSync(path.join(sb.dir, 'log')).map((f) => fs.readFileSync(path.join(sb.dir, 'log', f), 'utf8')).join('');
     assert.match(logTxt, /"action":"file-download"[^\n]*"by":"owner/);

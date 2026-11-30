@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.34]
+
+- **Download «✕ Withdraw» is now «🗑 Delete», with a clear warning** — only the board copy is deleted (the original stays); if the original is gone or changed the copy is marked «⚠ Last copy», sessions can no longer delete it and the owner gets a stronger warning.
+- **📊 Progress icon was an empty dark square** — the board's emoji cleaner removed 📊, leaving only the dark icon box; it now shows a bar-chart line icon like the other card sections.
+- **📊 Progress: the always-present «Self-reported» tag is gone** — batches from a session's progress file carry no tag; only plans the board checks itself through git get «✓ Verified». Docs (OPERATIONS) updated to match.
+
 ## [0.6.33]
 
 - **Authenticator code keeps failing — the board now says why and what to do** — after a correct password with a wrong 6-digit code, the sign-in screen (board and dev-site gate) lists the checks in order (automatic date & time · the «Server Board · server name» entry — no server name on the gate · a backup code) and the way out: a member asks the final approver for a new sign-in link, the main owner runs `dev recover`. In ⚙ Team & roles, row ④ shows «code wrong N times (last time)» and, when the phone clock is off by up to 10 minutes, «their phone clock is about N min fast/slow» (only there — never on the sign-in screen, where it would confirm a code that passes minutes later; the code is never accepted), and re-registering through a new invitation also clears that record and the 15-minute lock. Help and OPERATIONS §6-1 describe the whole path.

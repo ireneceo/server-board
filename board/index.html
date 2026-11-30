@@ -1281,7 +1281,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li>방 이름을 누르면 <b>맡긴 일</b>과 <b>마지막 보고</b>가 펼쳐집니다.</li>
       <li><b>일 찾기:</b> «새 일 시키기» 바로 아래 칸에 낱말을 적으면 그 솔루션의 진행 중·대기·끝난 일(완료 목록 포함)을 이름·맡긴 일·보고 글에서 찾습니다. 낱말 여러 개 = 모두 들어간 것만 · 전체/진행 중/대기/끝남 으로 좁히기 · 누르면 아래로 내려가지 않고 <b>그 자리에서 펼쳐집니다</b> — 방은 마지막 보고와 «이 방에 더 할 말» 칸(같은 방으로 · 일하는 중이면 차례 끝나고 전달 · 대화 전체는 «방 전체 보기 ↓»), 대기 일은 맡긴 글 전체와 «＋ 말 덧붙이기» 칸, 끝난 일은 보고 글·확인할 곳.</li>
       <li><b>대기 중인 일에 말 덧붙이기:</b> 아직 시작 안 한 일에 더 할 말이 생기면 새 일을 넣지 말고 그 일 아래 <b>«＋ 말 덧붙이기»</b>. 맡긴 글 끝에 붙어 시작할 때 같이 전달됩니다(«＋ 덧붙인 말 N개» 표시). 선검사가 «필요 없는 것 같음» 으로 세워 둔 일은 덧붙인 말로 다시 검사합니다. 배포·개발완료 먼저·저장하고 멈춘 방은 상황판이 글을 만들어 덧붙일 수 없어요 — 시작한 뒤 그 방에.</li>
-      <li><b>개발 진행(📊):</b> 솔루션 카드에 진행 중인 설계 묶음별 «몇 중 몇» 막대 · 지금 위치 · 핵심 이슈 3개. «기계 확인» = 설계 문서로 개발 계획(상황판이 git 으로 판정) · «방이 적음» = 솔루션 방이 /개발완료 때 고치는 .claude/progress.json(커밋 근거 있는 것만 셈). 솔루션 전체 % 는 근거가 없어 일부러 보이지 않습니다. 14일 넘게 안 고치면 «오래됨».</li>
+      <li><b>개발 진행(📊):</b> 솔루션 카드에 진행 중인 설계 묶음별 «몇 중 몇» 막대 · 지금 위치 · 핵심 이슈 3개. 묶음은 솔루션 작업방이 /개발완료 때 적어 두는 진행표(.claude/progress.json — 커밋 근거 있는 «다 함» 만 셈)에서 옵니다. «📐 설계 문서로 개발» 로 돌리는 계획만 상황판이 git 으로 단계 통과를 직접 가려 «✓ 상황판 확인» 이 붙습니다. 솔루션 전체 % 는 근거가 없어 일부러 보이지 않습니다. 14일 넘게 안 고치면 «오래됨».</li>
       <li><b>설계 문서로 개발(📐):</b> 솔루션 카드 «📐 설계 문서로 개발» 에서 설계를 고르고(📎 파일 올리기 · 💬 설계를 시킨 작업방 — 그 방이 쓴 문서나 대화 · 📄 솔루션 문서 목록) «계획 세우기» → 계획 방이 단계표를 만들면 맨 위 «개발 계획 승인» 카드 한 번 → 단계마다 새 방이 이어서 개발합니다. 상황판은 보고·커밋·고친 파일 범위만 읽어 통과를 가르고, 컨펌 지점·실패(고치기 1번 뒤)·질문에서만 멈춥니다. 반쯤 된 구간은 그 솔루션 운영 배포를 막아 둡니다. 하루 방 수 한도(기본 4) · 단계 사이엔 기다리던 유지보수 일 먼저.</li>
       <li><b>일 시키기:</b> 카드 위쪽(버튼·정기 점검 아래) «＋ 새 일 시키기» 칸에 할 일을 적고 <b>«대기열에 넣기»</b>(Enter). 일하는 방이 없으면 곧바로 시작하고, 있으면 끝난 뒤 순서대로 시작합니다. 먼저 해야 하면 <b>«우선 실행»</b> — 다른 방이 일하는 중이어도, 일시정지·Claude 한도 중이어도 바로 시작합니다(손으로 누른 것이 가장 먼저 · 배포 버튼만 그보다 앞). «우선 실행» 이 없으면 금방 끝나는 일(⚡)부터 시작하고, 오래 기다린 일은 하루마다 한 칸씩 앞으로 와서 큰 일도 밀리지 않습니다. 제목은 자동.</li>
       <li><b>바로 상의(실시간 대화):</b> 맨 위 <b>«💬 AI 와 상의»</b> → 솔루션 고르기 → 물어보기. 글자가 바로 흘러나오고(첫 글자 약 2초), 코드·작업기록을 읽고 답합니다. 읽기만 하는 창이라 고치지 않고 비밀 파일도 안 읽어요 — 고칠 일은 «이 상의로 일 시키기»(고친 요약이 대기열 일이 됨). 한 번에 2개 · 20분 말이 없으면 쉬고 다시 열면 이어서. 휴대폰에서도 됩니다. <b>터미널</b>에서는 접속 → 메뉴 «c) AI 와 바로 대화» → 솔루션 번호. 그 솔루션 폴더에서 읽기만 하는 «계획 모드» 창이 열려 코드·작업기록을 읽고 바로 답합니다. 고치게 하려면 Shift+Tab, 정한 일은 «상황판 일로 넣어줘» 하면 그 창이 대기열에 넣습니다. 나가기 /exit.</li>
@@ -2529,7 +2529,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
 
   // 아이콘은 모두 단순한 글자 기호로 — 컬러 그림 글자(이모지) 대신
   // 화면에 보이는 글에만 적용. 방에 보내는 글·보고 첫 줄 판정(✅ ⏸ 🕓)은 그대로 둔다
-  var SIMPLE = { '🗑': '✕', '❌': '✕', '✅': '✓', '✔': '✓', '🕓': '◷', '⏸': '‖', '⏳': '↳', '🚀': '', '📐': '📐' };
+  var SIMPLE = { '🗑': '✕', '❌': '✕', '✅': '✓', '✔': '✓', '🕓': '◷', '⏸': '‖', '⏳': '↳', '🚀': '', '📐': '📐', '📊': '📊' };
   function simple(t) {
     return String(t).replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u23E9-\u23FA\u2B50\u2B55\u25B6\u21A9]\uFE0F? ?/gu, function (m) {
       var k = m.replace(/[\uFE0F ]/g, ''), sp = / $/.test(m) ? ' ' : '';
@@ -2565,12 +2565,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
     mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/>',
     devdoc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="10 12 8 14.5 10 17"/><polyline points="14 12 16 14.5 14 17"/>',
+    chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
   };
   var GLYPH = { '✓': 'check', '✔': 'check', '✅': 'check', '☑': 'check', '✕': 'x', '✖': 'x', '❌': 'x', '✘': 'x', '✗': 'x', '🗑': 'x',
     '‖': 'pause', '⏸': 'pause', '▶': 'play', '■': 'stop', '◷': 'clock', '🕓': 'clock', '⏳': 'sub', '↩': 'reply', '↻': 'refresh', '↳': 'sub',
-    '⚠': 'alert', '🌐': 'globe', '📱': 'phone', '🔔': 'bell', '💬': 'chat', '👤': 'user', '↗': 'ext', '🔗': 'link', '↑': 'up', '▾': 'cdown', '▸': 'cright', '▴': 'cup', '▲': 'cup', '→': 'right', '✉': 'mail', '⚡': 'bolt', '📐': 'devdoc' };
-  var GLYPH_RE = /(✓|✔|✅|☑|✕|✖|❌|✘|✗|🗑|‖|⏸|▶|■|◷|🕓|⏳|↩|↻|↳|⚠|🌐|📱|🔔|💬|👤|↗|🔗|↑|▾|▸|▴|▲|→|✉|⚡|📐)[︎️]?/u;
+    '⚠': 'alert', '🌐': 'globe', '📱': 'phone', '🔔': 'bell', '💬': 'chat', '👤': 'user', '↗': 'ext', '🔗': 'link', '↑': 'up', '▾': 'cdown', '▸': 'cright', '▴': 'cup', '▲': 'cup', '→': 'right', '✉': 'mail', '⚡': 'bolt', '📐': 'devdoc', '📊': 'chart' };
+  var GLYPH_RE = /(✓|✔|✅|☑|✕|✖|❌|✘|✗|🗑|‖|⏸|▶|■|◷|🕓|⏳|↩|↻|↳|⚠|🌐|📱|🔔|💬|👤|↗|🔗|↑|▾|▸|▴|▲|→|✉|⚡|📐|📊)[︎️]?/u;
   var GLYPH_RE_G = new RegExp(GLYPH_RE.source, 'gu');
   var ICON_TPL = {};
   function icon(name) {
@@ -2865,11 +2866,21 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       a.style.cssText = 'display:inline-block;padding:4px 12px;border:1px solid var(--link);border-radius:999px;color:var(--link);font-weight:600;font-size:13px;text-decoration:none;word-break:break-all;';
       a.addEventListener('click', function (ev) { ev.stopPropagation(); });
       line.appendChild(a);
-      if (OWN_NOW) {   // 주인만 — 잘못 내준 파일 거두기
-        var x = el('button', 'more', K('✕ 거두기', '✕ Withdraw')); x.style.marginLeft = '8px';
-        x.addEventListener('click', function (ev) { ev.stopPropagation(); if (confirm(K('«' + f.name + '» 내려받기를 거둘까요? (사본이 지워짐)', 'Withdraw «' + f.name + '»? (the copy is deleted)'))) act('/api/files/' + f.id + '/drop', {}, x); });
+      if (OWN_NOW) {   // 주인만 — 상황판 사본 삭제(원본은 그대로 ·
+        var x = el('button', 'more', K('🗑 삭제', '🗑 Delete')); x.style.marginLeft = '8px';
+        x.title = f.srcLeft ? K('상황판에 둔 사본만 지웁니다 — 원본 파일은 그대로', 'Deletes only the board copy — the original stays') : K('원본이 없어 이 사본이 마지막 하나입니다', 'The original is gone — this is the last copy');
+        x.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var msg = f.srcLeft
+            ? K('«' + f.name + '» 을 상황판에서 삭제할까요?\n\n· 지워지는 것: 상황판에 둔 사본(이 내려받기 단추)\n· 원본 파일은 작업 폴더에 그대로 남습니다\n· 되돌릴 수 없습니다 — 다시 받으려면 그 방에 다시 내 달라고 하세요',
+                'Delete «' + f.name + '» from the board?\n\n· Deleted: the board copy (this download button)\n· The original file stays in the work folder\n· Cannot be undone — ask the session to offer it again')
+            : K('⚠ «' + f.name + '» — 원본이 지워졌거나 바뀌어 이 사본이 그때 내용의 마지막 하나입니다.\n중요한 문서면 삭제하지 말고 먼저 내려받아 두세요.\n\n그래도 삭제할까요? (되돌릴 수 없습니다)',
+                '⚠ «' + f.name + '» — the original is gone or changed, so this is the last copy of that version.\nIf it matters, download it first instead of deleting.\n\nDelete anyway? (cannot be undone)');
+          if (confirm(msg)) act('/api/files/' + f.id + '/drop', {}, x);
+        });
         line.appendChild(x);
       }
+      if (!f.srcLeft) { var lw = el('div', null, K('⚠ 마지막 사본 — 원본이 없어요. 필요하면 ', '⚠ Last copy — the original is gone. Download it before ') + fmt(Date.parse(f.until)) + K(' 전에 내려받아 두세요(그때 자동 삭제)', ' if you need it (deleted automatically then)')); lw.style.cssText = 'color:var(--warn, #b45309);font-size:12px;margin-top:2px;line-height:1.5;'; line.appendChild(lw); }
       if (f.note) { var nt = el('div', null, f.note); nt.style.cssText = 'color:var(--muted);font-size:12px;margin-top:2px;line-height:1.5;'; line.appendChild(nt); }
       w.appendChild(line);
     });
@@ -5660,7 +5671,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var it = el('div', 'sched-item pgv-trk');
       var row = el('div', 'pgv-row');
       row.appendChild(el('span', 'pgv-name', t.name));
-      row.appendChild(el('span', 'pgv-tag' + (t.kind === 'machine' ? ' m' : ''), t.kind === 'machine' ? K('기계 확인', 'Verified') : K('방이 적음', 'Self-reported')));
+      if (t.kind === 'machine') row.appendChild(el('span', 'pgv-tag m', K('✓ 상황판 확인', 'Verified')));   // 기본(작업방이 적은 진행표)은 표시 없음 — 늘 같은 표시는 뜻이 없음
       row.appendChild(el('span', 'pgv-num', t.total ? t.done + '/' + t.total : K('범위 미정', 'No scope')));
       it.appendChild(row);
       if (t.total) { var bar = el('div', 'pgv-bar'); var fill = el('i', ''); fill.style.width = Math.round(100 * t.done / t.total) + '%'; bar.appendChild(fill); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', t.done + '/' + t.total); it.appendChild(bar); }
