@@ -4171,10 +4171,36 @@ function markChecked(st, sids, by, level, info) {
   for (const s of sids) {
     const prev = st.deployChecked[s], i = (info && info[s]) || {};
     if (level === 'mid') st.deployChecked[s] = { by, at, level: 'mid', need: i.need || undefined, why: i.why };
-    else st.deployChecked[s] = { by, at, level: 'final', need: i.need || undefined, why: i.why, all: i.all || undefined, mid: prev && prev.level === 'mid' ? { by: prev.by, at: prev.at } : undefined };
+    else st.deployChecked[s] = { by, at, level: 'final', need: i.need || undefined, why: i.why, all: i.all || undefined, via: i.via || undefined, mid: prev && prev.level === 'mid' ? { by: prev.by, at: prev.at } : undefined };
   }
   const ks = Object.keys(st.deployChecked); if (ks.length > 2000) for (const k of ks.slice(0, ks.length - 2000)) delete st.deployChecked[k];
 }
+/** 작업방 «✓ 완료 처리» 를 배포 전 «확인 완료» 로도 기록 — 같은 일을 배포 때 또 묻지 않게
+ *  돌려주는 값 = 확인으로 기록한 일 [{ sid, id, name, need }] */
+async function checkByConfirm(who, pairs, bulk) {
+  if (!who || who.role !== 'owner') return [];
+  // 배포 확인(/api/deploy-check)과 같게 인증 앱 30분 재확인(서버 터미널은 그대로) — 오래 열린 화면이 재확인 없이 문지기를 비우지 않게 (Fable 완료 검증 꼭 고칠 것 2)
+  if (who.via !== 'terminal' && !who.fresh) { const r = []; r.needFresh = (pairs || []).some(([key]) => key && TEAM.deployConfirm.includes(key)); return r; }
+  const byKey = new Map();
+  for (const [key, sid] of pairs || []) if (key && sid && TEAM.deployConfirm.includes(key)) { if (!byKey.has(key)) byKey.set(key, new Set()); byKey.get(key).add(sid); }
+  if (!byKey.size) return [];
+  cache.at = 0;
+  const board = await buildBoard(), out = [];
+  for (const [key, want] of byKey) {
+    let pick = uncheckedWork(board, loadState(), key).filter((x) => want.has(x.sid));
+    if (bulk) pick = pick.filter((x) => !(x.why || []).some((w) => /^raised:/.test(w)));
+    if (!pick.length) continue;
+    const s0 = loadState();
+    markChecked(s0, pick.map((x) => x.sid), who.name || who.user, 'final', Object.fromEntries(pick.map((x) => [x.sid, { need: x.need, why: x.why, all: bulk && x.need ? true : undefined, via: bulk ? 'room-confirm-all' : 'room-confirm' }])));
+    saveState(s0);
+    writeLog({ action: 'deploy-check', project: key, sids: pick.map((x) => x.id), need: pick.filter((x) => x.need).map((x) => x.id), level: 'final', by: actorOf(who), via: bulk ? 'room-confirm-all' : 'room-confirm' });
+    out.push(...pick.map((x) => ({ sid: x.sid, id: x.id, name: x.name, need: !!x.need })));
+  }
+  cache.at = 0;
+  return out;
+}
+const checkedNote = (ck) => ck.length ? K(' · 배포 전 확인 완료로도 기록(' + ck.length + '개) — 배포 때 다시 묻지 않음', ' · also recorded as checked before deploy (' + ck.length + ') — not asked again at deploy')
+  : ck.needFresh ? K(' · 배포 전 확인은 기록 안 함(인증 앱 재확인 30분 지남) — 배포 때 확인 목록에 나옴', ' · not recorded as the deploy check (authenticator re-check older than 30 min) — it will be in the deploy check list') : '';
 // 들어온 문의 칸(/api/inquiries) — 판단 낱말 5종 고정 · 글자 수 상한 · 한 솔루션 최대 건수
 const INQ_VERDICTS = ['이미 해결', '개발 필요', '결정 필요', '답장만 필요', '확인 중'];
 const INQ_MAX = 100;
@@ -7078,14 +7104,15 @@ async function handleAction(req, res, url, who) {
       const proj = a && (projectOf(projects, a.cwd) || (r.project === 'other' || !r.project ? { key: null, name: K('기타', 'Other') } : null));
       if (!a || !proj || (a.pid && a.status === 'busy')) continue;
       await confirmRoom(a, proj);
-      done.push({ id: r.id, name: a.name, project: proj.key });
+      done.push({ id: r.id, name: a.name, project: proj.key, sid: a.sessionId });
     }
+    const ck = await checkByConfirm(who, done.map((d) => [d.project, d.sid]), true);
     const skipped = ids ? ids.filter((x) => !done.some((d) => d.id === x)) : [];
     writeLog({ action: 'confirm-bulk', project: body.project || 'all', ids: done.map((d) => d.id), skipped: skipped.length ? skipped : undefined });
     cache.at = 0;
     if (!done.length) return send(res, 409, { ok: false, message: K('완료 처리할 끝난 방이 없습니다(그사이 다시 일을 시작했을 수 있어요)', 'No finished sessions to mark done (they may have started working again)') });
-    return send(res, 200, { ok: true, done, skipped, message: EN ? `Moved ${done.length} finished session(s) to the done list` + (skipped.length ? ` · skipped ${skipped.length} whose state changed` : '')
-      : `끝난 방 ${done.length}개를 완료 목록으로 옮겼습니다` + (skipped.length ? ` · 그사이 상태가 바뀐 ${skipped.length}개는 건너뜀` : '') });
+    return send(res, 200, { ok: true, done: done.map((d) => ({ id: d.id, name: d.name, project: d.project })), skipped, checked: ck.length, message: (EN ? `Moved ${done.length} finished session(s) to the done list` + (skipped.length ? ` · skipped ${skipped.length} whose state changed` : '')
+      : `끝난 방 ${done.length}개를 완료 목록으로 옮겼습니다` + (skipped.length ? ` · 그사이 상태가 바뀐 ${skipped.length}개는 건너뜀` : '')) + checkedNote(ck) });
   }
 
   const mm = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/(reply|stop|delete|confirm|resume|check|priority)$/);
@@ -7104,11 +7131,13 @@ async function handleAction(req, res, url, who) {
       /^(done|confirmed|looks good|all good|works|it works|verified|checked)[\s.!~,]*$/i.test(replyText)) &&
     !/^\s*(⏸|❌)/.test(readTranscript(transcriptPath(a.cwd, a.sessionId)).lastReport || ''));   // 질문(⏸)에 한 «확인» 은 답이다 — 이어서 하게 둔다
   if (act === 'confirm' || doneOnly) {
+    const wasBusy = !!(a.pid && a.status === 'busy');   // 일하던 방을 멈추며 옮긴 것은 «멈춤» 이지 «확인» 이 아님 — 지난 차례의 ✅ 가 확인으로 셈되지 않게 (Fable 완료 검증 꼭 고칠 것 1)
     const cr = await confirmRoom(a, proj);
-    writeLog({ action: 'confirm', id, name: a.name, project: proj.key, byReply: doneOnly ? String(body.text).slice(0, 40) : undefined, fableDropped: cr.fableDropped || undefined });
+    writeLog({ action: 'confirm', id, name: a.name, project: proj.key, byReply: doneOnly ? String(body.text).slice(0, 40) : undefined, fableDropped: cr.fableDropped || undefined, wasBusy: wasBusy || undefined });
+    const ck = wasBusy ? [] : await checkByConfirm(who, [[proj.key, a.sessionId]], false);
     cache.at = 0;
     const fx = cr.fableDropped ? K(` · 이 방의 Fable 대기 ${cr.fableDropped}건도 뺐습니다(다시 깨우지 않음)`, ` · also removed its ${cr.fableDropped} Fable wait item(s) (it will not be woken again)`) : '';
-    return send(res, 200, { ok: true, message: (doneOnly ? (EN ? `That was a confirmation, so «${a.name}» moved to the done list (no new task)` : `확인 답이라 «${a.name}» 를 완료 목록으로 옮겼습니다(새 일은 만들지 않음)`) : (EN ? `«${a.name}» confirmed — moved to the done list` : `«${a.name}» 확인 완료 — 완료 목록으로 옮겼습니다`)) + fx });
+    return send(res, 200, { ok: true, message: (doneOnly ? (EN ? `That was a confirmation, so «${a.name}» moved to the done list (no new task)` : `확인 답이라 «${a.name}» 를 완료 목록으로 옮겼습니다(새 일은 만들지 않음)`) : (EN ? `«${a.name}» confirmed — moved to the done list` : `«${a.name}» 확인 완료 — 완료 목록으로 옮겼습니다`)) + fx + checkedNote(ck) });
   }
 
   // ⚡ 우선 진행 켜기·끄기 — 켜면 이 방에 줄 선 답·남긴 말도 바로 «우선 실행» (일하는 방이 있어도 이어서 시작)
@@ -10537,4 +10566,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { todoAssignee, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { checkByConfirm, todoAssignee, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

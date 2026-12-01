@@ -28,6 +28,7 @@ test.after(() => { sb.cleanup(); fs.rmSync(tmpRoot, { recursive: true, force: tr
 
 const who = (id) => Object.assign(board.personOf(id), { via: 'tunnel' });
 const owner = { role: 'owner', user: 'owner', name: '__OWNER__', projects: ['*'], via: 'terminal' };
+const ownerStale = { role: 'owner', user: 'owner', name: '__OWNER__', projects: ['*'], via: 'tunnel' };   // 화면 로그인 · 인증 앱 재확인 30분 지남
 const SID = (n) => '0000000' + n + '-aaaa-bbbb-cccc-dddddddddddd';
 // 가짜 대화 기록 — 고친 파일 하나
 function transcript(sid, file, cmd) {
@@ -227,4 +228,39 @@ test('판정 도중 목록을 계속 불러도 판정이 끝남(저장 전 결�
   const after = board.uncheckedWork(b, board.loadState(), 'demo');
   assert.equal(after.filter((x) => (x.why || []).includes('pending')).length, 0);
   assert.equal(after.filter((x) => x.need === false).length, 120);
+});
+
+// 작업방 «✓ 완료 처리» = 배포 전 확인 완료
+test('작업방 완료 처리: 주인이면 배포 확인 목록에서 빠짐 · 팀원·다른 솔루션·확인 안 켠 솔루션은 그대로 · 묶음은 올린 일 빼고', async () => {
+  board.setTeamForTest({ members: [{ user: 'mem', name: '팀원', role: 'member', projects: ['demo'] }], deployConfirm: ['demo'], review: { demo: 'bundle' } });
+  const proj = path.join(tmpRoot, 'proj');
+  transcript(SID(1), path.join(proj, 'server/r1.js'));
+  transcript(SID(2), path.join(proj, 'ui/r2.vue'));    // 기계 «필요»
+  transcript(SID(3), path.join(proj, 'server/r3.js'));  // 사람이 «필요» 로 올림
+  const st = board.loadState(); st.completed = {}; st.deployChecked = {}; st.deployNeed = { [SID(3)]: { by: '팀원', at: new Date().toISOString() } };
+  for (const [i, n] of [[1, 'r1'], [2, 'r2'], [3, 'r3']]) st.completed[SID(i)] = { project: 'demo', sessionId: SID(i), id: SID(i).slice(0, 8), name: n, report: '✅ 완료', confirmedAt: new Date(Date.now() - 3000 + i).toISOString(), cwd: '/nowhere' };
+  board.saveState(st);
+  board.uncheckedWork(await board.buildBoard(), board.loadState(), 'demo'); await settle();
+  const mem = { role: 'member', user: 'mem', name: '팀원', projects: ['demo'] };
+  assert.deepEqual(await board.checkByConfirm(mem, [['demo', SID(1)]], false), [], '팀원 «확인» 답은 배포 확인이 아님');
+  assert.deepEqual(await board.checkByConfirm({ role: 'system', user: 'board' }, [['demo', SID(1)]], false), [], '상황판 자동 정리는 아님');
+  assert.deepEqual(await board.checkByConfirm(owner, [['other', SID(1)]], false), [], '확인 안 켠 솔루션');
+  const stale = await board.checkByConfirm(ownerStale, [['demo', SID(1)]], false);
+  assert.equal(stale.length, 0, '재확인 없는 화면 주인은 기록 안 함'); assert.equal(stale.needFresh, true);
+  assert.equal((await board.checkByConfirm(Object.assign({}, ownerStale, { fresh: true }), [['demo', SID(9)]], false)).needFresh, undefined, '재확인한 화면 주인 — 막지 않음(목록에 없는 일은 0건)');
+  assert.equal(Object.keys(board.loadState().deployChecked).length, 0);
+  // 묶음: 올린 일(r3) 은 빼고, 기계 «필요»(r2) 는 all 표지
+  const ck = await board.checkByConfirm(owner, [['demo', SID(1)], ['demo', SID(2)], ['demo', SID(3)]], true);
+  assert.deepEqual(ck.map((x) => x.name).sort(), ['r1', 'r2']);
+  const dc = board.loadState().deployChecked;
+  assert.equal(dc[SID(1)].level, 'final'); assert.equal(dc[SID(1)].via, 'room-confirm-all'); assert.equal(dc[SID(1)].all, undefined);
+  assert.equal(dc[SID(2)].all, true); assert.equal(dc[SID(2)].need, true);
+  assert.deepEqual(board.uncheckedWork(await board.buildBoard(), board.loadState(), 'demo').map((x) => x.name), ['r3'], '올린 일만 남음');
+  // 하나씩 완료 처리는 올린 일도 확인
+  const ck1 = await board.checkByConfirm(owner, [['demo', SID(3)]], false);
+  assert.deepEqual(ck1.map((x) => x.name), ['r3']);
+  assert.equal(board.loadState().deployChecked[SID(3)].via, 'room-confirm');
+  assert.deepEqual(board.uncheckedWork(await board.buildBoard(), board.loadState(), 'demo'), []);
+  // 이미 확인된 일을 다시 완료 처리해도 기록이 겹치지 않음
+  assert.deepEqual(await board.checkByConfirm(owner, [['demo', SID(1)]], false), []);
 });

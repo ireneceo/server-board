@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.35]
+
+- **Marking a session done now also counts as the deploy check** — when the final approver marks a finished session done in the session list (one by one, by replying «done», or «Mark all finished as done»), that task is recorded as checked before deploy, so the deploy window no longer asks about it again. Members' replies, sessions closed by deleting a question and the board's own tidy-ups do not count; the bulk action skips tasks a person raised to «final check needed» (those stay one by one) and its confirmation says how many will be recorded.
+
 ## [0.6.34]
 
 - **Download «✕ Withdraw» is now «🗑 Delete», with a clear warning** — only the board copy is deleted (the original stays); if the original is gone or changed the copy is marked «⚠ Last copy», sessions can no longer delete it and the owner gets a stronger warning.

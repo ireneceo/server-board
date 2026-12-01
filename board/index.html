@@ -2971,8 +2971,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function bulkConfirm(fin, btn, project) {
     var names = fin.slice(0, 12).map(function (r) { return '· ' + r.name; }).join('\n') + (fin.length > 12 ? (EN ? '\n… and ' + (fin.length - 12) + ' more' : '\n… 외 ' + (fin.length - 12) + '개') : '');
+    var unc = {}; if (OWN_NOW) ((lastData && lastData.projects) || []).forEach(function (p) { (p.unchecked || []).forEach(function (x) { if (!(x.why || []).some(function (w) { return /^raised:/.test(w); })) unc[x.sid] = x; }); });
+    var ckL = fin.filter(function (r) { return r.sessionId && unc[r.sessionId]; }), ckN = ckL.filter(function (r) { return unc[r.sessionId].need; }).length;
+    var ckMsg = ckL.length ? (EN ? '\n\n' + ckL.length + ' of them also count as «checked before deploy»' + (ckN ? ' (incl. ' + ckN + ' «final check needed»)' : '') + ' — not asked again at deploy.' : '\n\n이 중 ' + ckL.length + '개는 «배포 전 확인 완료» 로도 기록됩니다' + (ckN ? '(«최종 확인 필요» ' + ckN + '개 포함)' : '') + ' — 배포 때 다시 묻지 않아요.') : '';
     if (!window.confirm((EN ? 'Move these ' + fin.length + ' finished session(s) to the done list?\n' : '끝난 방 ' + fin.length + '개를 완료 목록으로 옮길까요?\n') + names
-      + (EN ? '\n\nNothing is deleted — «Done list» can bring them back. Sessions that start working again meanwhile are skipped.' : '\n\n지우는 게 아니라 «완료 목록» 에서 다시 꺼낼 수 있어요. 그사이 다시 일을 시작한 방은 건너뜁니다.'))) return;
+      + (EN ? '\n\nNothing is deleted — «Done list» can bring them back. Sessions that start working again meanwhile are skipped.' : '\n\n지우는 게 아니라 «완료 목록» 에서 다시 꺼낼 수 있어요. 그사이 다시 일을 시작한 방은 건너뜁니다.') + ckMsg)) return;
     var body = { ids: fin.map(function (r) { return r.id; }) };
     if (project) body.project = project;
     confirmNow(body.ids, '/api/rooms/confirm-done', body, btn);
