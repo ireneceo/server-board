@@ -548,7 +548,8 @@ async function claudeCheckTick() {
 
 const updater = require('./updater');
 const UPD_DIR = path.join(__dirname, '..');
-const UPD_EVERY_MS = 6 * 3600 * 1000;
+const UPD_EVERY_MS = 3600 * 1000;          // 1시간마다
+const UPD_VIEW_MS = 10 * 60 * 1000;        // 주인이 상황판을 보고 있으면 10분 넘은 확인은 바로 다시 — 열자마자 새 판이 보이게(«새 판 확인» 안 눌러도)
 const UPD_RETRY_MS = 3600 * 1000;          // 확인이 실패했으면(연결 못 함 등) 1시간 뒤 다시
 const UPD_FAIL = ['fetch', 'no-origin', 'git'];   // «새 판이 있는지 모름» — 화면이 «최신» 이라 하면 안 되는 것
 let updBusy = false;
@@ -585,6 +586,15 @@ async function updateTick() {
   if (updCheckStale(u.check)) { await updateCheckRun('version-moved'); return; }
   const every = u.check && UPD_FAIL.includes(u.check.why) && !u.check.newer ? UPD_RETRY_MS : UPD_EVERY_MS;
   if (!u.check || Date.now() - Date.parse(u.check.checkedAt || 0) > every - 60000) await updateCheckRun('daily');
+}
+/** 주인이 상황판을 보는 중(/api/board) — 마지막 확인이 10분 넘었으면 뒤에서 확인(기다리지 않음). 결과는 다음 화면 새로고침에 실림.
+ * */
+function updateOnView() {
+  if (updBusy) return null;
+  const u = peekState().update || {}; const c = u.check;
+  if (c && c.on === false && c.why === 'no-version') return null;   // 원본 서버
+  if (c && !updCheckStale(c) && Date.now() - Date.parse(c.checkedAt || 0) < UPD_VIEW_MS) return null;
+  return updateCheckRun('view').catch(() => null);
 }
 function updateCheckMessage(c) {
   if (!c) return K('확인이 이미 도는 중이에요 — 잠시 뒤', 'A check is already running — try again shortly');
@@ -654,7 +664,7 @@ const PUB_DIST = path.join(UPD_DIR, 'dist', 'server-board');
 const PUB_QUIET_MS = 60 * 60 * 1000;          // 마지막 상황판 고침 커밋 뒤 1시간 조용하면
 const PUB_AUTO_GAP_MS = 20 * 3600 * 1000;     // 자동 내기는 하루 한 번쯤
 const PUB_PACK_MS = 30 * 60 * 1000;
-const PUB_PATHS = ['board/server.js', 'board/index.html', 'board/deploy-runner.js', 'board/auth.js', 'board/auth-cli.js', 'board/gate.js', 'board/cred-guard.js', 'board/key-window.js', 'board/updater.js', 'board/update-runner.js', 'board/config.example.json', 'board/test', 'public', 'kit', 'morning-check.sh', 'bin', ':(exclude)kit/export-public.sh', ':(exclude)kit/RELEASE.md'];   // 원본 서버만 쓰는 묶기 도구는 «안 낸 고침» 으로 세지 않음(공개판에 안 들어감)
+const PUB_PATHS = ['board/server.js', 'board/index.html', 'board/deploy-runner.js', 'board/auth.js', 'board/auth-cli.js', 'board/gate.js', 'board/cred-guard.js', 'board/key-window.js', 'board/updater.js', 'board/update-runner.js', 'board/update-cli.js', 'board/config.example.json', 'board/custom.example.css', 'board/test', 'public', 'kit', 'morning-check.sh', 'bin', ':(exclude)kit/export-public.sh', ':(exclude)kit/RELEASE.md'];   // 원본 서버만 쓰는 묶기 도구는 «안 낸 고침» 으로 세지 않음(공개판에 안 들어감)
 let pubCache = { at: 0, v: null, busy: false };
 function pubGit(dir, args) { return new Promise((r) => execFileAs('git', 'git', ['-C', dir].concat(args), { timeout: 20000, maxBuffer: 4 * 1024 * 1024 }, (e, o) => r(e ? null : String(o || '').trim()))); }
 /** [Unreleased] 절 — 굵은 제목(**…**)과 줄(- …) 수 */
@@ -1586,6 +1596,10 @@ function msgLine(lineBuf, out) {
  * 작업기록의 할 일 — session-state.md 에서 «다음 확정 작업 / 다음 할 일 / 최우선 / 결정 대기 / 답 기다림» 절의 맨 위 항목들.
  * 지난 기록(«(이전)»·«완료»·«아이디어»·«후속 후보»)은 뺀다.
  */
+// 지난 질문 표시 — «(이전)» 만이 아니라 «(이전 — )»·«(이전: …)»·«(previous — …)» 처럼 답을 같이 적은 꼴도 지난 기록.
+//   «(이전)» 만 알아봐서 «답 기다림 (이전 — ): …» 이 다시 맨 위 질문 카드로 떠, 이미 답한 «권고대로» 를 권고 단추 없이 묻는 것처럼 보였다
+//
+const PAST_HEAD_RE = /\(\s*(이전|previous)\s*(\)|[—–\-:·,])/i;
 const NOT_TODO_RE = /^(🔴\s*)?(__OWNER__\s*(님)?\s*(답\s*(\([^)]*\))?)?\s*[:：«]|답과 무관|(한 것|검증|결과|멈춘 곳|멈춤|답 뒤|다음|Fable 설계|Fable 판정|설계)\s*(\([^)]*\))?\s*[:：(（])/;
 const pendingMemo = new Map();
 function pendingFromState(project) {
@@ -1611,7 +1625,7 @@ function pendingFromState0(project, f) {
       const ownerHead = /^(__OWNER__|owner)\s*(님\s*)?(직접\s*)?(할 일|to do)/i.test(tHead) || new RegExp('^' + reEsc(OWNER) + '\\s*(님\\s*)?(직접\\s*)?(할 일|to do)', 'i').test(tHead);
       const want = ownerHead || /(다음 확정|다음 할 일|다음 세션|최우선|결정 대기|답 기다림|진행 중인 작업)/.test(t) ||
         /(next confirmed|next up|next tasks?|top priority|decision needed|waiting for answer|in progress)/i.test(t);
-      const skip = /(✔|✅|\(이전\)|이전 기록|완료|끝난|끝남|아래는 기록|아이디어|후속 후보|보류)/.test(t) || /(\(previous\)|previous log|\bdone\b|finished|ideas|backlog|on hold)/i.test(t);
+      const skip = PAST_HEAD_RE.test(t) || /(✔|✅|이전 기록|완료|끝난|끝남|아래는 기록|아이디어|후속 후보|보류)/.test(t) || /(previous log|\bdone\b|finished|ideas|backlog|on hold)/i.test(t);
       section = want && !skip ? h[1].replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}*_`#]/gu, '').trim() : null;
       if (section && WAIT_RE.test(section)) {
         const clean = section.replace(/\[(Claude Code|Codex|공동 검토)[^\]]*\]/g, '').replace(/^.*?(답 기다림|Waiting for answer)\s*/i, '').replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, '').replace(/^[—:\-\s]+/, '').trim();
@@ -1673,7 +1687,7 @@ function waitingNotes(project) {
   try {
     const txt = fs.readFileSync(path.join(project.dir, project.stateFile), 'utf8');
     return txt.split('\n')
-      .filter((l) => /^#{2,4}\s/.test(l) && /답 기다림|나중에|Waiting for answer|Later\b/i.test(l.replace(/«[^«»]*»/g, '')) && !/✔|✅|\(이전\)|이전 기록|\(previous\)/i.test(l))
+      .filter((l) => /^#{2,4}\s/.test(l) && /답 기다림|나중에|Waiting for answer|Later\b/i.test(l.replace(/«[^«»]*»/g, '')) && !PAST_HEAD_RE.test(l.replace(/«[^«»]*»/g, '')) && !/✔|✅|이전 기록/i.test(l))
       .map((l) => l.replace(/^#+\s*/, '').trim().replace(/^나중에/, '🕓 나중에').replace(/^Later\b/i, '🕓 Later'))
       .slice(0, 5);
   } catch (_) { return []; }
@@ -3669,7 +3683,23 @@ const indexGz = { src: null, gz: null };
 /**
  *  화면의 <!--tunL-->…<!--/tunL-->(옛)·<!--tunC-->…<!--/tunC-->(공개판) 중 맞지 않는 쪽을 지운다 */
 const MAC_TUN = !fs.existsSync(path.join(__dirname, '..', 'scripts', 'connect-mac.sh')) && fs.existsSync(path.join(__dirname, '..', 'mac-setup.sh')) ? 'legacy' : 'connect';
-function renderIndex() {
+// 사용자 디자인 — board/custom/custom.css
+//   .gitignore 폴더라 업데이트(git)가 건드리지 않고, 고쳐도 «직접 고친 파일» 로 업데이트를 막지 않는다. 기본 화면 CSS 뒤(</head> 앞)에 붙어 이긴다.
+//   CSS 만 — 스크립트는 받지 않음(팀원 화면에서 돌 코드). 주소 끝 ?nocustom 이면 빼고 연다(디자인이 화면을 망쳤을 때).
+const CUSTOM_CSS = path.join(__dirname, 'custom', 'custom.css');
+const CUSTOM_MAX = 256 * 1024;
+function customCss() {
+  let css = '';
+  try { const st = fs.statSync(CUSTOM_CSS); if (!st.isFile() || st.size > CUSTOM_MAX) return ''; css = fs.readFileSync(CUSTOM_CSS, 'utf8'); } catch (_) { return ''; }
+  if (!css.trim()) return '';
+  return '<style id="board-custom-css">/* board/custom/custom.css */\n' + css.replace(/<\/(?=style|script)/gi, '<\\/') + '\n</style>\n';
+}
+function renderIndex(opts) {
+  const add = opts && opts.plain ? '' : customCss();
+  const html = renderIndexBase();
+  return add ? html.replace('</head>', () => add + '</head>') : html;
+}
+function renderIndexBase() {
   return T(fs.readFileSync(INDEX, 'utf8'))
     .replace(EN ? /<!--ko-->[\s\S]*?<!--\/ko-->/g : /<!--en-->[\s\S]*?<!--\/en-->/g, '')
     .replace(/<!--\/?(ko|en)-->/g, '')
@@ -7595,6 +7625,22 @@ function renderLogin() {
     + '+"<label for=p>"+h(' + T('비밀번호', 'Password') + ')+"</label><input id=p type=password autocomplete=current-password required>"'
     + '+"<label for=c>"+h(' + T('인증 앱 6자리 (내 휴대폰 앱) — 휴대폰이 없으면 예비 코드 하나(예: df9a7-18430)', 'Authenticator 6 digits (your own app) — no phone? one backup code (e.g. df9a7-18430)') + ')+"</label><input id=c autocomplete=one-time-code autocapitalize=none spellcheck=false>"'
     + '+"<p class=err id=e></p><button id=b>"+h(' + T('로그인', 'Sign in') + ')+"</button></form>"'
+    // 로그인이 안 될 때 — 서버 터미널에서 할 명령을 복사해 붙이게
+    //   SSH 로 서버에 들어온 것 자체가 인증 — 원인 보기(dev auth-status) · 새 판 받기(dev update) · 다시 정하기(dev recover). 명령은 서버 터미널에서만 듣고 작업방 AI 안에서는 거절
+    + '+(s.ownerReady?(function(){var H=' + JSON.stringify({
+      sum: K('로그인이 안 될 때 — 서버 터미널에서 (복사해서 붙이기)', 'Cannot sign in? — from a server terminal (copy & paste)'),
+      w: K('서버에 SSH 로 접속한 것이 곧 본인 확인이라, 상황판에 로그인하지 않아도 아래 명령이 들어요.', 'Reaching the server over SSH is itself the identity check, so these work without signing in to the board.'),
+      s1: K('PC 터미널(맥: 터미널 · 윈도우: PowerShell)에서 서버에 접속 — 서버 비밀번호를 물으면 넣기', 'Connect from your computer\'s terminal (Mac: Terminal · Windows: PowerShell) — type the server password if asked'),
+      s2: K('왜 안 되는지 보기 (휴대폰 시계가 어긋났는지 · 서버 시계 · 틀린 횟수)', 'See why (phone clock offset · server clock · wrong attempts)'),
+      s3: K('새 판 받기 — 로그인 고침이 새 판에 들어 있을 수 있어요. 바뀐 점을 보여 주고 y 를 누르면 받아요(안 켜지면 저절로 되돌림)', 'Install the new version — a sign-in fix may be in it. It shows the changes; press y to install (goes back by itself if it does not come up)'),
+      s3b: K('메뉴만 뜨거나 안 되면(옛 판 메뉴) 이것으로:', 'If it only opens the menu or fails (older menu), use this:'),
+      s4: K('그래도 안 되면 비밀번호·인증 앱을 다시 정하기 (최종 컨펌자 본인) — 나온 링크를 10분 안에 열기', 'Still stuck: set your password and authenticator again (the final approver) — open the printed link within 10 minutes'),
+      tm: K('팀원은 최종 컨펌자에게 «⚙ 팀·권한 › 새 안내문» 을 부탁하세요.', 'Team members: ask the final approver for «⚙ Team › new invitation».'),
+      copy: K('복사', 'Copy'), copied: K('복사했어요', 'Copied'),
+      ssh: (CONFIG.devSsh ? String(CONFIG.devSsh) : 'ssh <user>@<server>'),
+    }) + ';function c2(t){return "<div class=cmd><code>"+h(t)+"</code><button type=button class=\\"sub cpy2\\" data-t=\\""+h(t)+"\\">"+h(H.copy)+"</button></div>";}'
+    + 'setTimeout(function(){[].forEach.call(document.querySelectorAll(".cpy2"),function(x){x.onclick=function(){var t=x.getAttribute("data-t"),ok=function(){x.textContent=H.copied;setTimeout(function(){x.textContent=H.copy;},1500);};if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,function(){});else{var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");ok();}catch(_){}ta.remove();}};});},0);'
+    + 'return "<details id=help><summary>"+h(H.sum)+"</summary><p class=mut>"+h(H.w)+"</p><ol><li>"+h(H.s1)+c2(H.ssh)+"</li><li>"+h(H.s2)+c2("dev auth-status")+"</li><li>"+h(H.s3)+c2("dev update")+"<span class=mut>"+h(H.s3b)+"</span>"+c2("node ~/dev-server/board/update-cli.js")+"</li><li>"+h(H.s4)+c2("dev recover")+"</li></ol><p class=mut>"+h(H.tm)+"</p></details>";})():"")'
     // 로그인 유지 · 안 열릴 때 2줄 — 숫자는 auth.js 그대로
     + '+"<p class=mut>"+h(' + T('로그인 유지 ' + Math.round(auth.ABS_MS / 86400e3) + '일 · ' + Math.round(auth.IDLE_MS / 3600e3) + '시간 안 쓰면 다시 로그인. 아이폰 홈 화면 앱은 Safari 와 로그인이 따로예요.', 'Stays signed in ' + Math.round(auth.ABS_MS / 86400e3) + ' days, or until ' + Math.round(auth.IDLE_MS / 3600e3) + ' hours unused. The iPhone home-screen app signs in separately from Safari.') + ')+"<br>"+h(' + T('안 열릴 때: Tailscale 앱이 켜져 있는지 확인 → 1분 기다리기(상황판이 다시 켜지는 중이면 저절로 다시 연결돼요).', 'Won\'t open? Check the Tailscale app is on → wait a minute (if the board is restarting it reconnects by itself).') + ')+"</p>"'
     + '+"<p class=mut>"+h(' + T('들어온 길: ', 'Route: ') + ')+h((' + JSON.stringify(VIA_NAMES) + ')[s.via]||s.via)+"</p>";'
@@ -7737,7 +7783,7 @@ async function serveReq(req, res, who) {
     }
     if (url === '/' || url === '/index.html') {
       // 서버별 값 채우기 — 주인 이름·터미널 접속 명령 (config.json)
-      const html = renderIndex();
+      const html = renderIndex({ plain: /(^|&)nocustom(=|&|$)/.test(String(req.url || '').split('?')[1] || '') });
       if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
         if (indexGz.src !== html) { indexGz.src = html; indexGz.gz = zlib.gzipSync(html, { level: 6 }); }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
@@ -7843,6 +7889,7 @@ async function serveReq(req, res, who) {
       return send(res, 200, { checkedAt: d.checkedAt || null, legend: d.legend || null, items: (d.projects || {})[key] || [] });
     }   // 연결 확인만 (쓰는 중에도 끊김을 알리려고 · 아주 작게)
     if (url === '/api/board') {
+      if (isOwner(who)) updateOnView();   // 보는 동안 새 판을 저절로 확인 (기다리지 않음)
       const data = await buildBoard();
       const out = Object.assign({}, data, { update: isOwner(who) ? data.update : null, projects: isOwner(who) ? data.projects : (data.projects || []).map((p) => (p.backup ? Object.assign({}, p, { backup: backupForViewer(p.backup) }) : p)), tsUrl: tsHost ? 'https://' + tsHost : null, loginKeep: { idleH: Math.round(auth.IDLE_MS / 3600e3), absD: Math.round(auth.ABS_MS / 86400e3) } });
       if (req.headers['x-board-heavy'] !== undefined) {
@@ -10612,7 +10659,7 @@ if (require.main === module) {
   setInterval(fableTick, 60 * 1000);
   setInterval(claudeCheckTick, CC_EVERY_MS); setTimeout(claudeCheckTick, 3 * 60 * 1000);
   setInterval(publishTick, 5 * 60 * 1000); setTimeout(publishTick, 20 * 1000);   // 공개판 내기 — 원본 서버만(안 낸 고침 세기 · 조용하면 하루 한 번 서버 방에)
-  setInterval(updateTick, 60 * 60 * 1000); setTimeout(updateTick, 10 * 60 * 1000);   // 새 판 확인 — 6시간마다(켠 뒤 10분)
+  setInterval(updateTick, 15 * 60 * 1000); setTimeout(updateTick, 2 * 60 * 1000);   // 새 판 확인 — 1시간마다(켠 뒤 2분) · 보는 중이면 10분마다(updateOnView)
   setTimeout(() => { if (updCheckStale((peekState().update || {}).check)) updateTick().catch(() => {}); }, 20 * 1000);   // 서버 창에서 손으로 받고 다시 켰으면 바로 다시 확인
   try { updateBootResult(); } catch (e) { writeLog({ action: 'update-boot-error', err: String(e.message || e).slice(0, 200) }); }
   setInterval(() => { try { updateBootResult(); } catch (_) {} }, 15 * 1000);   // 실행기는 재시작 «뒤» 에 결과를 쓴다 → 켜질 때 한 번만 읽으면 놓침(Fable 완료 검증 ①)   // Claude Code 버전이 바뀌면 상황판이 기대는 모양·자동 시험 점검
@@ -10644,4 +10691,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

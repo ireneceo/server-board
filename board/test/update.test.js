@@ -306,7 +306,7 @@ test('업데이트: 시험 실패면 깨진 시험 이름을 보이고 서버 �
   } finally { board.server.close(); sb.cleanup(); }
 });
 
-test('업데이트: 확인 실패(연결 못 함)를 «최신» 이라 하지 않음 · 실패면 1시간 뒤 다시 · 6시간마다', async () => {
+test('업데이트: 확인 실패(연결 못 함)를 «최신» 이라 하지 않음 · 실패면 1시간 뒤 다시 · 1시간마다 · 보는 중이면 10분', async () => {
   // 설치본처럼 VERSION 있고 origin 이 닿지 않는 곳 → why fetch
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'board-upd2-'));
   try {
@@ -330,13 +330,19 @@ test('업데이트: 확인 실패(연결 못 함)를 «최신» 이라 하지 �
       // 실패 2시간 전 → 다시 확인함(시험 상자는 VERSION 이 없어 no-version 으로 바뀜)
       await board.updateTick();
       assert.strictEqual(board.loadState().update.check.why, 'no-version');
-      // 성공 2시간 전 → 다시 안 함 · 7시간 전 → 다시 함
-      const st2 = board.loadState(); st2.update.check = { on: true, why: null, current: '0.6.0', checkedAt: new Date(Date.now() - 2 * 3600e3).toISOString() }; board.saveState(st2);
+      // 성공 30분 전 → 다시 안 함 · 2시간 전 → 다시 함(1시간마다)
+      const st2 = board.loadState(); st2.update.check = { on: true, why: null, current: '0.6.0', checkedAt: new Date(Date.now() - 30 * 60e3).toISOString() }; board.saveState(st2);
       await board.updateTick();
       assert.strictEqual(board.loadState().update.check.why, null);
-      const st3 = board.loadState(); st3.update.check.checkedAt = new Date(Date.now() - 7 * 3600e3).toISOString(); board.saveState(st3);
+      const st3 = board.loadState(); st3.update.check.checkedAt = new Date(Date.now() - 2 * 3600e3).toISOString(); board.saveState(st3);
       await board.updateTick();
       assert.strictEqual(board.loadState().update.check.why, 'no-version');
+      const st4 = board.loadState(); st4.update.check = { on: true, why: null, current: '0.6.0', checkedAt: new Date(Date.now() - 5 * 60e3).toISOString() }; board.saveState(st4);
+      assert.strictEqual(board.updateOnView(), null);
+      const st5 = board.loadState(); st5.update.check.checkedAt = new Date(Date.now() - 15 * 60e3).toISOString(); board.saveState(st5);
+      await board.updateOnView();
+      assert.strictEqual(board.loadState().update.check.why, 'no-version');
+      assert.strictEqual(board.updateOnView(), null, '원본 서버(no-version)는 보는 중에도 확인 안 함');
     } finally { board.server.close(); sb.cleanup(); }
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

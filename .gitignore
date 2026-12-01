@@ -1,5 +1,6 @@
 # local to each server — never commit
 board/config.json
+board/custom/
 board/state.json
 board/state.json.tmp
 board/log/

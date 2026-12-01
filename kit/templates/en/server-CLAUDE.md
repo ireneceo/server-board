@@ -23,5 +23,6 @@
 - Everything that differs per server or project (config files, `projects.json` fields, the inquiries box, "the board shows X, what now?") is in `~/dev-server/docs/SERVER-GUIDE.md`. Before changing values, adding a project, or answering "what am I supposed to do with this?", read it and follow it. Adjust values, not code.
 
 ## Records
-- This folder is a git checkout of Server Board. Local files (`board/config.json`, `projects.json`, `CLAUDE.md`, `session-state.md`, `board/state.json`, `board/log/`) are git-ignored.
+- This folder is a git checkout of Server Board. Local files (`board/config.json`, `projects.json`, `CLAUDE.md`, `session-state.md`, `board/state.json`, `board/log/`, `board/custom/`) are git-ignored.
+- **When asked to change the board's look (colours, fonts, spacing), write only to `board/custom/custom.css`** (copy `board/custom.example.css` if it does not exist) — git-ignored, so updates never touch it. Do not edit the CSS in `board/index.html`. Change the `--…` colour variables first (their names are kept across versions); if you styled classes, add one report line: "if a new version renames classes, only this file needs adjusting". If the page breaks, open it with `?nocustom`.
 - Notes: `~/dev-server/session-state.md` · first report line ✅/⏸/❌ · "Where to check" is `http://localhost:{{PORT}}`.

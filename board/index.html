@@ -4424,7 +4424,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return box;
   }
   var UPD_WHY = {
-    dirty: K('이 서버에서 상황판 파일을 직접 고친 것이 있어 덮어쓰지 않았어요', 'Board files were edited on this server, so nothing was overwritten'),
+    dirty: K('이 서버에서 상황판 파일을 직접 고친 것이 있어 덮어쓰지 않았어요 — 디자인(CSS)만 바꾸려면 board/custom/custom.css 에 두면 업데이트를 막지 않아요', 'Board files were edited on this server, so nothing was overwritten — for design (CSS) changes use board/custom/custom.css, which never blocks updates'),
     diverged: K('이 서버에서 따로 한 상황판 커밋이 새 판과 같은 곳을 고쳐서 저절로 다시 얹지 못했어요', 'Commits made on this server touch the same lines as the new version, so they could not be re-applied automatically'),
     'head-moved': K('새 판을 시험하는 사이 이 서버에서 상황판 커밋·고침이 생겨 바꿔 끼우지 않았어요(지금 판 그대로) — «다시 확인» 뒤 다시', 'A board commit or edit happened on this server while the new version was being tested, so nothing was switched (current version kept) — «Check again», then retry'),
     'diverged-merge': K('이 서버 상황판 이력에 합친(merge) 커밋이 있어 저절로 다시 얹지 못했어요', 'This board\'s history has merge commits, so it could not be re-applied automatically'),
@@ -4449,7 +4449,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var tm = function (t) { return t ? new Date(t).toLocaleString([], { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
     if (p.work) {
       box.appendChild(el('div', 'rname', K('상황판 공개판 v' + p.workVer + ' 내는 중', 'Releasing Server Board v' + p.workVer) + (p.work === 'queued' ? K(' — 서버 방 차례 기다림', ' — waiting for the server room') : K(' — 서버 방이 묶기·시험·Fable 판정 중', ' — the server room is packing, testing and reviewing'))));
-      box.appendChild(el('small', null, K('올리면 다른 서버 상황판에 6시간 안에 «새 판» 알림이 떠요.', 'Once pushed, other boards show «new version» within 6 hours.')));
+      box.appendChild(el('small', null, K('올리면 다른 서버 상황판에 1시간 안에(열어 보고 있으면 10분 안에) «새 판» 알림이 떠요.', 'Once pushed, other boards show «new version» within an hour (within 10 minutes while open).')));
       return box;
     }
     if (!p.pushed && p.packing) {

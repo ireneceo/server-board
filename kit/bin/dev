@@ -195,6 +195,7 @@ except Exception: pass' 2>/dev/null)"
 TITLE="── $(t 'Server 상황판' 'Server Board') ──"
 if [ "${1:-}" = "recover" ]; then exec node "$HOME/dev-server/board/auth-cli.js" recover; fi
 if [ "${1:-}" = "auth-status" ]; then exec node "$HOME/dev-server/board/auth-cli.js" status; fi
+if [ "${1:-}" = "update" ]; then shift; exec node "$HOME/dev-server/board/update-cli.js" "$@"; fi
 # 접속 배너용 상황판 요약(고르기 없음)
 show_live() {  # $1=pick → 번호 붙임
   local n=0 hidden=0 id sid cwd alive line

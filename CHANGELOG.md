@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.6.38]
+
+- **Your own design without blocking updates — `board/custom/custom.css`** — put CSS (colours, fonts, spacing) in `board/custom/custom.css` (start from `board/custom.example.css`). It is git-ignored, so updates never overwrite it and editing it never blocks «Update»; it is loaded after the built-in CSS so it wins, and a page reload shows it (no restart). CSS only, up to 256KB. If the page breaks, open the board with `?nocustom`. The `--…` colour variables keep their names across versions; other class names may change. The «edited board files» update message now points to this file, and the server-session rules say to use it instead of editing `board/index.html`.
+- **Sign-in screen: «Cannot sign in? — from a server terminal»** — a fold-out under the sign-in form with copy buttons for each step: connect over SSH (`devSsh` from config), `dev auth-status` (why), `dev update` (install a new version that may contain the fix), `dev recover` (set password and authenticator again). None of them needs the board sign-in or an authenticator code — the SSH connection is the identity check.
+- **Update from the server terminal when you cannot sign in** — `dev update` (or `node ~/dev-server/board/update-cli.js`) in a server shell does the same check → self-tests → switch → automatic roll-back as the «Update» button, without the board sign-in: reaching the server over SSH is the authentication. Only from a terminal typed by a person, never inside an AI session. Before this, a sign-in problem fixed in a new version could not be installed by someone who could not sign in.
+- **New versions show up without pressing «check»** — the board now checks for a new version every hour (was every 6 hours), and while the owner has the board open it checks again whenever the last check is over 10 minutes old, so opening the board is enough to see «Update vX». Still only a `git ls-remote` of the public repository's tags.
+- **Answered questions no longer come back as open questions** — a session-log heading like «Waiting for answer (previous — owner «as recommended»): …» (the answer written inside the «(previous …)» mark) was still read as an open question, so the top of the board showed an old question with its answer text («as recommended») but no recommendation and no «As recommended» button. Any «(previous …)» / «(이전 …)» mark now counts as a past record.
+
 ## [0.6.37]
 
 - **Solo owner keeps failing the authenticator code** — `dev auth-status` (server terminal) now shows, under each account, how many times the code was wrong and the cause (phone clock about N min fast/slow, or «not a clock issue → another app entry»), plus whether the server clock is synced. The owner's wrong-code message points to it. Re-registering through a `dev recover` / sign-in link now says «phone clock about N min fast/slow» instead of the generic error (a brand-new key, so nothing leaks).

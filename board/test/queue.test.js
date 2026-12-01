@@ -302,3 +302,20 @@ test('배포 — 준비 끝·메모리 기다림 중에도 버튼은 «기다림
   delete st.paused.demo.runnerPending;
   assert.equal(board.deployState(st, [], 'demo', now), null);
 });
+
+test('작업기록 — «(이전 — )» 처럼 답을 같이 적은 지난 질문은 맨 위 질문으로 안 올린다 (2026-12-01)', () => {
+  const proj = board.loadProjects().find((p) => p.key === 'demo');
+  fs.writeFileSync(path.join(proj.dir, proj.stateFile), [
+    '### 답 기다림 (이전 — ): 접수 양식 응답 → 사건 만들기 구현 시작 (방 1bd7dfcd)',
+    '- **설계대로 구현을 시작할까요?**',
+    '### 답 기다림 (이전 —  ②): 윈도우 다운로드 공개 길',
+    '### 답 기다림 (이전): 옛 질문',
+    '### (이전) 답 기다림: 또 옛 질문',
+    '### Waiting for answer (previous — owner «as recommended»): old one',
+    '### 답 기다림 (2026-11-10) — 지금 묻는 질문 [작업방 7076114b]',
+    '- **이 명령을 붙여 넣어 주실래요?**',
+  ].join('\n'));
+  const asks = board.pendingFromState(proj).filter((x) => x.ask).map((x) => x.short);
+  assert.deepEqual(asks, ['지금 묻는 질문 [작업방 7076114b]']);
+  assert.deepEqual(board.waitingNotes(proj).length, 1);
+});
