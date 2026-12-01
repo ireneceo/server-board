@@ -889,7 +889,7 @@
       <label class="tm-chk"><input type="checkbox" id="tm-small"> <!--ko-->팀원이 «소규모» 로 표시한 일은 승인 없이 바로<!--/ko--><!--en-->Tasks a member marks «small» start without approval<!--/en--></label>
       <label><span><!--ko-->팀원이 답할 수 있는 방<!--/ko--><!--en-->Sessions a member can answer<!--/en--></span>
         <select id="tm-answers"><option value="own"></option><option value="project"></option><option value="none"></option></select></label>
-      <small><!--ko-->이건 AI 작업방의 질문에 답하는 범위예요. «직접 할 일» 을 팀원에게 맡기는 것과는 별개 — 맡기기는 직접 할 일 카드의 «담당» 칸에서 카드마다 정합니다(명령이 든 카드는 맡길 수 없음). 맡긴 카드는 그 사람 화면 «내 것» 에 보이고, 다른 사람 카드는 제목·담당만 보입니다.<!--/ko--><!--en-->This is about answering AI sessions' questions. Assigning a «to-do» to a member is separate — pick the «Assignee» on each to-do card (cards with commands cannot be assigned). Assigned cards show under «Mine» on that person's screen; other people's cards show title and assignee only.<!--/en--></small>
+      <small><!--ko-->이건 AI 작업방의 질문에 답하는 기본 범위예요. 이와 별개로 질문 하나·직접 할 일 하나를 카드의 «답할 사람»·«담당» 칸에서 팀원에게 맡길 수 있어요(명령·터미널 일·이 방 행동은 맡길 수 없음). 맡긴 카드는 그 사람 화면 «내 것» 에 보이고, 다른 사람 카드는 제목·담당만 보입니다.<!--/ko--><!--en-->This is the default range for answering AI sessions' questions. Separately, you can hand a single question or to-do to a member with «Who answers» / «Assignee» on its card (not commands, terminal work or session actions). Assigned cards show under «Mine» on that person's screen; other people's cards show title and assignee only.<!--/en--></small>
     </div>
     <div class="nsec"><h3><!--ko-->③ 운영 배포 전 «확인 완료»<!--/ko--><!--en-->③ «Checked» before production deploy<!--/en--></h3>
       <div class="nkinds" id="tm-deploy"></div>
@@ -3732,6 +3732,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function todoMineCard(a) {   // 지금 보는 사람의 카드인가 — 담당 없음 = 최종 컨펌자 것
     if (!TODO_TEAM) return true;
+    if (a.kind !== 'todo' && !OWN_NOW && typeof a.mine === 'boolean') return a.mine;   // 질문 — 팀원은 맡겨졌거나 설정상 답할 수 있는 방이면 내 것(서버가 가름)
     return a.assignee ? a.assignee.user === ME.user : OWN_NOW;
   }
   function todoWhoName(a) { return a.assignee ? a.assignee.name : (TODO_TEAM && TODO_TEAM.owner ? TODO_TEAM.owner.name : '__OWNER__'); }
@@ -3743,7 +3744,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function todoViewSet(v) { todoViewSel = v; try { localStorage.setItem('board.todoView.' + (ME.user || ''), v); } catch (_) {} renderAgain(); }
   function todoFilterBar(list) {
     var nm = list.filter(todoMineCard).length, no = list.length - nm, cur = todoViewOf();
-    var bar = el('div', 'todo-filter'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', K('직접 할 일 거르기', 'Filter to-dos'));
+    var bar = el('div', 'todo-filter'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', K('내 것·다른 사람 것 거르기', 'Filter mine / others'));
     [['all', K('전체 ', 'All ') + list.length], ['mine', K('내 것 ', 'Mine ') + nm], ['others', K('다른 사람 것 ', 'Others\' ') + no]].forEach(function (o) {
       var b = el('button', 'more' + (cur === o[0] ? ' on' : ''), o[1]); b.type = 'button';
       b.setAttribute('aria-pressed', cur === o[0] ? 'true' : 'false');
@@ -3769,6 +3770,36 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     box.appendChild(sel);
     if (a.assignee && a.assignee.by) box.appendChild(el('span', 'muted', K(a.assignee.by + ' 님이 맡김', 'assigned by ' + a.assignee.by)));
     return box;
+  }
+  // 질문 담당 — 직접 할 일 담당과 같은 모양
+  //   최종 컨펌자: 맡길 수 있는 질문에 «담당» 고르기 · 팀원: 담당 한 줄 + 내 것이면 «돌려주기»
+  function askAssignRow(a) {
+    if (!TODO_TEAM || a.kind === 'todo' || !a.aid || a.sent || !(a.assignable || a.assignee)) return null;
+    var ppl = (TODO_TEAM.people || []).filter(function (p) { return (p.projects || []).indexOf('*') >= 0 || (p.projects || []).indexOf(a.project) >= 0; });
+    if (OWN_NOW && a.assignable && ppl.length) {
+      var box = el('label', 'todo-assign');
+      box.appendChild(document.createTextNode(K('답할 사람 ', 'Who answers ')));
+      var sel = document.createElement('select');
+      var o0 = document.createElement('option'); o0.value = ''; o0.textContent = K('나(', 'Me (') + TODO_TEAM.owner.name + ')'; sel.appendChild(o0);
+      ppl.forEach(function (p) { var o = document.createElement('option'); o.value = p.user; o.textContent = p.name; sel.appendChild(o); });
+      sel.value = a.assignee ? a.assignee.user : '';
+      sel.setAttribute('aria-label', K('답할 사람 바꾸기: ', 'Change who answers: ') + a.title);
+      sel.addEventListener('change', function () {
+        act('/api/asks/assign', { aid: a.aid, user: sel.value }, sel).then(function (j) { if (j && j.message) toast(j.message); load(); });
+      });
+      box.appendChild(sel);
+      if (a.assignee && a.assignee.by) box.appendChild(el('span', 'muted', K(a.assignee.by + ' 님이 맡김', 'assigned by ' + a.assignee.by)));
+      return box;
+    }
+    if (!a.assignee) return null;
+    var row = el('div', 'todo-who', K('답할 사람: ', 'Who answers: ') + a.assignee.name + (a.assignee.by ? K(' · ' + a.assignee.by + ' 님이 맡김', ' · assigned by ' + a.assignee.by) : ''));
+    if (!OWN_NOW && a.assignee.user === ME.user) {
+      var gb = el('button', 'more', K('돌려주기', 'Hand back')); gb.type = 'button';
+      gb.title = K(TODO_TEAM.owner.name + ' 님이 답하게 돌려줍니다', 'Hands it back to ' + TODO_TEAM.owner.name);
+      gb.addEventListener('click', function () { act('/api/asks/giveback', { aid: a.aid }, gb).then(function (j) { if (j && j.message) toast(j.message); load(); }); });
+      row.appendChild(document.createTextNode(' ')); row.appendChild(gb);
+    }
+    return row;
   }
   function todoList(items, rooms) {
     var wrap = el('div', 'asks'); wrap.setAttribute('data-v', vsig(items));
@@ -4097,6 +4128,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var ol = el('ol', 'ask-q'); a.options.forEach(function (o) { ol.appendChild(el('li', '', o)); }); it.appendChild(ol);
       }
       if (a.recommend) it.appendChild(el('div', 'ask-rec', K('권고: ', 'Recommendation: ') + a.recommend));
+      var asr = askAssignRow(a); if (asr) it.appendChild(asr);
       if (a.act && a.steps && a.steps.length) { var sl = el('ol', 'ask-q'); a.steps.forEach(function (x) { sl.appendChild(richText('li', '', x)); }); it.appendChild(sl); }
       if (a.act && r) it.appendChild(el('div', 'ask-src', EN ? 'When done, press «✓ Done» — «' + r.name + '» checks it and finishes in the same conversation' : '다 하면 «✓ 했어요» — «' + r.name + '» 방이 됐는지 보고 같은 대화로 마무리해요'));
       if (a.sameFrom && a.sameFrom.length) it.appendChild(el('div', 'ask-src', K('같은 질문을 ', 'The same question was also posted by ') + a.sameFrom.map(function (x) { return '«' + (x.roomName || x.room || K('다른 방', 'another session')) + '»'; }).join(', ') + K(' 방도 올려 하나로 묶었어요 — 여기 답하면 함께 빠집니다', ' — merged into one; answering here clears both')));
@@ -6026,6 +6058,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       props.push({ propDone: x, aid: 'propd:' + x.pid, project: x.project, projectName: pjName(x.project), title: x.title, question: '' });
     });
     ownerTodos = props.concat(ownerTodos);
+    // 질문도 직접 할 일과 같은 «전체 / 내 것 / 다른 사람 것» 거르기 — 담당을 가를 수 있는 질문만 걸름(제안·상황판 카드는 늘 보임)
+    var askTeamable = function (a) { return a.kind !== 'todo' && (a.assignable || a.assignee || typeof a.mine === 'boolean'); };
+    var askTeamAll = TODO_TEAM ? ownerTodos.filter(askTeamable) : [];
+    var askBar = TODO_TEAM && askTeamAll.length && askTeamAll.some(function (a) { return a.assignee || !todoMineCard(a); });   // 거르기 막대가 보일 때만 거름 — 막대 없이 질문이 숨지 않게 (Fable 완료 검증 ①)
+    if (askBar) { var tvq = todoViewOf(); if (tvq !== 'all') ownerTodos = ownerTodos.filter(function (a) { return !askTeamable(a) || (tvq === 'mine' ? todoMineCard(a) : !todoMineCard(a)); }); }
     var laterAsks = asks.filter(function (a) { return a.deferred; });
     var notes = [];
     data.projects.forEach(function (p) { p.waitingNotes.forEach(function (n) { notes.push(p.name + ': ' + n); }); });
@@ -6049,6 +6086,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         : K('할 일 없음 — 작업방이 알아서 일하는 중', 'Nothing for you — sessions are working on their own');
     var askFolded = false;
     todo.appendChild(el('div', 'big', bigText));
+    if (askBar) todo.appendChild(todoFilterBar(askTeamAll));   // 맡긴 질문이 있을 때만 — 혼자 답하는 동안엔 칸을 늘리지 않음
     if (ownerTodos.length && !askFolded) todo.appendChild(askList(ownerTodos, rooms));
     if (need.length && !askFolded) {
       // 상황판이 찾은 «볼 것»(보고로 묻는 방·멈춘 것 같음·떠 있는 허락/선택 질문)도 방이 올린 질문과 같은 카드로 — 제목은 카드 안

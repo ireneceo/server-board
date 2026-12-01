@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.36]
+
+- **Who answers a question** — with team members, the final approver can hand a single question to a member («Who answers» on the card), just like to-do assignees. That member can answer it (regardless of «Sessions members answer») or hand it back; commands, terminal work and session actions always stay with the owner, and sessions never pick who answers. Questions share the «All / Mine / Others'» filter with to-dos (shown once a question is assigned; members default to «Mine», so questions they cannot answer are tucked under «Others'»). Questions from deploy / dev-done sessions are never assigned.
+
 ## [0.6.35]
 
 - **Marking a session done now also counts as the deploy check** — when the final approver marks a finished session done in the session list (one by one, by replying «done», or «Mark all finished as done»), that task is recorded as checked before deploy, so the deploy window no longer asks about it again. Members' replies, sessions closed by deleting a question and the board's own tidy-ups do not count; the bulk action skips tasks a person raised to «final check needed» (those stay one by one) and its confirmation says how many will be recorded.
