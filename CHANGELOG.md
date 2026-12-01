@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.37]
+
+- **Solo owner keeps failing the authenticator code** — `dev auth-status` (server terminal) now shows, under each account, how many times the code was wrong and the cause (phone clock about N min fast/slow, or «not a clock issue → another app entry»), plus whether the server clock is synced. The owner's wrong-code message points to it. Re-registering through a `dev recover` / sign-in link now says «phone clock about N min fast/slow» instead of the generic error (a brand-new key, so nothing leaks).
+
 ## [0.6.36]
 
 - **Who answers a question** — with team members, the final approver can hand a single question to a member («Who answers» on the card), just like to-do assignees. That member can answer it (regardless of «Sessions members answer») or hand it back; commands, terminal work and session actions always stay with the owner, and sessions never pick who answers. Questions share the «All / Mine / Others'» filter with to-dos (shown once a question is assigned; members default to «Mine», so questions they cannot answer are tucked under «Others'»). Questions from deploy / dev-done sessions are never assigned.

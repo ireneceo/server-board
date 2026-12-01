@@ -68,7 +68,26 @@ if (cmd === 'status') {
     const u = auth.userInfo(id);
     console.log('  ' + id.padEnd(24) + (u && u.pwAt ? L('비밀번호 ✔', 'password ✔') : L('비밀번호 없음', 'no password')) + ' · ' + (u && u.totp ? L('인증 앱 ✔ (예비 코드 ' + u.backupLeft + '개)', 'authenticator ✔ (' + u.backupLeft + ' backup codes)') : L('인증 앱 없음', 'no authenticator'))
       + (u && u.locked ? L(' · 잠김', ' · locked') : '') + ' · ' + L('접속 ', 'sessions ') + ss.filter((s) => s.id === id).length);
+    // 인증 앱 숫자가 계속 안 맞는 원인 — 혼자 쓰는 주인은 팀 화면을 못 여니 터미널에서 본다
+    if (u && u.totpFails) {
+      const when = u.totpFailAt ? new Date(u.totpFailAt).toLocaleString() : '?';
+      console.log('    ' + L('⚠ 비밀번호는 맞고 인증 앱 숫자만 ' + u.totpFails + '번 틀림(마지막 ' + when + ')', '⚠ password right, authenticator code wrong ' + u.totpFails + ' time(s) (last ' + when + ')'));
+      if (u.totpSkew != null) {
+        const m = Math.max(1, Math.round(Math.abs(u.totpSkew) / 60));
+        console.log('    ' + L('→ 원인: 휴대폰 시계가 약 ' + m + '분 ' + (u.totpSkew > 0 ? '빨라요' : '느려요') + '. 휴대폰 설정 › 날짜·시간 «자동» 을 켜면 지금 키 그대로 들어가요.', '→ cause: the phone clock is about ' + m + ' min ' + (u.totpSkew > 0 ? 'fast' : 'slow') + '. Turn on automatic date & time on the phone and the same key works.'));
+      } else {
+        console.log('    ' + L('→ 시계 문제는 아님(앞뒤 10분 안에 맞는 숫자 없음): 앱에서 다른 항목(다른 서버·옛 키)을 보고 있을 가능성이 큼. 예비 코드가 있으면 그걸로 들어가고, 없으면 dev recover 로 새 키를 받아 앱의 옛 항목을 지우고 새로 넣으세요.', '→ not a clock issue (no match within ±10 min): likely the wrong app entry (another server / old key). Use a backup code, or run dev recover, delete the old app entry and add the new key.'));
+      }
+    }
   }
+  // 서버 시계가 틀리면 누구의 숫자도 맞지 않는다
+  try {
+    // systemd-timesyncd 가 인터넷 시각에 맞추면 이 파일을 둔다(명령을 부르지 않고 읽기만) — 다른 시각 도구를 쓰는 서버면 «모름» 으로 시각만 보여 줌
+    if (!fs.existsSync('/run/systemd/timesync')) throw new Error('unknown');
+    const out = fs.existsSync('/run/systemd/timesync/synchronized') ? 'yes' : 'no';
+    console.log(out === 'yes' ? L('서버 시계: 맞춰짐 ✔ (' + new Date().toISOString() + ')', 'Server clock: synced ✔ (' + new Date().toISOString() + ')')
+      : L('⚠ 서버 시계가 인터넷 시각에 맞춰져 있지 않아요(' + new Date().toISOString() + ') — 이러면 누구의 인증 앱 숫자도 안 맞아요. 서버 창에서: sudo timedatectl set-ntp true', '⚠ Server clock is not synced (' + new Date().toISOString() + ') — no authenticator code will match. In a server shell: sudo timedatectl set-ntp true'));
+  } catch (_) { console.log(L('서버 시각(UTC): ', 'Server time (UTC): ') + new Date().toISOString() + L(' — 휴대폰 시각과 1분 넘게 다르면 서버 시계를 맞추세요', ' — if it differs from your phone by over a minute, fix the server clock')); }
   process.exit(0);
 }
 console.log(L('사용: dev recover (비상 복구) · dev auth-status (로그인 상태)', 'Usage: dev recover (emergency recovery) · dev auth-status (sign-in state)'));

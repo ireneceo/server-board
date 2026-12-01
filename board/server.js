@@ -7388,7 +7388,7 @@ function totpWrongMessage(id, gate) {
   // 늘 같은 글 — 시계가 몇 분 어긋났는지는 여기 넣지 않는다(비밀번호를 아는 사람에게 «곧 맞을 숫자» 를 확인해 주게 됨 · Fable 완료 검증). 어긋남은 최종 컨펌자 팀 화면에만.
   const owner = String(id || '').toLowerCase() === OWNER_ID;   // dev recover 는 상황판을 돌리는 계정(주인)만 — 다른 최종 컨펌자는 주인에게 새 링크
   const lab = gate ? AUTH_ISSUER : AUTH_ISSUER + ' · ' + serverLabel();   // 인터넷에 열린 관문에는 서버 이름을 내보내지 않음
-  const last = owner ? K('그래도 안 되고 예비 코드도 없으면 서버 터미널에서 dev recover 로 비밀번호·인증 앱을 다시 정해요.', 'Still failing with no backup code? Run dev recover in a server terminal to set password and app again.')
+  const last = owner ? K('원인은 서버 터미널에서 dev auth-status 로 볼 수 있어요(휴대폰 시계가 몇 분 어긋났는지 · 서버 시계). 그래도 안 되고 예비 코드도 없으면 서버 터미널에서 dev recover 로 비밀번호·인증 앱을 다시 정해요.', 'See the cause with dev auth-status in a server terminal (phone clock offset · server clock). Still failing with no backup code? Run dev recover in a server terminal to set password and app again.')
     : K('그래도 안 되고 예비 코드도 없으면 최종 컨펌자에게 «새 로그인 링크» 를 받아 인증 앱을 처음부터 다시 등록해요(비밀번호도 다시 정함).', 'Still failing with no backup code? Ask the final approver for a new «Sign-in link» and register the app again from scratch (password too).');
   return K('인증 앱 코드가 맞지 않아요(30초마다 바뀜). 계속 안 맞으면 ① 휴대폰 설정에서 날짜·시간 «자동» 켜기 ② 앱의 «' + lab + '» 줄 숫자인지(같은 이름이 여럿이면 가장 최근에 넣은 것) ③ 휴대폰을 잃었으면 예비 코드 하나. ',
     'The authenticator code is wrong (it changes every 30 s). If it keeps failing: ① turn on automatic date & time in the phone settings ② use the «' + lab + '» entry (if there are several, the most recently added) ③ lost phone? one backup code. ') + last;
@@ -7474,7 +7474,8 @@ async function handleAuth(req, res, url, who) {
     if (bad) return send(res, 400, { ok: false, message: bad === 'short' ? K('비밀번호는 10자 이상', 'Password must be at least 10 characters') : K('비밀번호가 너무 길어요', 'Password too long') });
     let step = 0;
     if (needTotp && !pend.secret) return send(res, 400, { ok: false, message: K('설정 중에 인증 앱 설정이 바뀌었어요 — 화면을 새로 고쳐 주세요', 'The authenticator setting changed during setup — please reload') });
-    if (needTotp) { const lab = AUTH_ISSUER + ' · ' + serverLabel(); step = auth.totpCheck(pend.secret, body.code, 0); if (step < 0) return send(res, 400, { ok: false, message: K('인증 앱 코드가 맞지 않아요 — 앱에 «' + lab + '» 가 여러 개면 그 이름만 모두 지우고(다른 서버 항목은 그대로), 이 화면의 키로 하나만 다시 넣은 뒤 그 6자리를 넣으세요', 'Wrong code — if the app has several «' + lab + '» entries, delete only those (keep other servers), add this screen\'s key once, and enter its 6 digits') }); }
+    if (needTotp) { const lab = AUTH_ISSUER + ' · ' + serverLabel(); step = auth.totpCheck(pend.secret, body.code, 0); if (step < 0 && auth.totpSkew(pend.secret, body.code) != null) { const sk = auth.totpSkew(pend.secret, body.code), m = Math.max(1, Math.round(Math.abs(sk) / 60)); return send(res, 400, { ok: false, message: K('인증 앱 숫자는 이 키 것이 맞는데 휴대폰 시계가 약 ' + m + '분 ' + (sk > 0 ? '빨라요' : '느려요') + ' — 휴대폰 설정에서 날짜·시간 «자동» 을 켜고 새 6자리를 넣으세요', 'The code is from this key but the phone clock is about ' + m + ' min ' + (sk > 0 ? 'fast' : 'slow') + ' — turn on automatic date & time on the phone and enter the new 6 digits') }); }
+      if (step < 0) return send(res, 400, { ok: false, message: K('인증 앱 코드가 맞지 않아요 — 앱에 «' + lab + '» 가 여러 개면 그 이름만 모두 지우고(다른 서버 항목은 그대로), 이 화면의 키로 하나만 다시 넣은 뒤 그 6자리를 넣으세요', 'Wrong code — if the app has several «' + lab + '» entries, delete only those (keep other servers), add this screen\'s key once, and enter its 6 digits') }); }
     if (tgt.reset && !auth.useReset(resetTok)) return send(res, 403, { ok: false, message: K('링크를 이미 썼어요', 'Link already used') });
     setupPending.delete(String(body.nonce));
     await auth.setPassword(tgt.id, pw);

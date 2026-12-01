@@ -49,7 +49,7 @@ When: forgot the password · lost the phone with the authenticator (and no backu
 - After 10 minutes, run `dev recover` again
 - Refused inside an AI session or without a typed terminal (a rule — not an OS permission until accounts are separated)
 - Works while the board is stopped (it edits the files directly)
-- Just look: `dev auth-status` (who has a password / authenticator, session counts — no secret values)
+- Just look: `dev auth-status` (who has a password / authenticator, session counts, wrong-code count and cause, server clock — no secret values)
 
 ✔ Both refusals tested · ✔ the effect (sign-out, sign-in closed, reset by link, old password dead) tested on a test board
 ⚠ `dev recover` end to end in a real server terminal is not yet verified — rehearse once after stage 3 (OS account separation), which changes its conditions
@@ -64,6 +64,7 @@ Once the password is right, the sign-in screen (board and dev-site gate) lists t
 2. No clock message — make sure they read the **«Server Board · server name»** entry (not another server or service). If several have the same name, use the most recently added one — leftovers from opening the link several times.
 3. With a backup code: use one, then members follow step 4 and the main final approver section 5 to register again.
 4. Nothing works (no backup codes) — **member**: the final approver presses ③ **«Make new invitation»** in their row and sends it 1:1 → the link registers password and app from scratch (no backup code needed · delete the old «Server Board · server name» entry first) → the wrong-code record and the 15-minute lock are cleared too. Tell them to write down the 10 backup codes this time. **Main final approver**: section 5, `dev recover`.
+- **Final approver using the board alone** (nobody to look at the team screen): run `dev auth-status` in a server terminal — under your row it shows «wrong N times» and the cause («phone clock about N min fast/slow» or «not a clock issue → another app entry»), and the last «Server clock» line (if the server clock is off, no code matches — `sudo timedatectl set-ntp true`). When re-registering through the `dev recover` link, that screen also says «about N min fast» if the phone clock is off (a brand-new key, so nothing leaks).
 - Clock offset is detected only within ±10 minutes (team screen only · beyond that just «wrong N times»). Detecting it never lets the code in — the clock has to be fixed.
 
 ## 7. Right after installing (server-wide)

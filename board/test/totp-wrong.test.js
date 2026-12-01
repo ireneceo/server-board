@@ -76,6 +76,8 @@ test('주인 메시지 = dev recover', () => {
   const m = board.totpWrongMessage ? board.totpWrongMessage(board.OWNER_ID || '') : null;
   if (m == null) return;   // 내보내지 않는 판이면 건너뜀
   assert.match(m, /dev recover/);
+  assert.match(m, /dev auth-status/, '혼자 쓰는 주인 — 터미널에서 원인 보기');
+  assert.doesNotMatch(board.totpWrongMessage('kim'), /dev auth-status/, '팀원에게 서버 명령을 안내하지 않음');
   assert.doesNotMatch(board.totpWrongMessage('kim', true), /시험서버/, '관문 글에는 서버 이름 없음');
 });
 
@@ -85,4 +87,21 @@ test('totpSkew — 앞뒤 30초는 null(그건 받아 주는 칸) · 10분 넘�
   assert.equal(auth.totpSkew(s, auth.totpNow(s, Date.now() + 11 * 60e3)), null);
   assert.equal(auth.totpSkew(s, auth.totpNow(s, Date.now() - 2 * 60e3)), -120);
   assert.equal(auth.totpSkew(s, 'abc'), null);
+});
+
+test('등록(새 링크) 중 시계가 4분 빠름 → 시계 안내 · 아무 숫자 → 일반 안내 · 맞는 숫자 → 등록', async () => {
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  port = board.server.address().port;
+  try {
+    const inv = await call('POST', '/api/auth/invite', 'terminal', { id: 'kim' });
+    const reset = decodeURIComponent(inv.j.path.split('reset=')[1]);
+    const begin = await call('POST', '/api/auth/setup-begin', 'tunnel', { reset });
+    const sec = begin.j.secret;
+    const fast = await call('POST', '/api/auth/setup', 'tunnel', { reset, nonce: begin.j.nonce, password: 'kim long password', code: auth.totpNow(sec, Date.now() + 4 * 60e3) });
+    assert.equal(fast.code, 400); assert.match(fast.j.message, /약 4분 빨라요/);
+    const junk = await call('POST', '/api/auth/setup', 'tunnel', { reset, nonce: begin.j.nonce, password: 'kim long password', code: '000000' === auth.totpNow(sec) ? '111111' : '000000' });
+    assert.equal(junk.code, 400); assert.doesNotMatch(junk.j.message, /빨라요|느려요/);
+    const ok = await call('POST', '/api/auth/setup', 'tunnel', { reset, nonce: begin.j.nonce, password: 'kim long password', code: auth.totpNow(sec) });
+    assert.equal(ok.code, 200, JSON.stringify(ok.j));
+  } finally { board.server.close(); }
 });
