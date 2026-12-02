@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.39]
+
+- **Question cards end with what to do** — the card's bold «?» question (or the recommendation) now sits in a box at the bottom, right above the buttons, instead of inside the paragraph. A to-do card that asks for a value («tell me what the screen says») gets «Reply — write the result» as its main button instead of «✓ Done», so the answer the session waits for actually gets sent.
+- **Session rules and server guide updated to match** — the global session-rules template and `SERVER-GUIDE` now tell sessions to end an «act» card with one bold «?» question (and `recommend` when there is one), so the board can move it to the bottom box and pick the right main button.
+
 ## [0.6.38]
 
 - **Your own design without blocking updates — `board/custom/custom.css`** — put CSS (colours, fonts, spacing) in `board/custom/custom.css` (start from `board/custom.example.css`). It is git-ignored, so updates never overwrite it and editing it never blocks «Update»; it is loaded after the built-in CSS so it wins, and a page reload shows it (no restart). CSS only, up to 256KB. If the page breaks, open the board with `?nocustom`. The `--…` colour variables keep their names across versions; other class names may change. The «edited board files» update message now points to this file, and the server-session rules say to use it instead of editing `board/index.html`.

@@ -123,7 +123,7 @@ Fill these two lines in the project's "Dev command settings" (new templates have
 | Need | Endpoint | Key points |
 |---|---|---|
 | Ask the owner | `POST /api/asks` | one bold "…?" question · options, outcomes, recommendation |
-| An owner action this session's work needs (paste a command, set something in our own admin) | `POST /api/asks` + `"act":true` | `steps`·`links`·`terminal` · when the owner says "done", the same session checks and finishes |
+| An owner action this session's work needs (paste a command, set something in our own admin) | `POST /api/asks` + `"act":true` | `steps`·`links`·`terminal`·`recommend` · the one bold «?» question moves to a box at the bottom of the card — a "say done" question gets «✓ Done» as the main button, a question asking for a value ("tell me what the screen says") gets «Reply — write the result», a recommendation gets «As recommended» · the same session checks and finishes |
 | An owner to-do separate from this session's work (external service screens etc.) | `POST /api/todos` | one of `apart`·`after`·`waitFor` required · write `then` so it can continue without this conversation |
 | Independent-review model unavailable (limits) | `POST /api/fable-wait` | the board wakes this session when it frees up |
 | Inquiry list | `POST /api/inquiries` | section 3 |

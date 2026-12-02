@@ -171,6 +171,7 @@
   /* 할 일 카드 — 무엇을 할지 굵게(권고처럼) · 왜 · 순서 · 다 하면 */
   .todo-do { margin: 8px 0 0; padding: 9px 12px; border-left: 4px solid var(--primary); background: var(--panel); border-radius: 6px; font-size: 15px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
   .todo-do .lab { display: block; font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 2px; }
+  .ask-end .ask-end-rec { margin-top: 6px; }
   .todo-lab { margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--text); }
   .todo-lab + .ask-q, .todo-lab + .todo-steps { margin-top: 2px; }
   .todo-steps { font-size: 13px; }
@@ -4101,6 +4102,35 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     no.addEventListener('click', function () { var why = window.prompt(K('안 하는 까닭(제안한 사람에게 보임 · 비워도 됨)', 'Why not? (shown to the proposer · optional)'), ''); if (why === null) return; act('/api/proposals/' + p.pid + '/reject', { reason: why }, no); });
     bar.appendChild(go); bar.appendChild(no); it.appendChild(bar);
   }
+  function askEnd(a) {
+    var body = String(a.question || '').trim(), q = '', m, re = /\*\*([^*\n]+?)\*\*/g, hit = null;
+    while ((m = re.exec(body))) if (/[?？]\s*$/.test(m[1])) hit = m;
+    if (hit) { q = hit[1].trim(); body = (body.slice(0, hit.index) + body.slice(hit.index + hit[0].length)).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
+    else {
+      var mm = body.match(/(^|[.!。\n]\s*)([^.!。\n?？]{4,}[?？])\s*$/);
+      if (mm && (mm.index > 0 || body !== String(a.title || '').trim())) { q = mm[2].trim(); body = body.slice(0, mm.index + mm[1].length).trim(); }
+    }
+    var steps = (a.steps || []).join('\n');
+    var reply = !!a.act && !/했어요|«\s*✓|\bdone\b/i.test(q) &&
+      (/(알려|적어|보내|붙여|문구|결과|값을|숫자|번호|무엇|뭐|어느|어떤|tell me|what|which|send)/i.test(q) || /답하기에\s*적|답하기로\s*(보내|적)|reply with/i.test(steps));
+    return { body: body, q: q, reply: reply };
+  }
+  // 카드 맨 아래 한 칸 — 권고가 있으면 «권고 → 권고대로», 없으면 굵은 질문 → 답하기 / 했어요
+  function askEndBox(a, ae) {
+    if (!a.recommend && !ae.q) return null;
+    var box = el('div', 'todo-do ask-end');
+    if (ae.q) {
+      box.appendChild(el('span', 'lab', a.recommend ? K('질문', 'Question') : ae.reply ? K('답할 것 — «답하기» 로 보내 주세요', 'Answer — send it with «Reply»') : a.act ? K('할 것 — 다 하면 «✓ 했어요»', 'To do — then «✓ Done»') : K('질문 — «답하기» 로 답해 주세요', 'Question — answer with «Reply»')));
+      box.appendChild(el('div', '', ae.q));
+    }
+    if (a.recommend) {
+      var rl = el('div', ae.q ? 'ask-end-rec' : '');
+      rl.appendChild(el('span', 'lab', K('권고 — 그대로면 «권고대로»', 'Recommendation — if fine, «As recommended»')));
+      rl.appendChild(el('div', '', a.recommend));
+      box.appendChild(rl);
+    }
+    return box;
+  }
   function askList(asks, rooms) {
     var wrap = el('div', 'asks'); wrap.setAttribute('data-v', vsig(asks));   // 바뀐 칸만 바꿔 끼울 때 «같은 내용» 판단용
     asks.forEach(function (a) {
@@ -4113,7 +4143,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         copy: function () { return askCopyText(a, r); }
       });
       if (a.room) it.setAttribute('data-room', a.room);   // 알림 누르면 이 카드로 (#asks=방번호)
-      var body = String(a.question || '').trim();
+      // 굵은 질문·권고는 카드 맨 아래(단추 바로 위) 한 칸으로 — 문단 가운데 묻혀 «뭐 하라는 건지» 몰랐음
+      var special = a.program || a.seen || a.manual || a.noai || a.proposal || a.propDone;
+      var ae = special ? { body: String(a.question || '').trim(), q: '', reply: false } : askEnd(a);
+      var body = ae.body;
       if (body && body !== a.title) {
         var fk2 = 'full:' + (a.aid || a.room || a.title), full = !!askFull[fk2];
         var q = richText('div', 'ask-q', body.length > 600 && !full ? body.slice(0, 600) + '…' : body);
@@ -4127,10 +4160,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (a.options && a.options.length) {
         var ol = el('ol', 'ask-q'); a.options.forEach(function (o) { ol.appendChild(el('li', '', o)); }); it.appendChild(ol);
       }
-      if (a.recommend) it.appendChild(el('div', 'ask-rec', K('권고: ', 'Recommendation: ') + a.recommend));
+      if (a.recommend && special) it.appendChild(el('div', 'ask-rec', K('권고: ', 'Recommendation: ') + a.recommend));
       var asr = askAssignRow(a); if (asr) it.appendChild(asr);
       if (a.act && a.steps && a.steps.length) { var sl = el('ol', 'ask-q'); a.steps.forEach(function (x) { sl.appendChild(richText('li', '', x)); }); it.appendChild(sl); }
-      if (a.act && r) it.appendChild(el('div', 'ask-src', EN ? 'When done, press «✓ Done» — «' + r.name + '» checks it and finishes in the same conversation' : '다 하면 «✓ 했어요» — «' + r.name + '» 방이 됐는지 보고 같은 대화로 마무리해요'));
+      if (!special) { var endBox = askEndBox(a, ae); if (endBox) it.appendChild(endBox); }
+      if (a.act && r) it.appendChild(el('div', 'ask-src', ae.reply
+        ? (EN ? 'Send the result with «Reply» — «' + r.name + '» continues in the same conversation' : '결과를 «답하기» 로 보내면 «' + r.name + '» 방이 같은 대화로 이어서 마무리해요')
+        : (EN ? 'When done, press «✓ Done» — «' + r.name + '» checks it and finishes in the same conversation' : '다 하면 «✓ 했어요» — «' + r.name + '» 방이 됐는지 보고 같은 대화로 마무리해요')));
       if (a.sameFrom && a.sameFrom.length) it.appendChild(el('div', 'ask-src', K('같은 질문을 ', 'The same question was also posted by ') + a.sameFrom.map(function (x) { return '«' + (x.roomName || x.room || K('다른 방', 'another session')) + '»'; }).join(', ') + K(' 방도 올려 하나로 묶었어요 — 여기 답하면 함께 빠집니다', ' — merged into one; answering here clears both')));
       // 방금 보낸 카드 — 버튼 줄 자리에 «✓ 보냄» 만 (같은 자리·같은 모양, 잠깐 뒤 빠짐)
       if (a.sent) {
@@ -4216,10 +4252,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (a.act && !perm) {
         // 열 화면이 여럿이면 다 «열 화면» 이라 무엇이 무엇인지 몰랐음 — 주소를 이름으로
         (a.links || []).forEach(function (u) { var lk = el('a', 'btn', '↗ ' + u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40)); lk.href = u; lk.target = '_blank'; lk.rel = 'noopener'; lk.title = u; bar.appendChild(lk); });
-        var db = el('button', 'btn urgent', K('✓ 했어요', '✓ Done'));
-        db.title = K('이 방에 «했어요» 를 보냅니다 — 방이 됐는지 확인하고 이어서 마무리합니다', 'Sends «done» to this session — it checks and finishes the task');
-        db.addEventListener('click', function () { sendAnswer(a, r, ak, db, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»')); });
-        bar.appendChild(db);
+        // 값·문구를 받아야 하는 일이면 «했어요» 대신 «답하기» 가 주 단추(아래) — 했어요만 누르면 방이 기다리는 값이 안 감
+        if (!ae.reply) {
+          var db = el('button', 'btn' + (a.recommend ? '' : ' urgent'), K('✓ 했어요', '✓ Done'));
+          db.title = K('이 방에 «했어요» 를 보냅니다 — 방이 됐는지 확인하고 이어서 마무리합니다', 'Sends «done» to this session — it checks and finishes the task');
+          db.addEventListener('click', function () { sendAnswer(a, r, ak, db, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»')); });
+          bar.appendChild(db);
+        }
         var nb2 = el('button', 'btn', K('✗ 안 됐어요·막혔어요', '✗ Did not work / stuck'));
         nb2.title = K('어디서 막혔는지 적어 이 방에 보냅니다', 'Write where it got stuck and send it to this session');
         nb2.addEventListener('click', function () { if (!drafts['ask:' + ak]) drafts['ask:' + ak] = K('안 됐어요 — ', 'Did not work — '); askOpen[ak] = true; renderAgain(); focusAsk(ak); });
@@ -4236,7 +4275,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         });
         bar.appendChild(rb);
       }
-      var ab = el('button', 'btn' + (perm || a.deferred || (term && r) || rec || a.act ? '' : ' urgent'), perm ? K('아니오 · 다른 지시', 'No + other instruction') : term && r ? K('말로 답하기', 'Answer in words') : K('답하기', 'Reply'));
+      var abHot = !perm && !a.deferred && !rec && (ae.reply || (!(term && r) && !a.act));
+      var ab = el('button', 'btn' + (abHot ? ' urgent' : ''), perm ? K('아니오 · 다른 지시', 'No + other instruction') : ae.reply ? K('답하기 — 결과 적기', 'Reply — write the result') : term && r ? K('말로 답하기', 'Answer in words') : K('답하기', 'Reply'));
       ab.setAttribute('aria-expanded', askOpen[ak] ? 'true' : 'false');
       ab.addEventListener('click', function () { askOpen[ak] = !askOpen[ak]; renderAgain(); if (askOpen[ak]) focusAsk(ak); });
       bar.appendChild(ab);
