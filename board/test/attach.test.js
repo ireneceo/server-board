@@ -63,6 +63,18 @@ test('첨부 — 올리기·권한·일 글에 경로·상의 내용·정해진 
     });
     assert.ok(r.code === 413 || r.code === 'reset', String(r.code));
     assert.equal(JSON.stringify(board.loadState().attach), before, '큰 파일 기록 없음');
+    assert.ok(board.server.requestTimeout >= 30 * 60e3, '요청 시간 한도 30분 이상');
+    const before2 = JSON.stringify(board.loadState().attach);
+    await new Promise((ok) => {
+      const pr = http.request({ host: '127.0.0.1', port, path: '/api/attach?project=demo&name=' + encodeURIComponent('설계보완04_끊김.zip'), method: 'POST', agent: false, headers: { 'x-test-sock': 'terminal', host: 'localhost:8800', origin: 'http://localhost:8800', 'content-type': 'application/octet-stream', 'content-length': 2 * 1048576 } });
+      pr.on('error', () => {}); pr.write(Buffer.alloc(512 * 1024)); setTimeout(() => { pr.destroy(); setTimeout(ok, 300); }, 200);
+    });
+    assert.equal(JSON.stringify(board.loadState().attach), before2, '끊긴 것 기록 없음');
+    const day = new Date().toISOString().slice(0, 10);
+    assert.ok(!fs.readdirSync(path.join(sb.root, 'proj', '.claude', 'attach-tmp', day)).some((f) => f.includes('끊김')), '반쪽 파일 안 남김');
+    const logTxt = fs.readdirSync(path.join(sb.dir, 'log')).filter((f) => f.endsWith('.log')).map((f) => fs.readFileSync(path.join(sb.dir, 'log', f), 'utf8')).join('');
+    const fail = logTxt.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.action === 'attach-fail' && /끊김/.test(e.name));
+    assert.ok(fail && fail.why === 'cut' && fail.expect === 2 * 1048576 && fail.got > 0, JSON.stringify(fail));
     // 지우기 — 대기열에 걸린 것은 남김 · 날 지난 것 지움 · 안 보낸 것은 하루
     r = await up('안보냄.pdf', Buffer.from('%PDF-1.4'));
     const id3 = r.j.att.id, f3 = board.loadState().attach[id3].file;

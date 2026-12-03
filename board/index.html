@@ -1535,7 +1535,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       attList(key).forEach(function (x) {
         var c = el('span', 'att-chip' + (x.st === 'err' ? ' err' : x.st === 'up' ? ' up' : '')); if (x.msg) c.title = x.msg;
         c.appendChild(el('span', 'nm', x.name));
-        c.appendChild(el('span', 'sz', x.st === 'up' ? K('올리는 중…', 'Uploading…') : x.st === 'err' ? K('못 올림', 'Not uploaded') : attSize(x.size)));
+        c.appendChild(el('span', 'sz', x.st === 'up' ? K('올리는 중…', 'Uploading…') + (x.pct ? ' ' + x.pct + '%' : '') : x.st === 'err' ? K('못 올림', 'Not uploaded') : attSize(x.size)));
         var rm = el('button', null, '✕'); rm.type = 'button'; rm.title = K('빼기', 'Remove'); rm.setAttribute('aria-label', K('첨부 빼기: ', 'Remove attachment: ') + x.name);
         rm.addEventListener('click', function () { attState[key] = attList(key).filter(function (y) { return y !== x; }); attPaint(key); });
         c.appendChild(rm); box.appendChild(c);
@@ -1550,13 +1550,19 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var name = f.name && f.name !== 'image.png' ? f.name : K('캡처-', 'capture-') + new Date().toISOString().slice(5, 19).replace(/[-:T]/g, '') + '.' + ((f.type || '').split('/')[1] || 'png').replace('jpeg', 'jpg');
       var x = { name: name, size: f.size, st: 'up', image: /^image\//.test(f.type || '') };
       attList(key).push(x); attPaint(key);
-      attChain = attChain.then(function () { return fetch('/api/attach?project=' + encodeURIComponent(project) + '&name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }); })   // 하나씩 차례로(서버 메모리)
-        .then(function (r) { return r.json().catch(function () { return { ok: false, message: 'HTTP ' + r.status }; }); })
+      attChain = attChain.then(function () { return new Promise(function (ok, no) {   // 하나씩 차례로(서버 메모리)
+          var xh = new XMLHttpRequest(); xh.open('POST', '/api/attach?project=' + encodeURIComponent(project) + '&name=' + encodeURIComponent(name));
+          xh.setRequestHeader('Content-Type', 'application/octet-stream');
+          xh.upload.onprogress = function (e) { if (e.lengthComputable) { var p = Math.floor(e.loaded * 100 / e.total); if (p !== x.pct) { x.pct = p; attPaint(key); } } };
+          xh.onload = function () { var j; try { j = JSON.parse(xh.responseText); } catch (_) { j = { ok: false, message: 'HTTP ' + xh.status + (xh.status === 408 ? K(' — 너무 오래 걸려 끊겼어요', ' — took too long') : '') }; } ok(j); };
+          xh.onerror = xh.onabort = function () { no(); };
+          xh.send(f);
+        }); })
         .then(function (j) {
           if (j.ok) { x.st = 'ok'; x.id = j.att.id; x.name = j.att.name; x.image = j.att.image; }
-          else { x.st = 'err'; x.msg = j.message; toast(j.message || K('올리지 못했어요', 'Upload failed'), 6000); }
+          else { x.st = 'err'; x.msg = j.message; toast(j.message || K('올리지 못했어요', 'Upload failed'), 8000); }
           attPaint(key);
-        }, function () { x.st = 'err'; x.msg = K('연결 안 됨', 'No connection'); attPaint(key); });
+        }, function () { x.st = 'err'; x.msg = K('올리는 중에 연결이 끊겼어요' + (x.pct ? '(' + x.pct + '%까지)' : '') + ' — 다시 올려 주세요', 'Connection dropped during upload — please try again'); toast(x.name + ': ' + x.msg, 8000); attPaint(key); });
       attChain = attChain.catch(function () {});
     });
   }

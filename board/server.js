@@ -958,8 +958,10 @@ async function attachUpload(req, res, who) {
   if (!proj) return send(res, 400, { ok: false, message: K('솔루션을 골라 주세요', 'Choose a project') });
   if (!(isOwner(who) || (isWorker(who) && canSee(who, proj.key)))) return send(res, 403, { ok: false, code: 'ROLE', message: K('이 계정은 파일을 올릴 수 없습니다', 'This account cannot upload files') });
   const name = attSafeName(q.get('name')), ext = attExt(name);
+  if (!ATT_OK.test(ext)) writeLog({ action: 'attach-fail', project: proj.key, name, why: 'type' });
   if (!ATT_OK.test(ext)) return send(res, 415, { ok: false, message: K('이 종류는 못 올려요(' + (ext || '확장자 없음') + ') — 사진·PDF·글·엑셀·워드·한글·zip·영상', 'This file type is not allowed (' + (ext || 'no extension') + ') — images, PDF, text, office, zip, video') });
   const len = Number(req.headers['content-length'] || 0);
+  if (len > ATT_BYTES) writeLog({ action: 'attach-fail', project: proj.key, name, why: 'big', expect: len });
   if (len > ATT_BYTES) return send(res, 413, { ok: false, message: K('파일이 너무 커요(' + attKb(len) + ' — ' + attKb(ATT_BYTES) + ' 이하)', 'File too large (max ' + attKb(ATT_BYTES) + ')') });
   const id = 'a' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
   const day = new Date().toISOString().slice(0, 10);
@@ -968,16 +970,24 @@ async function attachUpload(req, res, who) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!fs.existsSync(path.join(root, '.gitignore'))) fs.writeFileSync(path.join(root, '.gitignore'), '# 상황판 첨부 임시 칸 — 정해진 날이 지나면 저절로 지워짐. git 에 넣지 않음\n*\n');
   } catch (e) { return send(res, 500, { ok: false, message: K('저장하지 못했어요: ', 'Could not save: ') + e.code }); }
+  const t0 = Date.now(); let got = 0;
   const size = await new Promise((resolve) => {
-    let n = 0, bad = null; const out = fs.createWriteStream(file, { mode: 0o640 });
-    req.on('data', (c) => { n += c.length; if (n > ATT_BYTES) { bad = 'big'; req.unpipe(out); out.destroy(); req.resume(); } });
+    let n = 0, bad = null, idle = null; const out = fs.createWriteStream(file, { mode: 0o640 });
+    // 1분 동안 한 조각도 안 오면 멈춘 것 — 끊고 기록(긴 업로드는 계속 오는 동안은 기다림)
+    const stall = () => { clearTimeout(idle); idle = setTimeout(() => { bad = bad || 'stall'; req.unpipe(out); out.destroy(); req.destroy(); }, 60e3); };
+    stall();
+    req.on('data', (c) => { n += c.length; got = n; stall(); if (n > ATT_BYTES) { bad = 'big'; req.unpipe(out); out.destroy(); req.resume(); } });
     req.pipe(out);
     out.on('error', () => { bad = bad || 'io'; });
-    out.on('close', () => resolve(bad ? bad : n));
-    req.on('error', () => { bad = 'io'; out.destroy(); });
+    out.on('close', () => { clearTimeout(idle); resolve(bad ? bad : n); });
+    req.on('aborted', () => { bad = bad || 'cut'; out.destroy(); });
+    req.on('error', () => { bad = bad || 'io'; out.destroy(); });
   });
-  if (typeof size !== 'number' || !size) {
+  if (typeof size !== 'number' || !size || (len && size < len)) {
+    // 못 올린 까닭을 남긴다 — 전에는 끊긴 업로드가 기록 없이 사라져 «왜 못 올렸나» 를 알 수 없었다
+    writeLog({ action: 'attach-fail', project: proj.key, name, why: typeof size === 'number' ? (size ? 'short' : 'empty') : size, expect: len, got, sec: Math.round((Date.now() - t0) / 1000) });
     try { fs.unlinkSync(file); } catch (_) {}
+    if (size === 'cut' || size === 'stall' || typeof size === 'number' && size) return send(res, 400, { ok: false, message: K('올리는 중에 연결이 끊겼어요(' + attKb(got) + (len ? ' / ' + attKb(len) : '') + ') — 다시 올려 주세요', 'Connection dropped during upload — please try again') });
     return send(res, size === 'big' ? 413 : 400, { ok: false, message: size === 'big' ? K('파일이 너무 커요', 'File too large') : size === 'io' ? K('저장하지 못했어요', 'Could not save') : K('빈 파일이에요', 'Empty file') });
   }
   const buf = { length: size };
@@ -10629,6 +10639,10 @@ function tidyDeployFix() {
 backup.init({ home: HOME, boardDir: __dirname, loadState, peekState, saveState, writeLog, K, onChange: () => { cache.at = 0; } });
 try { backup.bootSweep(); } catch (_) {}
 runner.init({ home: HOME, boardDir: __dirname, loadState, saveState, writeLog, memAvailableMb, readProdMarker, K, onDone: runnerDone, approvedInLog, projOf: (k) => loadProjects().find((p) => p.key === k) });
+
+// 📎 큰 첨부가 느린 길(맥 터널·폰)로 5분 넘게 걸리면 Node 기본값(requestTimeout 5분)이 중간에 끊어 «못 올림» 만 남았다
+// — 30분으로. 127.0.0.1 에만 열려 있고 멈춘 업로드는 attachUpload 가 1분 뒤 따로 끊음
+server.requestTimeout = 30 * 60e3;
 
 if (require.main === module) {
   try { runner.recover(); } catch (e) { writeLog({ action: 'deploy-runner-recover-error', err: String(e.message || e).slice(0, 200) }); }

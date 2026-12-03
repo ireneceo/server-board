@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.40]
+
+- **Large attachments no longer cut off at 5 minutes** — a big zip sent over a slow link (Mac tunnel, phone) was dropped by Node's default 5-minute request timeout and only showed «Not uploaded». The board now allows uploads up to 30 minutes, cuts an upload only when no data arrives for 1 minute, and the chip shows «Uploading… N%». Failed uploads are logged (`attach-fail`: type / too big / dropped / stalled, with bytes received) and the message says how far it got, so «why didn't it upload?» has an answer.
+
 ## [0.6.39]
 
 - **Question cards end with what to do** — the card's bold «?» question (or the recommendation) now sits in a box at the bottom, right above the buttons, instead of inside the paragraph. A to-do card that asks for a value («tell me what the screen says») gets «Reply — write the result» as its main button instead of «✓ Done», so the answer the session waits for actually gets sent.
