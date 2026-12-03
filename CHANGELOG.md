@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.41]
+
+- **Update from 0.6.39 no longer blocked by one test** — the update tests the new release with only its `board/` folder unpacked, so the new `board/custom/` .gitignore test could not find the top-level `.gitignore` and failed (185 pass, 1 fail), and every server stayed on 0.6.39. The test now skips that check when the file is not there; the release steps also run the tests the way the update does.
+
 ## [0.6.40]
 
 - **Large attachments no longer cut off at 5 minutes** — a big zip sent over a slow link (Mac tunnel, phone) was dropped by Node's default 5-minute request timeout and only showed «Not uploaded». The board now allows uploads up to 30 minutes, cuts an upload only when no data arrives for 1 minute, and the chip shows «Uploading… N%». Failed uploads are logged (`attach-fail`: type / too big / dropped / stalled, with bytes received) and the message says how far it got, so «why didn't it upload?» has an answer.

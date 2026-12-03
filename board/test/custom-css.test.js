@@ -40,6 +40,7 @@ test('?nocustom(plain) 이면 빼고 · 빈 파일·너무 큰 파일은 무시'
 
 test('board/custom/ 은 .gitignore — 업데이트의 «직접 고친 파일» 에 안 잡힘(원본·공개판 둘 다 맨 위 .gitignore)', () => {
   const root = path.join(__dirname, '..', '..');
+  if (!fs.existsSync(path.join(root, '.gitignore'))) return;
   assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /^board\/custom\/$/m);
   const pub = path.join(root, 'public', '.gitignore');   // 원본 서버에만 있음 — 공개판 .gitignore 의 원본
   if (fs.existsSync(pub)) assert.match(fs.readFileSync(pub, 'utf8'), /^board\/custom\/$/m);
