@@ -234,7 +234,7 @@ function solView(p, st) {
   let ownerOk = null; try { ownerOk = w.uid == null ? null : fs.statSync(real).uid === w.uid; } catch (_) {}
   const cmds = (() => { try { return fs.readdirSync(path.join(p.dir, '.claude', 'commands')).filter((f) => f.endsWith('.md')).length; } catch (_) { return 0; } })();
   const added = ((st && st.solAdded) || {})[p.key];
-  return { key: p.key, name: p.name, dir: p.dir, devUrl: p.devUrl || '', note: p.note || '',
+  return { key: p.key, name: p.name, dir: p.dir, devUrl: p.devUrl || '', prodUrl: p.prodUrl || '', note: p.note || '',
     viaBoard: !!(added && added.dir === p.dirReal),   // «화면에서 넣음» 은 상황판 기록과 맞을 때만(파일만 고친 것과 구분 · Fable 설계 ④)
     exists: !!real, drift: !!(p.dirReal && real !== p.dirReal), ownerOk, trusted: real ? folderTrusted(real) : false,
     claudeMd: !!real && fs.existsSync(path.join(p.dir, 'CLAUDE.md')), state: !!real && fs.existsSync(path.join(p.dir, p.stateFile || '.claude/session-state.md')), cmds,
@@ -277,6 +277,11 @@ function solPrepTask(p) {
 
 function siteUrlOf(p) {
   const u = p.siteUrl || p.devUrl || '';
+  return /^https?:\/\//.test(u) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(u) ? u.replace(/\/?$/, '/') : null;
+}
+// 카드 머리 «운영 ↗» — 운영 사용자 화면. prodUrl 이 있을 때만
+function prodUrlOf(p) {
+  const u = p.prodUrl || '';
   return /^https?:\/\//.test(u) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(u) ? u.replace(/\/?$/, '/') : null;
 }
 
@@ -3446,7 +3451,7 @@ async function buildBoard0(gen) {
     manual: st.manual || null,   // 수동 모드 { at, how }
     sendMode: sendModeOf(st),   // 일하는 방에 «보내기» 기본 — after(차례 끝나면 전달) | now(끊고 바로)
     parked: Object.values(st.parked),
-    projects: projects.map((p) => ({ key: p.key, name: p.name, dir: p.dir, siteUrl: siteUrlOf(p), svcCount: (((loadServices() || {}).projects || {})[p.key] || []).filter((x) => (x.status || 'on') === 'on').length, prodLabel: p.prodLabel || null, noDevDone: !!p.noDevDone, waitingNotes: waitingNotes(p),
+    projects: projects.map((p) => ({ key: p.key, name: p.name, dir: p.dir, siteUrl: siteUrlOf(p), prodUrl: prodUrlOf(p), svcCount: (((loadServices() || {}).projects || {})[p.key] || []).filter((x) => (x.status || 'on') === 'on').length, prodLabel: p.prodLabel || null, noDevDone: !!p.noDevDone, waitingNotes: waitingNotes(p),
       // 작업기록의 할 일 — 상황판에서 «삭제» 한 것과 이미 대기열에 넣은 것은 뺀다
       pending: pendingFromState(p).filter((x) => notAlreadyWork(p.key, x, st, rooms)),
       // 대기열이 왜 서 있는지 — 카드 대기열 머리에 그대로 보여 준다
@@ -5320,8 +5325,9 @@ async function handleAction(req, res, url, who) {
       const name = solClean(body.name, 40);
       if (!name) return send(res, 400, { ok: false, message: K('이름을 넣어 주세요', 'Enter a name') });
       if (SOL_BAD_CHARS.test(name)) return send(res, 400, { ok: false, message: K('$ ` \\ " < > 는 쓸 수 없어요', '$ ` \\ " < > are not allowed') });
-      const devUrl = String(body.devUrl || '').trim(), note = solClean(body.note, 120);
+      const devUrl = String(body.devUrl || '').trim(), prodUrl = String(body.prodUrl || '').trim(), note = solClean(body.note, 120);
       if (!solUrlOk(devUrl)) return send(res, 400, { ok: false, message: K('개발 주소는 http:// 또는 https:// 로 시작하는 주소로(아이디·비밀번호 넣지 않기)', 'Dev URL must start with http:// or https:// (no user:password)') });
+      if (!solUrlOk(prodUrl)) return send(res, 400, { ok: false, message: K('운영 주소는 http:// 또는 https:// 로 시작하는 주소로(아이디·비밀번호 넣지 않기)', 'Production URL must start with http:// or https:// (no user:password)') });
       if (SOL_BAD_CHARS.test(note)) return send(res, 400, { ok: false, message: K('설명에 $ ` \\ " < > 는 쓸 수 없어요', '$ ` \\ " < > are not allowed in the note') });
       const all0 = loadProjects();
       if (!Array.isArray(all0) || !all0.length) return send(res, 409, { ok: false, message: K('projects.json 을 읽을 수 없거나 비어 있어요(server 줄도 없음) — 덮어쓰지 않았어요', 'projects.json is unreadable or empty (no server entry either) — not overwritten') });
@@ -5342,7 +5348,7 @@ async function handleAction(req, res, url, who) {
         if (c.why) return send(res, 400, { ok: false, message: c.why });
       }
       const real = c.real;
-      const ent = { key, name, dir: real, dirReal: real, stateFile: '.claude/session-state.md', morningCheck: false, prodLabel: null, devUrl, note: note || undefined, addedBy: 'board', addedAt: new Date().toISOString() };
+      const ent = { key, name, dir: real, dirReal: real, stateFile: '.claude/session-state.md', morningCheck: false, prodLabel: null, devUrl, prodUrl: prodUrl || undefined, note: note || undefined, addedBy: 'board', addedAt: new Date().toISOString() };
       const w = solWriteProjects((all) => {
         if (all.some((p) => p.key === key)) return { err: K('같은 키가 이미 있어요: ', 'Key already used: ') + key };
         const again = solDirCheck(real, all, null, body.ownerOk === true); if (again.why) return { err: again.why };   // 쓰기 직전 다시(사이에 다른 저장)
@@ -5360,13 +5366,15 @@ async function handleAction(req, res, url, who) {
     if (op === 'edit') {   // 이름·개발 주소·설명만 — 폴더·키는 못 바꿈(바꾸려면 빼고 다시 넣기 · Fable 설계 ③)
       const name = body.name === undefined ? proj.name : solClean(body.name, 40);
       const devUrl = body.devUrl === undefined ? (proj.devUrl || '') : String(body.devUrl || '').trim();
+      const prodUrl = body.prodUrl === undefined ? (proj.prodUrl || '') : String(body.prodUrl || '').trim();
       const note = body.note === undefined ? (proj.note || '') : solClean(body.note, 120);
       if (!name || SOL_BAD_CHARS.test(name) || SOL_BAD_CHARS.test(note)) return send(res, 400, { ok: false, message: K('이름은 꼭 · $ ` \\ " < > 는 쓸 수 없어요', 'Name required · $ ` \\ " < > not allowed') });
       if (!solUrlOk(devUrl)) return send(res, 400, { ok: false, message: K('개발 주소는 http:// 또는 https:// 로 시작하는 주소로', 'Dev URL must start with http:// or https://') });
+      if (!solUrlOk(prodUrl)) return send(res, 400, { ok: false, message: K('운영 주소는 http:// 또는 https:// 로 시작하는 주소로', 'Production URL must start with http:// or https://') });
       if (all.some((p) => p.key !== key && String(p.name).toLowerCase() === name.toLowerCase())) return send(res, 400, { ok: false, message: K('같은 이름이 이미 있어요: ', 'Name already used: ') + name });
-      const w = solWriteProjects((a) => { const p = a.find((x) => x.key === key); if (!p) return { err: K('솔루션을 찾을 수 없어요', 'Project not found') }; p.name = name; p.devUrl = devUrl; if (note) p.note = note; else delete p.note; return { all: a }; });
+      const w = solWriteProjects((a) => { const p = a.find((x) => x.key === key); if (!p) return { err: K('솔루션을 찾을 수 없어요', 'Project not found') }; p.name = name; if (p.siteUrl && devUrl !== (p.devUrl || '')) delete p.siteUrl; p.devUrl = devUrl; if (prodUrl) p.prodUrl = prodUrl; else delete p.prodUrl; if (note) p.note = note; else delete p.note; return { all: a }; });
       if (w.err) return send(res, 400, { ok: false, message: w.err });
-      writeLog({ action: 'solution-edit', project: key, name, devUrl: devUrl || null, by });
+      writeLog({ action: 'solution-edit', project: key, name, devUrl: devUrl || null, prodUrl: prodUrl || null, by });
       return send(res, 200, { ok: true, message: K('저장했어요', 'Saved') });
     }
     if (op === 'remove') {   // 상황판에서만 뺌 — 폴더·파일은 그대로

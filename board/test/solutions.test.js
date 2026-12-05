@@ -91,6 +91,15 @@ test('솔루션 넣기·검사·고치기·준비·빼기', async () => {
     r = await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', name: 'Shop Web', devUrl: '', dir: '/etc' });
     assert.equal(r.code, 200);
     all = readPJ(); assert.equal(all.find((p) => p.key === 'shop').name, 'Shop Web'); assert.equal(all.find((p) => p.key === 'shop').dir, ent.dir);
+    assert.equal((await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', prodUrl: 'javascript:alert(1)' })).code, 400, '운영 주소 모양');
+    { const a0 = readPJ(); a0.find((p) => p.key === 'shop').siteUrl = 'http://10.0.0.9:3000'; fs.writeFileSync(PJ, JSON.stringify(a0)); }
+    r = await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', devUrl: 'https://dev.shop.example', prodUrl: 'https://shop.example' });
+    assert.equal(r.code, 200, JSON.stringify(r.j));
+    { const e = readPJ().find((p) => p.key === 'shop'); assert.equal(e.prodUrl, 'https://shop.example'); assert.equal('siteUrl' in e, false, '옛 siteUrl 지움'); }
+    { const pj = (await call('GET', '/api/board', 'terminal')).j.projects.find((p) => p.key === 'shop'); assert.equal(pj.siteUrl, 'https://dev.shop.example/'); assert.equal(pj.prodUrl, 'https://shop.example/'); }
+    assert.equal((await call('GET', '/api/solutions', 'terminal')).j.list.find((x) => x.key === 'shop').prodUrl, 'https://shop.example');
+    r = await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', prodUrl: '' });
+    assert.equal('prodUrl' in readPJ().find((p) => p.key === 'shop'), false, '비우면 칸 지움');
 
     // 준비 — 폴더 허락 전엔 거절 · 허락 뒤 대기열(상황판 머리말 · 주인 값은 자료로)
     r = await call('POST', '/api/solutions/prep', 'terminal', { key: 'shop' });

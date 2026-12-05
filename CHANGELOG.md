@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.43]
+
+- **Separate «Dev ↗» and «Live ↗» links on each project card** — the card header used to show one link icon (the dev URL), which was easy to mistake for the live site and gave no way to open production. It now shows «Dev ↗» and, when a production URL is set, «Live ↗» (hover shows the address). Set both under 📂 Projects → «Edit name/URLs» (new `prodUrl` field in `projects.json`). Changing the dev URL there also clears an old `siteUrl` that would otherwise keep the card pointing at the old address.
+
 ## [0.6.42]
 
 - **Customer replies stay drafts** — `/dev-done` now only drafts feedback replies and runs the reply command's dry-run; the real send (`--apply`) happens only when the owner says so, or through the board's «Send reply» / «Auto-send replies». `/dev-start` again states «no customer replies or production writes without the owner's instruction (drafts only)». The 7-day backup clean-up now only looks at the dated folders directly under `dev-daily` and does nothing when the backup folder is not set.

@@ -33,7 +33,9 @@ Required: `key` (lowercase, used in queue/questions) · `name` (display) · `dir
 
 | Field | Value | Turns on | Without it |
 |---|---|---|---|
-| `devUrl` | dev site URL | "Where to check" links in reports | plain text |
+| `devUrl` | dev site URL (the user-facing screen) | card header «Dev ↗» · "Where to check" links in reports | plain text |
+| `siteUrl` | only when the dev first screen differs from `devUrl` | card «Dev ↗» opens this (cleared when the dev URL is changed in 📂) | `devUrl` |
+| `prodUrl` | production URL (the user-facing screen) | card header «Live ↗» · set in 📂 «Edit name/URLs» | no «Live ↗» |
 | `noDevDone` | `true` | hides the **Dev done** button | button shown (the project needs a `/dev-done` command; `kit/verify.sh` checks) |
 | `prodLabel` | e.g. `"MyApp production"` | **Deploy** button (type the project key to open) · "deploy" step in scheduled checks | card shows **"Deploy · not connected"** — the owner clicks it to open the connection box (see "Deploy connection" below) |
 | `deploy` | `{command, dryRun, prep, timeoutMin, minMemMb, rollback, extraScripts}` | the board runs the deploy command **itself** (only the command the owner approved on screen; a change needs re-approval) · `dryRun` = test-deploy args · `prep:true` = an AI prep session first · `minMemMb` = only with this much free memory · `timeoutMin` = stop after · `rollback` = shown on failure (never run) · `extraScripts` = fingerprinted for changes · `autoRetry:true` + `gateFiles:[pre-deploy check files/globs]` = when a button deploy fails a pre-deploy check or temporarily, the board redeploys after the fix session ends ✅ (5 min later if temporary) with a 5-minute notice card (within 6 h of the press · at most twice · only if the production marker, check files and other sessions' work are unchanged · closing the notice cancels) — both are needed | an AI `/deploy` session deploys |

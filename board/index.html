@@ -125,7 +125,7 @@
   /* 칸이 좁으면(4칸 등) 이름이 두 줄로 쪼개지지 않게 — 이름은 통째로, 폴더 주소가 아랫줄로 */
   .card h2 { flex-wrap: wrap; word-break: keep-all; overflow-wrap: normal; }
   .card h2 small { overflow-wrap: anywhere; }
-  .card h2 small .site-link { margin-left: 4px; color: var(--muted); text-decoration: none; vertical-align: -2px; display: inline-block; padding: 2px; }
+  .card h2 small .site-link { margin-left: 6px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; display: inline-block; padding: 2px 0; white-space: nowrap; }
   .card h2 small .site-link:hover, .card h2 small .site-link:focus-visible { color: var(--text); }
   .note { margin: 0; padding: 10px 16px; background: var(--amber-bg); color: var(--amber); font-size: 13px; border-bottom: 1px solid var(--line); }
   .empty { padding: 16px; color: var(--muted); font-size: 14px; }
@@ -755,6 +755,7 @@
   .solbox .sol-form input[type=text] { max-width: 100%; }
   .solbox small { display: block; color: var(--muted); margin-top: 2px; }
   .solbox .sol-err { color: var(--red); font-size: 13px; margin: 6px 0; }
+  .solbox .sol-url { font-size: 13px; overflow-wrap: anywhere; } .solbox .sol-url small { display: inline; margin: 0 4px 0 0; }
   .langbox label span { display: block; font-weight: 600; margin-bottom: 4px; }
   .langbox select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); max-width: 100%; }
   .langbox h3 { font-size: 14px; margin: 0 0 6px; }
@@ -6498,12 +6499,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var h = el('h2', null, p.name);
       var cnt = mine.filter(function (r) { return r.kind === 'background'; }).length;
       var hs = el('small', null, p.dir || '');
-      if (p.siteUrl) {
-        var sl = el('a', 'site-link'); sl.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>'; sl.href = p.siteUrl; sl.target = '_blank'; sl.rel = 'noopener';
-        sl.title = K('첫 화면 열기 — ', 'Open site — ') + p.siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      [[p.siteUrl, K('개발', 'Dev'), K('개발 화면 열기 — ', 'Open dev site — ')], [p.prodUrl, K('운영', 'Live'), K('운영 화면 열기 — ', 'Open live site — ')]].forEach(function (x) {
+        if (!x[0]) return;
+        var sl = el('a', 'site-link', x[1] + ' ↗'); sl.href = x[0]; sl.target = '_blank'; sl.rel = 'noopener';
+        sl.title = x[2] + x[0].replace(/^https?:\/\//, '').replace(/\/$/, '');
         sl.setAttribute('aria-label', sl.title);
         hs.appendChild(sl);
-      }
+      });
       hs.appendChild(document.createTextNode((p.dir ? ' · ' : '') + (EN ? cnt + ' sessions' : '작업방 ' + cnt + '개')));
       h.appendChild(hs);
       card.appendChild(h);
@@ -7295,7 +7297,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var h = el('div', 'sol-h'); h.appendChild(el('b', null, s.name)); h.appendChild(el('span', 'sol-dir', s.key + ' · ' + s.dir));
       h.appendChild(el('small', null, s.viaBoard ? K('화면에서 넣음', 'added on the board') : K('파일로 넣음', 'added by file')));
       c.appendChild(h);
-      if (s.devUrl) { var a = el('a', null, s.devUrl); a.href = s.devUrl; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a); }
+      [[s.devUrl, K('개발 ', 'Dev ')], [s.prodUrl, K('운영 ', 'Live ')]].forEach(function (x) { if (!x[0]) return; var d = el('div', 'sol-url'); d.appendChild(el('small', null, x[1])); var a = el('a', null, x[0]); a.href = x[0]; a.target = '_blank'; a.rel = 'noopener'; d.appendChild(a); c.appendChild(d); });
       if (s.note) c.appendChild(el('small', null, s.note));
       var prepared = s.claudeMd && s.cmds > 0;
       var sp = el('div', 'sol-steps');
@@ -7334,7 +7336,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         pb.onclick = function () { pb.disabled = true; post('/api/solutions/prep', { key: s.key }).then(function (j) { toast(j.message || ''); pb.disabled = false; if (j.ok) { lastSig = ''; load(); } sload(false); }); };
         row.appendChild(pb);
       }
-      var eb = el('button', 'btn small', K('이름·주소 고치기', 'Edit name/URL')); eb.type = 'button'; eb.onclick = function () { st.editing = st.editing === s.key ? null : s.key; paint(); }; row.appendChild(eb);
+      var eb = el('button', 'btn small', K('이름·개발/운영 주소 고치기', 'Edit name/URLs')); eb.type = 'button'; eb.onclick = function () { st.editing = st.editing === s.key ? null : s.key; paint(); }; row.appendChild(eb);
       var rb = el('button', 'btn small', K('상황판에서 빼기', 'Remove from board')); rb.type = 'button';
       rb.onclick = function () {
         var t = window.prompt(K('«' + s.name + '» 를 상황판에서 뺄까요? 폴더·파일은 그대로예요. 맞으면 키 «' + s.key + '» 를 쳐 주세요', 'Remove «' + s.name + '» from the board? The folder and files stay. Type the key «' + s.key + '» to confirm'));
@@ -7347,12 +7349,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       };
       row.appendChild(rb); c.appendChild(row);
       if (st.editing === s.key) {
-        var f = el('div', 'sol-form'); var v = { name: s.name, devUrl: s.devUrl, note: s.note };
-        [['name', K('이름', 'Name')], ['devUrl', K('개발 주소', 'Dev URL')], ['note', K('한 줄 설명', 'One-line note')]].forEach(function (x) {
+        var f = el('div', 'sol-form'); var v = { name: s.name, devUrl: s.devUrl, prodUrl: s.prodUrl, note: s.note };
+        [['name', K('이름', 'Name')], ['devUrl', K('개발 주소(사용자 화면)', 'Dev URL (user-facing)')], ['prodUrl', K('운영 주소(사용자 화면)', 'Live URL (user-facing)')], ['note', K('한 줄 설명', 'One-line note')]].forEach(function (x) {
           var l = el('label'); l.appendChild(el('span', null, x[1])); var i = document.createElement('input'); i.type = 'text'; i.value = v[x[0]] || ''; i.oninput = function () { v[x[0]] = i.value; }; l.appendChild(i); f.appendChild(l);
         });
         var sb = el('button', 'btn primary', K('저장', 'Save')); sb.type = 'button';
-        sb.onclick = function () { sb.disabled = true; post('/api/solutions/edit', { key: s.key, name: v.name, devUrl: v.devUrl, note: v.note }).then(function (j) { toast(j.message || ''); sb.disabled = false; if (j.ok) { st.editing = null; lastSig = ''; load(); sload(false); } }); };
+        sb.onclick = function () { sb.disabled = true; post('/api/solutions/edit', { key: s.key, name: v.name, devUrl: v.devUrl, prodUrl: v.prodUrl, note: v.note }).then(function (j) { toast(j.message || ''); sb.disabled = false; if (j.ok) { st.editing = null; lastSig = ''; load(); sload(false); } }); };
         f.appendChild(sb); c.appendChild(f);
       }
       return c;
