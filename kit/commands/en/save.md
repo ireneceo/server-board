@@ -1,7 +1,35 @@
-# /save — write the current situation to the notes file (kit command)
+# /save — save the session (kit command)
 
-Don't touch code; only rewrite the notes file (so a new room can read it and continue).
-1. Rewrite the notes file: last update (date, time) · In progress (how far, the very next step) · Waiting for answer (what · why · what to do when answered — the point in the heading line) · Done · Next up · Ideas.
-2. Git state: changed files · uncommitted · last commit id. (Don't commit.)
-3. Report: where it's saved · five-line summary · the phrase to resume with ("read the notes and continue").
-Never write passwords or keys into the notes file. Add "(previous)" to the heading of old "Waiting for answer" sections.
+> Values: `{name}` is read from the same-named field in the "Dev command settings" section of this project's `CLAUDE.md` (`{projectDir}` = this project's folder). If a field is missing or "none", skip that step and add one line to the report: "skipped — not configured".
+
+Write the conversation context and work state so far into a file so a new session can pick it up as is. **Separate from committing code.**
+
+## 1. Update the notes file — `{stateFile}`
+
+```markdown
+## Current work status
+**Last updated:** [date and time UTC]
+**Work status:** [in progress / done]
+
+### In progress
+### Done (this session) — task · one-line description · key files
+### Next up
+### Key changes — code · settings · problems solved
+### Waiting for answer / Later (if any) — what · why · what to do when answered
+```
+
+## 2. Record the git state
+
+Write the list of changed files · uncommitted changes · latest commit hash into the notes file too.
+
+## 3. Notice
+
+Where it's saved · summary · how to resume:
+```
+I want to continue the previous session. Read {stateFile}.
+```
+
+## Caution
+
+- Never write sensitive information such as passwords, API keys or tokens.
+- If another session is writing the same notes file, don't overwrite it — edit only your own section.

@@ -4601,11 +4601,18 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         }
       }
       if (u.lastTemplates && u.lastTemplates.length) {
-        box.appendChild(el('div', null, K('설치 때 복사해 둔 규칙·명령 틀도 바뀌었어요(' + u.lastTemplates.length + '개) — 이 서버 사본에는 AI 가 손질한 부분을 지키며 반영해요.', 'Rule and command templates copied at install also changed (' + u.lastTemplates.length + ') — the AI applies them to this server\'s copies, keeping local edits.')));
+        // 공용 개발 규칙·명령이 바뀐 판 — 주인에게 «검토하고 적용할까요?» 를 묻는 카드
+        var tq2 = el('div', 'rname', K('공용 개발 규칙·명령이 좋아졌어요 — 검토하고 적용할까요?', 'Shared dev rules and commands improved — review and apply them?'));
+        tq2.style.marginTop = '8px'; box.appendChild(tq2);
+        var tx2 = box.appendChild(el('small', null, K('«검토 맡기기» 를 누르면 서버 방 AI 가 바뀐 틀(' + u.lastTemplates.length + '개)을 솔루션마다 견주어 좋아지는 점·손질한 부분과 부딪히는 곳을 정리하고, 어느 솔루션에 넣을지 맨 위 질문으로 물어요. 고른 솔루션에만, 손질한 부분은 지키며 넣어요 — 자동으로 덮지 않아요.',
+          'Press «Ask for a review» and the server room AI compares the changed templates (' + u.lastTemplates.length + ') with each project, sums up what improves and what clashes with local edits, and asks at the top which projects should get them. Only the projects you pick are changed, keeping local edits — nothing is overwritten automatically.')));
+        tx2.style.display = 'block'; tx2.style.marginTop = '4px';
         row = el('div', 'row'); row.style.marginTop = '6px';
-        var tb = el('button', 'btn', K('AI 에게 반영 맡기기 ▶', 'Ask the AI to apply them ▶'));
-        tb.onclick = function () { tb.disabled = true; post('/api/update/templates', {}).then(function (j) { toast(j.message || ''); load(); }).catch(function () { tb.disabled = false; }); };
-        row.appendChild(tb); box.appendChild(row);
+        var tb = el('button', 'btn primary', K('검토 맡기기 ▶', 'Ask for a review ▶'));
+        var ts = el('button', 'btn', K('이번 판은 안 함', 'Skip this version'));
+        tb.onclick = function () { tb.disabled = ts.disabled = true; post('/api/update/templates', {}).then(function (j) { toast(j.message || ''); load(); }).catch(function () { tb.disabled = ts.disabled = false; }); };
+        ts.onclick = function () { tb.disabled = ts.disabled = true; post('/api/update/templates', { skip: true }).then(function (j) { toast(j.message || ''); load(); }).catch(function () { tb.disabled = ts.disabled = false; }); };
+        row.appendChild(tb); row.appendChild(ts); box.appendChild(row);
       }
     }
     if (u.newer) {

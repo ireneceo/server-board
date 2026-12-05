@@ -306,6 +306,37 @@ test('업데이트: 시험 실패면 깨진 시험 이름을 보이고 서버 �
   } finally { board.server.close(); sb.cleanup(); }
 });
 
+// 공용 규칙·명령 틀이 바뀐 판 — «검토하고 적용할까요?» 카드: 검토 맡기기 = 서버 방에 «검토하고 묻기»(바로 고치지 않음) · 안 함 = 대기열에 안 넣음
+test('업데이트: 바뀐 공용 규칙·명령 — 검토 맡기기는 «검토하고 묻기» 일 · 이번 판은 안 함', async () => {
+  const { loadBoard } = require('./sandbox');
+  for (const skip of [false, true]) {
+    const { board, sb } = loadBoard({ lang: 'ko', projects: [{ key: 'server', name: 'Server', dir: path.join(os.tmpdir()), stateFile: 'session-state.md' }] });
+    try {
+      fs.writeFileSync(path.join(sb.dir, 'update-result.json'), JSON.stringify({ mode: 'apply', tag: 'v0.2.0', phase: 'end', result: 'done', from: '0.1.0', to: '0.2.0', at: '2026-12-05T00:00:00.000Z' }));
+      board.updateBootResult();
+      const st = board.loadState(); st.update.applyTemplates = { tag: 'v0.2.0', paths: ['kit/commands/개발완료.md', 'kit/commands/아키감사.md'] }; st.update.templatesQueued = false; board.saveState(st);
+      assert.deepStrictEqual(board.updateView().lastTemplates, ['kit/commands/개발완료.md', 'kit/commands/아키감사.md']);
+      await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+      const port = board.server.address().port;
+      const call = (b) => new Promise((ok, no) => {
+        const r = require('http').request({ host: '127.0.0.1', port, path: '/api/update/templates', method: 'POST', agent: false, headers: { 'x-test-sock': 'terminal', host: 'localhost:8800', origin: 'http://localhost:8800', 'content-type': 'application/json' } }, (res) => { let d = ''; res.on('data', (c) => (d += c)); res.on('end', () => ok([res.statusCode, d])); });
+        r.on('error', no); r.end(JSON.stringify(b));
+      });
+      const [c1, b1] = await call(skip ? { skip: true } : {});
+      assert.strictEqual(c1, 200, b1);
+      const q = (board.loadState().queue || []).filter((x) => x.project === 'server');
+      if (skip) assert.strictEqual(q.length, 0, '안 함이면 대기열에 안 넣음');
+      else {
+        assert.strictEqual(q.length, 1);
+        assert.match(q[0].task, /먼저 아무것도 고치지 않는다/); assert.match(q[0].task, /\/api\/asks/); assert.match(q[0].task, /손질한 부분은 지키고/);
+        assert.match(q[0].task, /Fable 을 쓸 수 없으면/); assert.match(q[0].task, /아키감사/);
+      }
+      assert.deepStrictEqual(board.updateView().lastTemplates, [], '카드는 사라짐');
+      assert.strictEqual((await call({}))[0], 409, '두 번 안 넣음');
+    } finally { board.server.close(); sb.cleanup(); }
+  }
+});
+
 test('업데이트: 확인 실패(연결 못 함)를 «최신» 이라 하지 않음 · 실패면 1시간 뒤 다시 · 1시간마다 · 보는 중이면 10분', async () => {
   // 설치본처럼 VERSION 있고 origin 이 닿지 않는 곳 → why fetch
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'board-upd2-'));

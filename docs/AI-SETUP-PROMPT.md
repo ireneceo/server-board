@@ -109,7 +109,7 @@ Build this table from the 1b answers (recommended values where unanswered), put 
 | Project | Folder | New/existing | CLAUDE.md | Commands | Notes file | Deploy button | Scheduled check | Test roles |
 |---|---|---|---|---|---|---|---|---|
 | server | `~/dev-server` | new | server template | — | new | none | — | — |
-| (e.g.) shop | `/opt/shop` | existing | exists → add missing sections only | missing ones of the 9 | new | if `/deploy` exists | 08:00 | owner · staff |
+| (e.g.) shop | `/opt/shop` | existing | exists → add missing sections only | missing ones of the 10 | new | if `/deploy` exists | 08:00 | owner · staff |
 
 ## 2. Get the code
 
@@ -169,7 +169,7 @@ Then check: `node --check ~/dev-server/board/server.js`.
    - Independent review command (`fable-verify` / `fable-검증`) uses the strongest model your account allows (`model: "fable"` if available, otherwise `opus`). If none is available it records "self-verified only".
 3b. **Create new projects** (only those chosen in B0 — create the container, not app code):
    - Folder: `mkdir -p /opt/<key>`. Without permission, put `sudo mkdir -p /opt/<key> && sudo chown $USER:$USER /opt/<key>` in Owner to-do and postpone that project until the folder exists (continue with the rest).
-   - `git init` · `CLAUDE.md` (solution template) · `.claude/commands/` (the 9) · `.claude/session-state.md` (empty template + "Next up: first design — `/feature-design`") · empty `docs/`.
+   - `git init` · `CLAUDE.md` (solution template) · `.claude/commands/` (the 10) · `.claude/session-state.md` (empty template + "Next up: first design — `/feature-design`") · empty `docs/`.
    - One line in `projects.json` (`devUrl` empty if none yet · `prodLabel` null · dev-done button on). Don't create DB, PM2 apps or domains: the first design session decides them.
 4. **Terminal menu** (skip if `install.sh` already added it — `kit/verify.sh` shows «terminal menu ~/bin/dev»): `mkdir -p ~/bin && cp ~/dev-server/kit/bin/dev ~/bin/dev && chmod +x ~/bin/dev`; back up `~/.bashrc` and append `kit/templates/bashrc-block.sh` (skip if already there).
 5. **Start the board**: `cd ~/dev-server/board && pm2 start server.js --name dev-board --no-treekill && pm2 save`. `pm2 startup` needs sudo, so it goes to Owner to-do.

@@ -109,7 +109,7 @@ Node 18 미만이거나 PM2·git·python3·Claude Code 가 없으면 설치 명�
 | 솔루션 | 폴더 | 새로 만듦/있음 | CLAUDE.md | 명령 | 작업기록 | 배포 버튼 | 정기 점검 | 시험 역할 |
 |---|---|---|---|---|---|---|---|---|
 | server | `~/dev-server` | 새로 | server 틀 | — | 새로 | 없음 | — | — |
-| (예) shop | `/opt/shop` | 있음 | 있음 → 빠진 절만 더함 | 없는 것만 9개 | 새로 | `/배포` 있으면 | 08:00 | owner·staff |
+| (예) shop | `/opt/shop` | 있음 | 있음 → 빠진 절만 더함 | 없는 것만 10개 | 새로 | `/배포` 있으면 | 08:00 | owner·staff |
 
 ## 2. 코드 받기
 
@@ -167,7 +167,7 @@ test -e ~/dev-server && echo "이미 있음 — 멈추고 보고" || git clone h
    - 독립 검증 명령(`fable-검증`)은 계정에서 쓸 수 있는 가장 강한 모델(`model: "fable"`, 없으면 `opus`)을 쓴다. 못 쓰면 «자체 검증만» 으로 기록.
 3b. **새 솔루션 만들기**(B0 에서 새로 시작하기로 한 것만 — 앱 코드는 만들지 않는다, 그릇만):
    - 폴더: `mkdir -p /opt/<키>` — 권한이 없으면 «주인이 할 일» 에 `sudo mkdir -p /opt/<키> && sudo chown $USER:$USER /opt/<키>` 를 남기고 그 솔루션은 폴더가 생긴 뒤로 미룬다(나머지는 계속).
-   - `git init` · `CLAUDE.md`(solution 틀) · `.claude/commands/`(9개) · `.claude/session-state.md`(빈 틀 + «다음 확정 작업: 첫 설계 — `/기능설계`») · `docs/` 빈 폴더.
+   - `git init` · `CLAUDE.md`(solution 틀) · `.claude/commands/`(10개) · `.claude/session-state.md`(빈 틀 + «다음 확정 작업: 첫 설계 — `/기능설계`») · `docs/` 빈 폴더.
    - `projects.json` 에 한 줄(`devUrl` 은 아직 없으면 빈 값 · `prodLabel` null · 개발완료 버튼 켬). DB·PM2·도메인은 만들지 않는다 — 첫 설계 방이 정한다.
 4. **터미널 메뉴**(`install.sh` 가 이미 넣었으면 건너뜀 — `kit/verify.sh` 의 «터미널 메뉴 ~/bin/dev»): `mkdir -p ~/bin && cp ~/dev-server/kit/bin/dev ~/bin/dev && chmod +x ~/bin/dev` · `~/.bashrc` 백업 뒤 `kit/templates/bashrc-block.sh` 를 끝에 더하기(이미 있으면 건너뜀).
 5. **상황판 켜기**: `cd ~/dev-server/board && pm2 start server.js --name dev-board --no-treekill && pm2 save` · `pm2 startup` 은 sudo 라 «주인이 할 일» 로.

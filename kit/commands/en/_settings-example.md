@@ -1,21 +1,31 @@
-<!-- Append this section to the end of each project's CLAUDE.md (the installer fills it in). The commands below (/dev-start, /dev-done, /verify, …) all read their values from here. Unknown fields: "none". -->
+<!-- Append this section to the end of each project's CLAUDE.md (Claude fills it in during setup). The commands below (/dev-start, /dev-done, /verify, …) all read their values from here — a `{name}` in a command = the field with the same name in this section. Unknown fields: "none" (that step is skipped); guessed values end with "(guess — needs checking)". Never write password or key values here (only which file holds them). -->
 ## Dev command settings (read by the kit commands)
-- Owner: {{OWNER}}
-- Notes file: .claude/session-state.md
-- Must-read docs: CLAUDE.md · DEVELOPMENT_PLAN.md · (design docs)
-- Structure overview: (e.g. `ls backend/models backend/routes frontend/src/pages`)
-- Build: (e.g. `cd frontend && npm run build`) · Memory gate: (command, if any)
-- Runtime: PM2 / Docker (sudo wrapper command) / systemd / none — keep only the example that fits
+- Owner: {{OWNER}} · `{projectKey}`: (the key in the board's projects.json) · `{projectName}`: (display name)
+- `{projectDir}`: (this project's folder — absolute path)
+- `{stateFile}`: .claude/session-state.md · `{devPlanFile}`: DEVELOPMENT_PLAN.md · `{rulesFile}`: CLAUDE.md
+- `{designDocsDir}`: docs/ · `{designGuide}`: (if any) · `{colorGuide}`: (if any) · `{languages}`: (e.g. ko, en)
+- `{docMap}`: (changed area → doc to update. e.g. UI → docs/DESIGN.md · DB → docs/SCHEMA.md · permissions → CLAUDE.md)
+- Folders: `{backendDir}`: (e.g. backend) · `{frontendDir}`: (e.g. frontend) · `{backendRoutesDir}`: (e.g. backend/routes) · `{frontendSrcDir}`: (e.g. frontend/src)
+- `{buildCmd}`: (e.g. `cd frontend && npm run build`) · Memory gate: (command, if any — if it blocks, wait)
+- Runtime: PM2 / Docker (sudo wrapper command) / systemd / none — keep only the example below that fits
   - PM2 example: restart `pm2 restart myapp-backend` · logs `pm2 logs myapp-backend --lines 30 --nostream`
   - Docker example (no PM2 · compose only through a sudo wrapper): containers `myapp-app`, `myapp-db` · restart `sudo /usr/local/sbin/myapp restart app` · logs `sudo /usr/local/sbin/myapp logs app --tail 30` · status `sudo /usr/local/sbin/myapp ps` — never run `docker` / `docker compose` directly (anything the wrapper lacks goes to {{OWNER}})
-- Restart: (the runtime's command above) · Logs: (the runtime's command above)
-- Health check: (e.g. `curl -s localhost:3000/api/health`)
-- Automated checks (test command): (e.g. `npm test` / `node scripts/verify-all.js` · for Docker `sudo /usr/local/sbin/myapp exec app npm test` — or none)
-- Dev URL: https://dev.example.com · Test accounts: (only WHERE they are written — never passwords here)
+- `{backendRestart}`: (the runtime's restart command above) · Logs: (the runtime's log command above) · `{backendPort}`: (e.g. 3000)
+- `{devHealthUrl}`: (e.g. `http://localhost:3000/api/health` — only if it really returns 200 when called) · `{devUrl}`: https://dev.example.com
+- Automated checks (missing ones: "none"):
+  - `{runtimeCheckCmd}`: (health check · server start check) · `{staticGuardCmd}`: (invariant and ratchet checks) · `{isolationTestCmd}`: (proves another company's / user's data returns 403)
+  - `{deployGatePreview}`: (the same command as the deploy script's "code gate" — if none, runtime check + static guard)
+  - `{uiTestCmd}`: (changed screens in a real browser — phone, tablet, desktop) · `{uiTestAllCmd}`: (all-screens test) · `{i18nCheckCmd}`: (if multilingual)
+  - `{nightlyResultsCmd}`: (shows the failing lines of the nightly automated checks) · `{ratchetBaselineFile}`: (e.g. scripts/guards-baseline.json)
+  - `{authMiddleware}`: (e.g. requireAuth) · `{publicRoutesBaseline}`: (list of route files allowed to be open without login) · `{lifelineCode}`: (permissions, payments, state transitions, etc. — areas never refactored directly)
+- `{testAccounts}`: (only the path where the per-role dev-only accounts are written — never passwords here)
 - Key screens (check in a real browser): /, /login, …
-- Read production feedback (read-only): (e.g. a read-only query script — or none)
-- Reply path: (the established command that posts a customer reply + its dry-run flag, e.g. `node scripts/feedback-reply.js <id> <file> --dry-run` → `--apply`; or "none: {{OWNER}} replies in the admin page") · the board's "Send reply" and auto-send use only this path (with "close", the same path closes it as done — note the close option too)
-- Backup: (e.g. tar into `backups/dev-daily/`, keep 7 days) · DB backup command: (if any)
-- Push: on dev-done yes / no (default: no) · if yes, command `git push origin <branch>` (never force) · branch: (e.g. `dev` — never push straight to a protected main) · key: deploy key `~/.ssh/<name>_deploy` (set in the repo's core.sshCommand — `~/dev-server/docs/SERVER-GUIDE.md` section 7)
-- Deploy: script (e.g. `scripts/deploy.sh`) · production health URL · or "no deploy"
-- Must get independent review: money/orders/payments · production DB changes · auth/permission boundaries · new structures · (this project's protected files)
+- `{prodFeedbackReadCmd}`: (read-only, e.g. `node scripts/prod-query.js "SELECT …"` — or none)
+- `{feedbackReplyCmd}`: (the established command that posts a customer reply + its dry-run flag, e.g. `node scripts/feedback-reply.js <id> <file> --dry-run` → `--apply` — or "none: {{OWNER}} replies in the admin page") · the board's "Send reply" and auto-send use only this path (with "close", the same path closes it as done — note the close option too)
+- `{testDataCleanupCmd}`: (deletes `[check]` test data older than 7 days — dev DB only)
+- Backup: `{backupDir}`: (e.g. backups — tar into its dev-daily/, keep 7 days) · `{dbBackupDir}`: · `{dbDumpCmd}`: · `{dbRestoreCmd}`: (let them read DB connection details from .env — never write them here)
+- `{defaultBranch}`: (e.g. main) · Push: on dev-done yes / no (default: no) · if yes, command `git push origin <branch>` (never force) · branch: (e.g. `dev` — never push straight to a protected main) · key: deploy key `~/.ssh/<name>_deploy` (set in the repo's core.sshCommand — `~/dev-server/docs/SERVER-GUIDE.md` section 7)
+- Deploy: `{deployCmd}`: (e.g. `scripts/deploy.sh` — or "no deploy") · `{deployDryRunCmd}`: (e.g. `scripts/deploy.sh --dry-run`) · `{prodHealthUrl}`: · `{prodCheckUrl}`: (public marker showing deploy time and commit) · `{deployRecordFile}`: (e.g. .last-deployed-commit) · `{deployArtifactPaths}`: (record and version files that must be committed before deploying)
+- Fable: yes / no ("yes" if this server's Claude account can start a `model: "fable"` sub-task — if not, Fable steps are replaced by self-verification + {{OWNER}}'s confirmation)
+- `{gatePaths}`: (source paths the Fable verdict fingerprint covers, e.g. `backend/ frontend/src/ scripts/`) · `{checkCmds}`: (list of check tools Fable may pick from)
+- Must get Fable review: money/orders/payments · production DB changes · security/permission boundaries · new structures · (this project's protected files)

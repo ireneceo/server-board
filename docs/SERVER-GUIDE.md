@@ -156,6 +156,7 @@ Every write needs the header `Origin: http://localhost:<port>`. Buttons a sessio
 | A session stuck at "waiting for permission" | Claude Code permission prompt | approve in `claude attach <id>` · if frequent, `defaultMode: auto` |
 | top card "<project> dev plan stopped — <why>" | a dev-plan step failed (even after one fix) · the session was blocked · the doc or plan files changed | fix the cause, then «▶ Continue» · to give up «✕ End plan» (the deploy hold stays — lift it if the code is fine) |
 | "Waiting for memory" | a build/deploy waits for free memory | wait (don't kill other processes) · if frequent, review `deploy.minMemMb` / server memory |
+| «Shared dev rules and commands improved — review and apply them?» (after an update) · a «Shared rules/commands review» task in the server room | The release changed `kit/commands`·`kit/templates` — copies made into projects at install are not changed by updates | Server room: change nothing first → compare each project's copies with the new templates and sum up what improves, clashes with local edits and new settings → `/api/asks` «Which projects should get it?» (per-project options + recommendation) → apply only to the picked projects, keeping local edits and adding only what changed · fill new settings only with checked values (else «none») · if the account cannot use Fable, set «Fable: none» |
 
 ## 6. Adding a project (server session)
 

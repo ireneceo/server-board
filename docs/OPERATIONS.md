@@ -107,7 +107,7 @@ The board and sessions run without root. These are one-time steps for the server
 - If an update stops half-way (power loss, out of memory), the board shows **Go back to the previous version** (code only — records written since then are kept; the copies stay in `board/log/update/<time>/`) and **Keep this version**.
 - If the board does not come up at all: `pm2 logs dev-board --lines 50 --nostream`, then `cd ~/dev-server && git reset --hard <prev>` (`prev` is in `board/update-result.json`) and `pm2 restart dev-board`.
 - Moved the repository on purpose? Remove `update.origin` and `update.tags` from `board/state.json` while the board is stopped, then start it — the next check pins the new address.
-- Templates copied out at install (`~/.claude/CLAUDE.md` rules, project `.claude/commands`, project `CLAUDE.md`) are not changed by an update. When a release changes them, **Ask the AI to apply them** queues a server-session task that merges the change and keeps your edits.
+- Templates copied out at install (`~/.claude/CLAUDE.md` rules, project `.claude/commands`, project `CLAUDE.md`) are not changed by an update. When a release changes them, the board asks «Shared dev rules and commands improved — review and apply them?». **Ask for a review** has the server session compare each project, sum up what improves and what clashes with your edits, and ask at the top which projects should get it; only those change, keeping your edits. **Skip this version** leaves everything as is.
 - No automatic updates in this version (planned together with signed releases).
 
 ## 11. Several servers · Change the board port

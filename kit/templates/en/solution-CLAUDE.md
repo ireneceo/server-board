@@ -24,6 +24,15 @@
 - Working sessions never ask about deploying: one line "Production: goes out with the next deploy". Deploys happen only in a `/deploy` session.
 - Notes file: `.claude/session-state.md` (the board reads "Waiting for answer" and "Next up").
 
+## Seven shared dev principles
+1. **Report only what you actually ran** — reading code or saying "checked" is not verification. Use numbers, output, HTTP responses.
+2. **A commit is not verification** — gates look at uncommitted changes plus commits since the last pass. Temporary pass switches expire after 24 hours.
+3. **Fable only for judgments that are hard to undo or a machine can't decide** — at most 2 per topic. If it can't be called: self-verification numbers + hold the production deploy (on a server without Fable, {{OWNER}} confirms).
+4. **Never touch others' uncommitted changes** — no `git add -A`, stash or checkout; deploys go out from a clean copy of the last commit.
+5. **A guard not wired into a gate is no guard** — checks live inside the deploy script, and `/dev-done` runs the same command ahead of time.
+6. **AI and people judge, machines execute** — AI sessions never run the production deploy command, only "prepare" and "hold". Production access details live only inside scripts.
+7. **Fix red checks first** — don't switch them off as "the check's fault"; if you fixed the checker, prove it by bringing the bug back and seeing it turn red again.
+
 ## Hard to undo (independent review required)
 > Examples for the shared "independent review" rule. Anything here gets `/fable-verify` before it is called done.
 - Money: (payments, settlement, refunds — code locations)

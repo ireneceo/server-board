@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.42]
+
+- **Customer replies stay drafts** — `/dev-done` now only drafts feedback replies and runs the reply command's dry-run; the real send (`--apply`) happens only when the owner says so, or through the board's «Send reply» / «Auto-send replies». `/dev-start` again states «no customer replies or production writes without the owner's instruction (drafts only)». The 7-day backup clean-up now only looks at the dated folders directly under `dev-daily` and does nothing when the backup folder is not set.
+- **Shared dev commands, richer and asked about** — the 10 shared commands (`/dev-start`, `/dev-done`, `/verify`, `/fable-verify`, `/save`, `/quicksave`, `/deploy`, `/restore`, `/feature-design` and the new `/arch-audit`) now carry the full steps: gate preview before finishing, a Fable fingerprint check that also counts commits, replying to feedback, deploying from a clean copy of the last commit, nightly-check failures first, and a monthly structure audit. Every value comes from the project's «dev command settings» section (new keys listed in `_settings-example.md`), and a project `CLAUDE.md` template gains «7 shared principles». After an update that changes these templates, the board asks **«Shared dev rules and commands improved — review and apply them?»**: «Ask for a review» has the server session compare each project, sum up what improves and what clashes with your edits, and ask which projects should get it — nothing is overwritten, and only the projects you pick change. «Skip this version» leaves everything as it is. A server whose Claude account has no Fable sets «Fable: none» and uses self-verification plus your confirmation instead.
+
 ## [0.6.41]
 
 - **Update from 0.6.39 no longer blocked by one test** — the update tests the new release with only its `board/` folder unpacked, so the new `board/custom/` .gitignore test could not find the top-level `.gitignore` and failed (185 pass, 1 fail), and every server stayed on 0.6.39. The test now skips that check when the file is not there; the release steps also run the tests the way the update does.
