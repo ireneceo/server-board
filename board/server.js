@@ -7794,6 +7794,8 @@ async function serveReq(req, res, who) {
       const no = () => send(res, 403, { ok: false, message: K('맡은 솔루션이 아닙니다', 'Not one of your projects') });
       const sm = url.match(/^\/api\/sessions\/([0-9a-f-]{36})\/messages$/);
       if (sm) { const a = (await listAgents()).list.find((x) => x.sessionId === sm[1]); const pr = a && projectOf(loadProjects(), a.cwd); if (!pr || !canSee(who, pr.key)) return no(); }
+      const cdm = url.match(/^\/api\/completed\/([0-9a-f-]{36})\/messages$/);
+      if (cdm) { const c = (peekState().completed || {})[cdm[1]]; if (!c || !canSee(who, c.project)) return no(); }
       const rm = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/(stream|messages)$/);
       if (rm) { const f = await findRoom(rm[1]); if (f.error || !canSee(who, f.proj.key)) return no(); }
       const cm = url.match(/^\/api\/consult\/(c[0-9a-z]{4,20})\/stream$/);
@@ -8025,6 +8027,20 @@ async function serveReq(req, res, who) {
       const rid = q.get('room');
       if (rid && !/^[0-9a-f]{8}$/.test(rid)) return send(res, 400, { ok: false, message: 'bad room' });
       return send(res, 200, await progSources(proj, rid));
+    }
+    // 완료 목록의 방 대화 — 방이 꺼졌거나 지워져도 기록 파일로
+    const cdm = url.match(/^\/api\/completed\/([0-9a-f-]{36})\/messages$/);
+    if (cdm) {
+      const c = (loadState().completed || {})[cdm[1]];
+      const proj = c && loadProjects().find((x) => x.key === c.project);
+      if (!proj) return send(res, 404, { ok: false, message: K('완료 목록에 없습니다', 'Not in the done list') });
+      let file = transcriptPath(proj.dir, c.sessionId);
+      if (!fs.existsSync(file)) {   // 방이 솔루션 안 하위 폴더에서 돌았던 경우
+        const base = path.join(HOME, '.claude', 'projects'), pre = proj.dir.replace(/[^A-Za-z0-9]/g, '-');
+        try { const d = fs.readdirSync(base).find((n) => n.startsWith(pre) && fs.existsSync(path.join(base, n, c.sessionId + '.jsonl'))); file = d ? path.join(base, d, c.sessionId + '.jsonl') : null; } catch (_) { file = null; }
+      }
+      if (!file) return send(res, 200, { ok: true, messages: null });
+      return send(res, 200, { ok: true, messages: readMessages(file) });
     }
     const mg = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/messages$/);
     if (mg) {

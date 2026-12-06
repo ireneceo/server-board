@@ -361,6 +361,7 @@
   .srch-none { font-size: 12px; color: var(--muted); padding: 4px 10px; }
   .srch-detail { padding: 4px 10px 10px 20px; font-size: 13px; }
   .srch-rep { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; color: var(--text); }
+  .done-chat { margin-top: 8px; max-height: 480px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
   .newtask.open .form { display: flex; flex-direction: column; gap: 8px; }
   /* 들어온 문의 칸 — 보여 주기만 */
   .inq .inq-owner { color: var(--red); font-weight: 700; }
@@ -1290,7 +1291,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>대화하기:</b> 방을 누르면 지금까지 대화가 채팅처럼 보입니다. 맨 아래 칸에 터미널에서 말하듯 적고 <b>«보내기»</b>(Enter). 방이 답을 마치면 대화에 뜹니다. <b>일하는 중인 방</b>에 보내도 새 방은 생기지 않습니다 — «하던 일 끝나면 이 방에 바로 전달»(권장 · 멈추지 않음) 또는 «지금 잠깐 멈추고 바로 전달»(지금 하는 일에 문제가 될 때)을 고릅니다. 끝나기 전에 더 보내면 한 번에 묶여 전달됩니다.</li>
       <li>«예/아니오» 허락 창에 멈춘 방: <b>«예»</b> 는 터미널에서만 됩니다(«터미널에서 «예» 하기» 의 명령 복사). <b>«아니오 · 다른 지시»</b> 는 상황판에서 보낼 수 있습니다.</li>
       <li><b>운영 배포:</b> 카드의 «배포» 버튼(솔루션 이름 입력) → 배포 방이 안전 검사·백업·점검을 거쳐 진행하고, 확인 질문은 그 방에서 답합니다.</li>
-      <li><b>끝난 일:</b> 방을 열어 결과를 보고 <b>«✓ 확인 완료»</b> → 카드 아래 <b>«완료 목록»</b> 으로 옮겨져 저장됩니다. 다시 꺼낼 수도 있습니다.</li>
+      <li><b>끝난 일:</b> 방을 열어 결과를 보고 <b>«✓ 확인 완료»</b> → <b>«완료 목록»</b> 으로 옮겨져 저장됩니다. 다시 꺼낼 수도 있습니다. 완료 목록 맨 위 칸에 낱말을 적으면 방 이름·방 번호·보고 글에서 찾고, 그 아래 솔루션 단추로 좁힙니다(고른 솔루션은 이 기기에 기억) · 한 줄을 누르면 보고 글·확인할 곳이 펼쳐지고 <b>«방 대화 보기»</b> 로 그 방 대화를 봅니다(방이 꺼져 있어도 기록 파일로).</li>
       <li><b>개발완료(기록·커밋·백업):</b> 일이 쌓이면 방이 스스로 판단해 실행하고, 카드 위 <b>«개발완료»</b> 버튼으로 직접 할 수도 있습니다.</li>
       <li><b>«지난 방»</b> = 예전에 했던 대화 기록(남은 할 일 없음). 대기 업무가 아닙니다. 카드의 «지난 방 한 번에 정리» 로 완료 목록에 넣으면 깔끔해집니다. 이어서 시키려면 열어서 말을 보내면 됩니다.</li>
       <li><b>대기 업무</b> = 새로 넣고 아직 시작 안 한 일 → 카드의 «대기 중» 목록. 먼저 하려면 <b>«우선 실행»</b>.</li>
@@ -5308,6 +5309,49 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var wLive = document.getElementById('donewrap'), w = wLive.cloneNode(false);
     buildDone(data, w); patchInto(wLive, w);
   }
+  // 완료 목록 — 낱말 찾기 · 솔루션 고르기 · 40개씩 · 누르면 보고 글·확인할 곳·그 방 대화를 그 자리에서
+  //
+  //   다시 그리기는 모두 renderDone(last) 한 길 — 칸이 바뀌어도 상태(drafts·doneOpen·doneChat)로 같은 화면
+  var DONE_PAGE = 40, doneMax = DONE_PAGE, doneOpen = {}, doneChat = {}, doneChatAll = {};
+  var doneProj = 'all'; try { doneProj = localStorage.getItem('board.doneProj') || 'all'; } catch (_) {}
+  function doneHits(data) {
+    var q = (drafts['donesearch'] || '').trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
+    var pn = {}; (data.projects || []).forEach(function (p) { pn[p.key] = p.name; });
+    var m = (data.completed || []).filter(function (c) {
+      if (!words.length) return true;
+      var t = [c.name, pn[c.project] || '', c.id || '', c.report || ''].join('\n').toLowerCase();
+      return words.every(function (x) { return t.indexOf(x) >= 0; });
+    });
+    return { words: words, matched: m, pn: pn };
+  }
+  function doneChatBox(c) {
+    var sid = c.sessionId, msgs = doneChat[sid], box = el('div', 'done-chat');
+    if (msgs === 'loading') { box.appendChild(el('div', 'srch-none', K('대화를 읽는 중…', 'Loading the conversation…'))); return box; }
+    if (!msgs) { box.appendChild(el('div', 'srch-none', K('대화 기록 파일이 없어요 (지워졌거나 다른 서버에서 한 방)', 'No transcript file (deleted, or run elsewhere)'))); return box; }
+    if (!msgs.length) { box.appendChild(el('div', 'srch-none', K('대화가 없어요', 'No conversation'))); return box; }
+    var list = msgs, RECENT_DONE = 30;
+    if (!doneChatAll[sid] && msgs.length > RECENT_DONE) {
+      var ob = el('button', 'more', EN ? 'Show ' + (msgs.length - RECENT_DONE) + ' earlier messages' : '이전 대화 ' + (msgs.length - RECENT_DONE) + '개 더 보기');
+      ob.addEventListener('click', function () { doneChatAll[sid] = true; refreshDone(); });
+      box.appendChild(ob); list = msgs.slice(-RECENT_DONE);
+    }
+    list.forEach(function (m) {
+      var b = el('div', 'msg ' + m.who);
+      var who = el('span', 'who', m.who === 'owner' ? '__OWNER__' : m.who === 'claude' ? 'Claude' : K('알림', 'Notice'));
+      if (m.at) who.appendChild(el('span', 'at', fmt(Date.parse(m.at))));
+      b.appendChild(who); b.appendChild(el('div', 'body', m.text));
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function doneLoadChat(c) {
+    var sid = c.sessionId;
+    doneChat[sid] = 'loading'; refreshDone();
+    fetch('/api/completed/' + sid + '/messages', { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (j) { doneChat[sid] = j && j.ok ? j.messages : null; })
+      .catch(function () { doneChat[sid] = null; })
+      .then(function () { refreshDone(); });
+  }
   function buildDone(data, w) {
     var list = data.completed || [];
     var t = el('button', 'more', (showDone ? '▾ ' : '▸ ') + (EN ? 'Done list (' + list.length + ')' : '완료 목록 ' + list.length + '개') + (list.length ? '' : K(' (끝난 방에서 «✓ 확인 완료» 를 누르면 여기에 모입니다)', ' (press «✓ Confirm done» on a finished session to collect it here)')));
@@ -5316,19 +5360,98 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     w.appendChild(t);
     if (!showDone || !list.length) return;
     var box = el('section', 'card'); box.style.marginTop = '8px';
-    list.forEach(function (c) {
-      var it = el('div'); it.style.cssText = 'padding:10px 16px;border-bottom:1px solid var(--line);';
-      it.appendChild(el('div', 'rname', '✓ ' + ((data.projects.find(function (p) { return p.key === c.project; }) || {}).name || '') + ' · ' + c.name));
-      it.appendChild(el('div', 'rmeta', (c.addedBy ? addedByText(c.addedBy) + ' · ' : '') + K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.startedAt ? K(' · 시작 ', ' · started ') + fmt(c.startedAt) : '')));
-      var first = (c.report || '').split('\n').filter(function (x) { return x.trim(); })[0] || '';
-      if (first) it.appendChild(el('div', 'rmeta', first.slice(0, 180)));
-      if (c.links && c.links.length) { var cl = linkList(c.links, 8); cl.style.marginTop = '6px'; it.appendChild(cl); }
-      if (c.files && c.files.length) it.appendChild(fileList(c.files));
-      var rb = el('button', 'more', K('다시 꺼내기', 'Bring back'));
-      rb.addEventListener('click', function () { act('/api/completed/' + c.sessionId + '/reopen', {}, rb); });
-      it.appendChild(rb); box.appendChild(it);
+    // 찾기 칸
+    var sb = el('div', 'srch');
+    var inp = draftArea('donesearch', K('완료 목록에서 찾기 — 방 이름·방 번호·보고 글', 'Search the done list — name, session id, report'), 'input');
+    inp.setAttribute('enterkeyhint', 'search'); inp.setAttribute('aria-label', K('완료 목록에서 찾기', 'Search the done list'));
+    inp.addEventListener('input', function () { doneMax = DONE_PAGE; refreshDone(); });
+    inp.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') ev.preventDefault();
+      if (ev.key === 'Escape') { delete drafts['donesearch']; inp.value = ''; clr.hidden = true; doneMax = DONE_PAGE; refreshDone(); inp.blur(); }
     });
+    var clr = el('button', 'xdel srch-x', '✕'); clr.type = 'button'; clr.title = K('지우기', 'Clear'); clr.hidden = !inp.value;
+    clr.addEventListener('click', function () { delete drafts['donesearch']; inp.value = ''; clr.hidden = true; doneMax = DONE_PAGE; refreshDone(); });
+    inp.addEventListener('input', function () { clr.hidden = !inp.value; });
+    var line = el('div', 'srch-line'); line.appendChild(inp); line.appendChild(clr);
+    sb.appendChild(line);
+    var chips = el('div', 'srch-chips'); chips.id = 'done-chips'; chips.style.marginTop = '8px';
+    chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', K('솔루션', 'Project'));
+    sb.appendChild(chips); box.appendChild(sb);
+    var res = el('div'); res.id = 'done-res'; box.appendChild(res);
+    fillDone(chips, res, data);
     w.appendChild(box);
+  }
+  // 찾기 칸은 그대로 두고 솔루션 단추·결과만 다시 — 쓰는 중(한글 조합 중 포함)에 칸이 바뀌어 커서가 빠지지 않게
+  function refreshDone() {
+    var c = document.getElementById('done-chips'), r = document.getElementById('done-res');
+    if (c && r && last) { fillDone(c, r, last); iconize(r); } else renderDone(last);
+  }
+  function fillDone(chips, box, data) {
+    while (chips.firstChild) chips.removeChild(chips.firstChild);
+    while (box.firstChild) box.removeChild(box.firstChild);
+    var H = doneHits(data), pn = H.pn;
+    // 솔루션 고르기 — 찾은 것 안에서 솔루션마다 몇 개인지
+    var pk = function (c) { return c.project || '-'; };   // 솔루션 칸이 빈 옛 기록은 «솔루션 없음»
+    var cnt = {}; H.matched.forEach(function (c) { cnt[pk(c)] = (cnt[pk(c)] || 0) + 1; });
+    var keys = (data.projects || []).map(function (p) { return p.key; }).filter(function (k) { return cnt[k] || k === doneProj; });
+    Object.keys(cnt).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });   // 지금 목록에 없는 옛 솔루션 것도
+    if (doneProj !== 'all' && keys.indexOf(doneProj) < 0) doneProj = 'all';
+    [['all', K('전체', 'All'), H.matched.length]].concat(keys.map(function (k) { return [k, k === '-' ? K('솔루션 없음', 'No project') : pn[k] || k, cnt[k] || 0]; })).forEach(function (c) {
+      var b = el('button', 'srch-chip' + (doneProj === c[0] ? ' on' : ''), c[1] + ' ' + c[2]);
+      b.type = 'button'; b.setAttribute('aria-pressed', String(doneProj === c[0]));
+      b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      b.addEventListener('click', function () { doneProj = c[0]; doneMax = DONE_PAGE; try { localStorage.setItem('board.doneProj', doneProj); } catch (_) {} refreshDone(); });
+      chips.appendChild(b);
+    });
+    var hits = H.matched.filter(function (c) { return doneProj === 'all' || pk(c) === doneProj; });
+    if (!hits.length) box.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말이나 «전체» 로 찾아 보세요', 'Nothing found — try other words or «All»')));
+    var words = H.words;
+    hits.slice(0, doneMax).forEach(function (c) {
+      var sid = c.sessionId, isOpen = !!doneOpen[sid];
+      var it = el('div'); it.style.cssText = 'padding:6px 6px;border-bottom:1px solid var(--line);';
+      var row = el('button', 'srch-hit'); row.type = 'button'; row.setAttribute('aria-expanded', String(isOpen));
+      row.title = isOpen ? K('접기', 'Collapse') : K('누르면 보고 글·확인할 곳·그 방 대화를 봅니다', 'Click for the report, links and the conversation');
+      var nm = el('span', 'rname'); nm.appendChild(document.createTextNode((isOpen ? '▾ ' : '▸ ') + '✓ ' + (pn[c.project] || c.project || '') + ' · ')); srchMark(nm, c.name || '', words); row.appendChild(nm);
+      row.appendChild(el('span', 'rmeta', (c.addedBy ? addedByText(c.addedBy) + ' · ' : '') + K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.startedAt ? K(' · 시작 ', ' · started ') + fmt(c.startedAt) : '') + (c.id ? K(' · 방 ', ' · session ') + c.id : '')));
+      var rep = c.report || '';
+      var sn = el('span', 'rmeta srch-snip');
+      if (words.length) srchMark(sn, srchSnip(rep || c.name || '', words), words);
+      else sn.textContent = (rep.split('\n').filter(function (x) { return x.trim(); })[0] || '').slice(0, 180);
+      if (sn.textContent) row.appendChild(sn);
+      row.addEventListener('click', function () { doneOpen[sid] = !doneOpen[sid]; refreshDone(); });
+      it.appendChild(row);
+      if (!isOpen && c.links && c.links.length) { var cl0 = linkList(c.links, 8); cl0.style.margin = '4px 10px 0'; it.appendChild(cl0); }
+      if (isOpen) {
+        var d = el('div', 'srch-detail');
+        d.appendChild(el('div', 'srch-rep', rep || K('보고 글 없음', 'No report')));
+        if (c.links && c.links.length) { var cl = linkList(c.links, 12); cl.style.marginTop = '6px'; d.appendChild(cl); }
+        if (c.files && c.files.length) d.appendChild(fileList(c.files));
+        var bar = el('div', 'row'); bar.style.cssText = 'gap:6px;justify-content:flex-start;margin-top:8px;flex-wrap:wrap;';
+        var cb = el('button', 'btn', doneChat[sid] !== undefined && doneChat[sid] !== 'loading' ? K('방 대화 다시 읽기', 'Reload conversation') : K('방 대화 보기', 'Show conversation'));
+        cb.type = 'button'; cb.style.cssText = 'font-size:12px;padding:4px 10px;';
+        cb.addEventListener('click', function () { doneLoadChat(c); });
+        bar.appendChild(cb);
+        if (doneChat[sid] !== undefined) {
+          var hb = el('button', 'btn', K('대화 닫기', 'Hide conversation')); hb.type = 'button'; hb.style.cssText = 'font-size:12px;padding:4px 10px;';
+          hb.addEventListener('click', function () { delete doneChat[sid]; delete doneChatAll[sid]; refreshDone(); });
+          bar.appendChild(hb);
+        }
+        var rb = el('button', 'btn', K('다시 꺼내기', 'Bring back')); rb.type = 'button'; rb.style.cssText = 'font-size:12px;padding:4px 10px;';
+        rb.title = K('진행 목록으로 되돌려 그 방에 이어서 말을 보낼 수 있게', 'Back to the active list so you can message the session again');
+        rb.addEventListener('click', function () { act('/api/completed/' + sid + '/reopen', {}, rb); });
+        bar.appendChild(rb);
+        d.appendChild(bar);
+        if (doneChat[sid] !== undefined) d.appendChild(doneChatBox(c));
+        it.appendChild(d);
+      }
+      box.appendChild(it);
+    });
+    if (hits.length > doneMax) {
+      var mb = el('button', 'more', EN ? 'Show more (' + Math.min(doneMax, hits.length) + ' of ' + hits.length + ')' : '더 보기 (' + hits.length + '개 중 ' + Math.min(doneMax, hits.length) + '개 보임)');
+      mb.style.cssText = 'margin:8px 16px;';
+      mb.addEventListener('click', function () { doneMax += DONE_PAGE; refreshDone(); });
+      box.appendChild(mb);
+    }
   }
 
   var SCHED_STEPS = ['devdone', 'deploy', 'inquiries', 'devstart'];

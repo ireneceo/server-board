@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.44]
+
+- **Search and filter the done list** — the done list at the top now has a search box (session name, session id, report text) and one button per project with counts, so you can narrow it to one project (remembered on this device). It shows 40 at a time with «Show more». Click a row to expand its full report, links and files, and «Show conversation» to read that session's chat right there — even after the session was stopped, from its transcript file (new read-only `GET /api/completed/<sessionId>/messages`, limited to projects the viewer can see).
+
 ## [0.6.43]
 
 - **Separate «Dev ↗» and «Live ↗» links on each project card** — the card header used to show one link icon (the dev URL), which was easy to mistake for the live site and gave no way to open production. It now shows «Dev ↗» and, when a production URL is set, «Live ↗» (hover shows the address). Set both under 📂 Projects → «Edit name/URLs» (new `prodUrl` field in `projects.json`). Changing the dev URL there also clears an old `siteUrl` that would otherwise keep the card pointing at the old address.
