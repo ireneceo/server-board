@@ -15,7 +15,7 @@ const B = path.join(sb.root, 'bk'), REC = path.join(sb.root, 'rec');
 fs.mkdirSync(path.join(proj, 'scripts'), { recursive: true });
 fs.mkdirSync(B, { recursive: true }); fs.mkdirSync(REC, { recursive: true });
 const SCRIPT = path.join(proj, 'scripts', 'backup.sh');
-fs.writeFileSync(SCRIPT, '#!/bin/sh\necho "env-secret=${BOARD_SECRET:-none}"\ntouch "' + B + '/now_$(date +%Y-%m-%d).sql.gz"\n', { mode: 0o755 });
+fs.writeFileSync(SCRIPT, '#!/bin/sh\necho "env-secret=${BOARD_SECRET:-none}"\nsleep 1\ntouch "' + B + '/now_$(date +%Y-%m-%d).sql.gz"\n', { mode: 0o755 });
 const LOG = path.join(sb.root, 'backup.log');
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
@@ -118,7 +118,7 @@ test('API — 주인만 설정·승인·지금 백업·복원 요청 · 승인 �
     r = await call('POST', '/api/projects/demo/backup-run', 'terminal', {});
     assert.equal(r.code, 200, JSON.stringify(r.j));
     assert.equal((await call('POST', '/api/projects/demo/backup-run', 'terminal', {})).code, 409, '도는 중 두 번 안 됨');
-    for (let i = 0; i < 50 && board.backup.running.has('demo'); i++) await new Promise((ok) => setTimeout(ok, 100));
+    for (let i = 0; i < 100 && board.backup.running.has('demo'); i++) await new Promise((ok) => setTimeout(ok, 100));
     const run = board.loadState().backupRuns.demo;
     assert.equal(run.result, 'ok'); assert.equal(run.code, 0);
     assert.match(fs.readFileSync(run.out, 'utf8'), /env-secret=none/, '환경 변수 안 넘어감');

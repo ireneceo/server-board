@@ -2925,7 +2925,7 @@ async function gateUnpauseTick() {
     if (p.gateRoom) {
       if (now - Date.parse(p.gateStartedAt || 0) < 2 * 60 * 1000) continue;   // 막 열림 — 목록에 잡히는 중
       const r = board.rooms.find((x) => x.id === p.gateRoom);
-      const held = p.runnerPending && ((st.deployHold || {})[key] && Object.keys(st.deployHold[key]).length) && !(r && r.turnOpen);
+      const held = p.runnerPending && Object.values((st.deployHold || {})[key] || {}).some((h) => h.room && h.room === p.gateRoom) && !(r && r.turnOpen);   // 이번 준비 방이 건 막음만 — 누를 때 있던 막음 때문에 준비 방 질문 기다림을 건너뛰지 않게 (Fable ⑦)
       // 일하는 중·질문 기다림(⏸ 포함)이면 그대로 — 답을 기다리는 동안 다른 방이 폴더를 고치면 반쯤 된 일이 배포에 섞인다
       if (!held && r && (r.turnOpen || r.status.code === 'waiting' || r.status.code === 'stuck')) continue;
       if (!held && p.gate === 'deploy' && Object.values(st.asks).some((x) => x.room === p.gateRoom)) continue;
@@ -4012,7 +4012,7 @@ async function permit(who, url, body) {
     return no(K('배포·개발완료는 최종 컨펌자의 버튼으로만 시작합니다', 'Deploy and dev-done start only from the final approver\'s buttons'));
   const projOk = (key) => canSee(who, key);
   // 상황판이 만든 일처럼 보이는 글·답장 번호는 주인 버튼으로만 — 작업방이 «주인이 눌렀어요» 일을 흉내 내지 못하게 (Fable 완료 검증 ③)
-  if (url === '/api/rooms' && (/^\s*\[(상황판|Board)\s*([—-]|배포 실행기|deploy runner)/i.test(String(body.task || '')) || /^(배포 실패 원인 고치기|Fix deploy failure)$/.test(String(body.title || body.name || '').trim()) || /^\s*reply:/i.test(String(body.ref || ''))))
+  if (url === '/api/rooms' && (/^\s*\[(상황판|Board)\s*([—-]|배포 실행기|배포 따라가기|deploy runner|deploy follow)/i.test(String(body.task || '')) || /^(배포 실패 원인 고치기|Fix deploy failure|배포 막힘 풀기|Clear deploy hold)$/.test(String(body.title || body.name || '').trim()) || /^\s*reply:/i.test(String(body.ref || ''))))
     return no(K('상황판이 만드는 일(«[상황판 — …]»·답장 번호)은 작업방·팀원이 넣을 수 없습니다', 'Board-made tasks («[Board — …]», reply refs) cannot be queued by sessions or members'));
   if (who.role === 'agent') {
     if (!AGENT_POST.some((re) => re.test(url))) return no(K('작업방(AI)은 이 버튼을 쓸 수 없습니다 — 주인 화면에서만. 주인인데 이 말이 보이면 SSH 통로(ssh -L)나 Tailscale 주소로 열어 주세요(이 길로는 누구인지 못 가림)', 'AI sessions cannot use this — owner screen only. If you are the owner, open the board through an SSH tunnel (ssh -L) or the Tailscale address (this route cannot be identified)'));
@@ -6142,18 +6142,25 @@ async function handleAction(req, res, url, who) {
       if (unc.length && (body.checkAll !== true || !shown || unc.some((x) => !shown.includes(x.sid)) || needL.some((x) => !needOk.includes(x.sid)))) return send(res, 409, { ok: false, code: 'UNCHECKED', list: unc, mode: reviewMode(proj.key), message: EN ? `${proj.name}: ${unc.length} finished task(s) since the last deploy are not marked «Checked»` + (needL.length ? ` — ${needL.length} need your own tick («final check needed»)` : '') + `. Look at each «Where to check», then confirm.` : `${proj.name}: 지난 배포 뒤 끝난 일 ${unc.length}개가 아직 «확인 완료» 가 아닙니다` + (needL.length ? ` — 그중 ${needL.length}개는 «최종 확인 필요»(체크)` : '') + `. 각 일의 «확인할 곳» 을 본 뒤 확인 완료하세요.` });
       if (unc.length) { const s0 = loadState(); markChecked(s0, unc.map((x) => x.sid), who.name || who.user, 'final', Object.fromEntries(unc.map((x) => [x.sid, { need: x.need, why: x.why, all: x.need && needAll.has(x.sid) && !(x.why || []).some((w) => /^raised:/.test(w)) ? true : undefined }]))); saveState(s0); writeLog({ action: 'deploy-check', project: proj.key, sids: unc.map((x) => x.id), need: needL.map((x) => x.id), needAll: needAll.size ? [...needAll].length : undefined, via: 'deploy-button' }); } }
     // 실행기 솔루션(projects.json «deploy») — 조건을 먼저 보고, 맞으면 일시정지 → (준비 방) → 상황판이 배포 명령을 누른다
-    let rItem = null;
+    let rItem = null, holdNote = '';
     if (runner.conf(proj)) {
+      { const ub = ((peekState().deployAuto || {})[proj.key] || {}).pending;
+        if (ub && ub.kind === 'unblock') return send(res, 409, { ok: false, code: 'UNBLOCK_RUNNING', message: K(proj.name + ' 배포 막힘을 고치는 방이 맡고 있어요 — 고쳐지면 상황판이 이어서 배포해요(누를 것 없음)', proj.name + ' — a session is clearing the deploy hold; the board continues the deploy after that (nothing to press)') }); }
       if (body.ack === true) runner.ack(proj.key, who.name || who.user);   // «확인하고 다시 배포» — 지난 실패·모름과 남은 잠금(프로세스 없음)을 먼저 정리
       const ck = await runner.check(proj, await runnerCtx(proj, 'button', { ack: body.ack === true }));
-      const bad = ck.filter((x) => !x.ok && !(x.code === 'fable' && body.fableOk === true) && x.code !== 'unchecked');
+      const holdsNow = Object.values((peekState().deployHold || {})[proj.key] || {});
+      const roomHolds = holdsNow.filter((h) => /^r/.test(String(h.hid || '')));
+      const holdPass = roomHolds.length && roomHolds.length === holdsNow.length;
+      const bad = ck.filter((x) => !x.ok && !(x.code === 'fable' && body.fableOk === true) && x.code !== 'unchecked' && !(x.code === 'hold' && holdPass));
       if (bad.length) writeLog({ action: 'deploy-runner-blocked', project: proj.key, via: 'button', blocked: bad.map((x) => x.code) });
       const lrr = (peekState().deployRuns || {})[proj.key];
       const lastFail = bad.some((x) => x.code === 'last-run') && lrr && lrr.cause ? { cause: { title: lrr.cause.title, hint: lrr.cause.hint, retry: !!lrr.cause.retry, kind: lrr.cause.kind }, fix: deployFixState(peekState(), board.rooms, proj.key, lrr) } : null;
       if (bad.length) return send(res, 409, { ok: false, code: 'RUNNER_BLOCKED', checks: ck, fable: bad.some((x) => x.code === 'fable'), needAck: bad.some((x) => x.code === 'last-run' || x.code === 'lock-stale'), lastFail,
         message: K(proj.name + ' 배포를 시작하지 않았습니다 — ', proj.name + ' deploy not started — ') + bad.map((x) => x.text).join(' · ') });
-      rItem = Object.assign(gateItem('deploy', proj.key, ''), { runner: true, runnerBy: who.name || who.user, fableOk: body.fableOk === true, ack: body.ack === true });
-      { const s0 = loadState(); s0.deployAuto = s0.deployAuto || {}; s0.deployAuto[proj.key] = { pressedAt: new Date().toISOString(), by: who.name || who.user, n: 0 }; saveState(s0); }   // 새 누름 = 새 자동 다시 배포 묶음 (12절)
+      const atPress = holdPass ? roomHolds.map((h) => ({ hid: h.hid, reason: String(h.reason || '').slice(0, 300), room: h.room || null, roomName: h.roomName || null })) : [];
+      rItem = Object.assign(gateItem('deploy', proj.key, ''), { runner: true, runnerBy: who.name || who.user, fableOk: body.fableOk === true, ack: body.ack === true, forcePrep: atPress.length > 0 });
+      { const s0 = loadState(); s0.deployAuto = s0.deployAuto || {}; s0.deployAuto[proj.key] = { pressedAt: new Date().toISOString(), by: who.name || who.user, n: 0, fableOk: body.fableOk === true, holdsAtPress: atPress.length ? atPress : undefined }; saveState(s0); }   // 새 누름 = 새 묶음 (12절 · 14절 누를 때 막음 — 재시작에도 남게 state 에)
+      if (atPress.length) { holdNote = K(' · 막음 ' + atPress.length + '개(' + atPress.map((h) => '«' + h.reason.slice(0, 60) + '»').join(', ') + ') — 준비 방이 다시 확인해 해소된 것만 풀고, 안 풀리면 고치는 방에 넘겨 이어서 배포해요', ' · ' + atPress.length + ' hold(s) (' + atPress.map((h) => '«' + h.reason.slice(0, 60) + '»').join(', ') + ') — the prep session rechecks them; unresolved ones go to a fix session and the deploy continues after'); writeLog({ action: 'deploy-hold-at-press', project: proj.key, hids: atPress.map((h) => h.hid) }); }
       if (body.fableOk === true) writeLog({ action: 'deploy-fable-ok', project: proj.key, by: who.name || who.user });
     }
     if (!runner.conf(proj)) {   // 실행기 없는 솔루션도 개발 계획의 «반쯤 된 구간» 배포 막음을 지킴 (실행기 솔루션은 runner.check 가 막음)
@@ -6165,12 +6172,12 @@ async function handleAction(req, res, url, who) {
     if (limitActive()) {   // Claude 한도 중 — 배포 방이 못 열린다는 것을 정확히 알린다(배포는 대기열에서 한도가 풀리길 기다림)
       const s1 = loadState(); noAiDeployAsk(s1, proj, 'button'); saveState(s1); cache.at = 0;
       return send(res, 200, { ok: true, message: EN
-        ? `${proj.name} deploy: the Claude usage limit is reached (${limitNow.label}) — the deploy session cannot run until then. Posted at the top: deploy by hand without AI, or wait (it runs as usual when the limit lifts)`
-        : `${proj.name} 배포: Claude 사용 한도(토큰)가 다 돼서 지금은 배포 방이 못 돕니다(${limitNow.label}). 맨 위에 올렸어요 — AI 없이 직접 배포하거나, 기다리면 한도가 풀릴 때 평소대로 배포합니다` });
+        ? `${proj.name} deploy: the Claude usage limit is reached (${limitNow.label}) — the deploy session cannot run until then. Posted at the top: deploy by hand without AI, or wait (it runs as usual when the limit lifts)` + holdNote
+        : `${proj.name} 배포: Claude 사용 한도(토큰)가 다 돼서 지금은 배포 방이 못 돕니다(${limitNow.label}). 맨 위에 올렸어요 — AI 없이 직접 배포하거나, 기다리면 한도가 풀릴 때 평소대로 배포합니다` + holdNote });
     }
     return send(res, 200, { ok: true, message: EN
-      ? `${proj.name} deploy: paused` + (n ? ` · stopped ${n} working session(s) right away` : '') + ' · the deploy session opens now · in-progress (uncommitted) work is left out · when it finishes, the stopped sessions continue by themselves'
-      : `${proj.name} 배포: 일시정지했습니다` + (n ? ` · 일하던 방 ${n}개를 바로 멈췄어요` : '') + ' · 배포 방을 바로 엽니다 · 진행 중(커밋 안 된) 일은 빼고 배포 · 끝나면 멈춘 방이 저절로 이어서 함' });
+      ? `${proj.name} deploy: paused` + (n ? ` · stopped ${n} working session(s) right away` : '') + ' · the deploy session opens now · in-progress (uncommitted) work is left out · when it finishes, the stopped sessions continue by themselves' + holdNote
+      : `${proj.name} 배포: 일시정지했습니다` + (n ? ` · 일하던 방 ${n}개를 바로 멈췄어요` : '') + ' · 배포 방을 바로 엽니다 · 진행 중(커밋 안 된) 일은 빼고 배포 · 끝나면 멈춘 방이 저절로 이어서 함' + holdNote });
   }
 
   if (url === '/api/todos') {
@@ -9186,14 +9193,14 @@ async function startQueuedNow(next, proj) {
   // 실행기 배포(버튼) — 준비가 필요 없는 솔루션은 방 없이 바로 누른다 · 준비가 필요하면(prep) «배포 준비» 방을 열고 끝나면 gateUnpauseTick 이 누른다
   if (next.gate === 'deploy' && next.runner) {
     const c = runner.conf(proj);
-    if (c && !c.prep) {
+    if (c && !c.prep && !next.forcePrep) {   // 누를 때 막음이 있으면 준비 방 없는 솔루션도 준비 방을 연다(막음을 다시 볼 방 · Fable ⑤)
       const s9 = loadState(); s9.queue = s9.queue.filter((q) => q.qid !== next.qid);
       if (s9.paused[proj.key] && s9.paused[proj.key].gateQid === next.qid) Object.assign(s9.paused[proj.key], { runnerPending: true, runnerBy: next.runnerBy, runnerVia: next.autoRetry ? 'auto' : undefined, runnerFableOk: !!next.fableOk, runnerAck: !!next.ack, gateStartedAt: new Date().toISOString() });
       saveState(s9); writeLog({ action: 'queue-auto-start', project: proj.key, name: next.title, qid: next.qid, gate: 'deploy', runner: true, ok: true });
       setTimeout(() => gateUnpauseTick().catch(() => {}), 200);
       return { ok: true, id: null, err: null };
     }
-    next = Object.assign({}, next, { title: K('배포 준비', 'Deploy prep'), task: deployPrepText(proj) });
+    next = Object.assign({}, next, { title: K('배포 준비', 'Deploy prep'), task: deployPrepText(proj, ((loadState().deployAuto || {})[proj.key] || {}).holdsAtPress) });
   }
   if (next.program && next.step) programMarkStart(proj, next);   // 단계 시작 지점(커밋·미커밋 파일) — 통과 판정 기준
   const task = next.task;
@@ -10362,9 +10369,14 @@ async function runnerCtx(proj, via, extra) {
 }
 /** 조건이 맞으면 누른다 — 안 맞으면 맨 위에 까닭(정기 점검) · 돌려주기 { ok, runId } */
 async function runnerGo(proj, via, o) {
+  // 14절 — 버튼 묶음: 준비 방이 «나갈 코드 없음» 이면 실행 안 하고 묶음만 닫음 · 누를 때 있던 막음 중 준비 방이 근거를 댄 것만 풂 (Fable ②③④⑫)
+  { const pre = deployFollowPre(proj, via, o);
+    if (pre) return pre; }
   const ck = await runner.check(proj, await runnerCtx(proj, via, { prepOk: o.prepOk, ack: o.ack }));
   const bad = ck.filter((x) => !x.ok && !(x.code === 'fable' && o.fableOk) && !((via === 'button' || via === 'auto') && x.code === 'unchecked'));   // auto 는 deployAutoTick 이 «고친 방 말고 확인 안 된 일 없음» 을 먼저 봄
+  if (bad.length && via === 'button' && deployUnblockQueue(proj, bad, o)) return { ok: false, unblock: true };
   if (bad.length) {
+    deployFollowCardClear(proj.key);
     const st = loadState();
     const nothing = bad.length === 1 && bad[0].code === 'new-commits';
     if (!nothing) doctorAsk(st, null, proj.key, K(proj.name + ' 배포 안 함 — 조건 ' + bad.length + '개 막힘', proj.name + ' deploy not run — ' + bad.length + ' condition(s) blocked'),
@@ -10384,22 +10396,189 @@ async function runnerGo(proj, via, o) {
   if (!r.ok) { const st = loadState(); doctorAsk(st, null, proj.key, K(proj.name + ' 배포 시작 못 함', proj.name + ' deploy did not start'), String(r.err || '').slice(0, 1500) + K('\n운영은 그대로예요.', '\nProduction is unchanged.'), null); saveState(st); }
   return r;
 }
-/** 배포 준비 방에 주는 일 — 배포 명령은 실행하지 않는다 */
-function deployPrepText(proj) {
+const FOLLOW = { maxFix: 3, windowMs: 6 * 3600 * 1000, settleMs: 3 * 60 * 1000 };
+const LIFT_RE = /^\s*[-·*•]?\s*\**\s*(?:풀림|Lifted)\s+`?(r[0-9a-z]{4,12})`?\s*\**\s*[:：—–-]\s*\**\s*(\S.{4,})$/gm;
+function deployFollowPre(proj, via, o) {
+  if (via !== 'button') return null;
+  const st = loadState(), ch = (st.deployAuto || {})[proj.key];
+  if (!ch) return null;
+  if (ch.followAid && !st.asks[ch.followAid]) {   // «이어서 배포 중» 카드를 닫음 = 그만둠 (Fable ⑥)
+    delete st.deployAuto[proj.key]; saveState(st);
+    writeLog({ action: 'deploy-follow-cancelled', project: proj.key, why: 'card-closed' });
+    return { ok: false, cancelled: true };
+  }
+  const rep = String((o.room && o.room.lastReport) || '');
+  if (o.prepOk && /나갈 코드 없음|nothing to ship/i.test(firstLine(rep))) {   // 막지 않고 닫음 — 막음을 풀지도 않음 (Fable ⑫)
+    delete st.deployAuto[proj.key];
+    for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];
+    doctorAsk(st, null, proj.key, K(proj.name + ' 배포: 나갈 코드 없음 — 배포 안 함', proj.name + ' deploy: nothing to ship — not run'),
+      K('준비 방 «' + o.room.name + '»: ', 'Prep session «' + o.room.name + '»: ') + firstLine(rep).slice(0, 300) + K('\n지난 배포 뒤 커밋이 작업기록·문서뿐이라 운영은 그대로 두고 이번 배포를 닫았어요.', '\nOnly logs/docs since the last deploy — production left as is.'),
+      K('할 것 없음 — 확인했으면 이 카드를 닫으세요', 'Nothing to do — close this card'));
+    saveState(st);
+    writeLog({ action: 'deploy-follow-nothing', project: proj.key, room: o.room.id });
+    return { ok: false, nothing: true };
+  }
+  const at = Array.isArray(ch.holdsAtPress) ? ch.holdsAtPress : [];
+  if (o.prepOk && at.length && o.room) {   // 준비 방이 «풀림 <hid>: 근거» 를 쓴 것만 — 누를 때 있던 방 막음만 (Fable ①③④)
+    const cur = (st.deployHold || {})[proj.key] || {};
+    const want = new Set(at.map((h) => h.hid));
+    const lifted = [];
+    for (const m of rep.matchAll(LIFT_RE)) {
+      const hid = m[1];
+      if (!want.has(hid) || !cur[hid] || !/^r/.test(hid) || cur[hid].room === o.room.id) continue;
+      lifted.push({ hid, why: m[2].trim().slice(0, 300) });
+    }
+    delete ch.holdsAtPress; saveState(st);
+    for (const l of lifted) {
+      runner.unhold(proj.key, l.hid, 'auto-prep:' + o.room.id);
+      writeLog({ action: 'deploy-follow-lift', project: proj.key, hid: l.hid, room: o.room.id, evidence: l.why });
+    }
+  }
+  return null;
+}
+/** 준비 방 뒤 막힘이 «방 막음·준비 방 ✅ 아님» 뿐이면 고치는 방에 넘기고 따라간다 — 넘겼으면 true */
+function deployFollowCardClear(key) {   // «이어서 배포 준비 중» 카드 — 따라가기 밖에서 멈추면 지움 (완료 검증 ②)
+  const st = loadState(), ch = (st.deployAuto || {})[key];
+  if (!ch || !ch.followAid) return;
+  delete st.asks[ch.followAid]; delete ch.followAid; saveState(st);
+}
+function deployUnblockQueue(proj, bad, o) {
+  const st0 = loadState(), ch0 = (st0.deployAuto || {})[proj.key];
+  if (ch0 && ch0.pending && ch0.pending.kind === 'unblock' && (st0.queue.some((q) => q.qid === ch0.pending.fixQid) || (st0.qStarted || {})[ch0.pending.fixQid])) return true;   // 이미 맡김 — 두 번째 고칠 일 안 넣음 (완료 검증 ④)
+  const r = deployUnblockQueue0(proj, bad, o);
+  if (!r) deployFollowCardClear(proj.key);
+  return r;
+}
+function deployUnblockQueue0(proj, bad, o) {
+  const st = loadState(), ch = (st.deployAuto || {})[proj.key];
+  if (!ch || !ch.pressedAt) return false;
+  if (!bad.every((x) => x.code === 'hold' || x.code === 'prep')) return false;
+  const holds = Object.values((st.deployHold || {})[proj.key] || {});
+  const why = holds.some((h) => !/^r/.test(String(h.hid || ''))) ? K('주인·개발 계획이 건 막음이 있음', 'an owner/plan hold is present')
+    : Date.now() - Date.parse(ch.pressedAt) > FOLLOW.windowMs ? K('«배포» 누른 지 6시간 넘음', 'more than 6 h since «Deploy» was pressed')
+    : (ch.unblockN || 0) >= FOLLOW.maxFix ? K('막힘 고치기를 ' + FOLLOW.maxFix + '번 했는데도 또 막힘', 'blocked again after ' + FOLLOW.maxFix + ' fix rounds')
+    : (ch.pending && ch.pending.kind !== 'unblock') ? K('다른 자동 다시 배포가 맡고 있음', 'another auto redeploy is pending') : null;
+  if (why) { writeLog({ action: 'deploy-follow-stop', project: proj.key, why }); return false; }
+  const rep = String((o.room && o.room.lastReport) || '');
+  const n = (ch.unblockN || 0) + 1;
+  const qid = 'q' + Date.now().toString(36) + 'u';
+  const holdTxt = holds.map((h) => '  · ' + h.hid + ' — «' + h.reason + '» (건 방: ' + (h.roomName || h.room || '?') + ')').join('\n');
+  const item = { qid, project: proj.key, title: K('배포 막힘 풀기', 'Clear deploy hold'), createdAt: new Date().toISOString(), deployUnblock: true, front: true,
+    task: K('[상황판 배포 따라가기 — 막힘 ' + n + '/' + FOLLOW.maxFix + ']\n주인이 «배포» 를 눌렀고 배포 준비에서 막혔다. 이 방이 막힘을 개발서버에서 해소하면 상황판이 이어서 배포한다.\n' +
+      (o.room ? '준비 방 «' + o.room.name + '»(' + o.room.id + ') 보고:\n' + rep.slice(0, 1500) + '\n' : '') + (holdTxt ? '남은 배포 막음:\n' + holdTxt + '\n' : '') +
+      '할 일: 까닭을 읽고 개발서버에서 고쳐 커밋한다(만든·고친 파일만 경로 지정 커밋). 고친 뒤 막힌 검사·조건을 개발서버에서 다시 확인했을 때만 ✅. ' +
+      '검사·배포 스크립트를 끄거나 느슨하게 하거나 기준선을 올리는 것은 고침이 아니다. 다른 방이 진행 중인 반쯤 된 기능을 대신 끝내지 않는다 — 그 방 일이면 ⏸ 로 무엇이 남았는지. ' +
+      '배포 막음은 이 방이 풀지 않는다(POST /api/deploy-hold 로 풀기 없음) — ✅ 뒤 상황판이 새 배포 준비 방을 열어 다시 확인하고 푼다. 주인 결정·행동이 필요하면 이 방에서 ⏸(act 카드)로 안내한다. 배포 명령·운영 접속은 하지 않는다. ' +
+      '보고에 «무엇 때문에 막혔고 무엇을 고쳤는지» 한두 줄. 커밋 없이 해소됐으면(개발 DB 시험 데이터·다른 방이 이미 끝냄 등) 그렇게 적는다 — 커밋이 없으면 상황판이 저절로 이어서 배포하고, 커밋이 있으면 주인이 고친 것을 보고 «배포» 를 한 번 누른다.',
+      '[Board deploy follow — blocked ' + n + '/' + FOLLOW.maxFix + ']\nThe owner pressed «Deploy» and the prep blocked. Clear it on the dev server; the board then continues the deploy.\n' +
+      (o.room ? 'Prep session ' + o.room.id + ' report:\n' + rep.slice(0, 1500) + '\n' : '') + (holdTxt ? 'Holds:\n' + holdTxt + '\n' : '') +
+      'Fix and commit (path-scoped). ✅ only after rechecking the blocked condition on dev. Loosening checks/scripts is not a fix. Do not finish another session\'s half-done feature — ⏸. Do not lift holds (the next prep session does). Owner action → ⏸ act card here. No deploy or production commands. If no commit was needed the board continues by itself; if you committed, the owner presses «Deploy» once.') };
+  const gi = st.queue.findIndex((q) => !q.gate);
+  st.queue.splice(gi < 0 ? st.queue.length : gi, 0, item);
+  for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];
+  const title = K(proj.name + ' 배포 막힘 — 고치는 방이 맡음 (' + n + '/' + FOLLOW.maxFix + ')', proj.name + ' deploy blocked — a fix session has it (' + n + '/' + FOLLOW.maxFix + ')');
+  doctorAsk(st, null, proj.key, title,
+    K('막힌 것: ', 'Blocked: ') + bad.map((x) => x.text).join(' · ').slice(0, 600) + (o.room ? K('\n준비 방: ', '\nPrep: ') + firstLine(rep).slice(0, 200) : '') +
+    K('\n«배포 막힘 풀기» 를 ' + proj.name + ' 대기열 맨 앞에 넣었어요. 고쳐지면 새 준비 방이 다시 확인하고 이어서 배포해요(고친 방이 코드를 커밋했으면 그때 «배포» 한 번 누르시면 돼요).\n**이번 배포를 그만두려면 이 카드를 닫아 주세요.**',
+      '\n«Clear deploy hold» is at the front of the queue. Once fixed, a new prep session rechecks and the deploy continues.\n**Close this card to stop this deploy.**'),
+    K('할 것 없음 — 고치는 방이 ⏸ 로 물으면 답해 주세요', 'Nothing to do — answer the fix session if it asks'));
+  const a = Object.values(st.asks).find((x) => x.project === proj.key && x.title === title.slice(0, 120));
+  ch.unblockN = n; delete ch.followAid;
+  ch.pending = { kind: 'unblock', fixQid: qid, at: new Date().toISOString(), aid: a ? a.aid : null, hids: holds.map((h) => h.hid) };
+  saveState(st);
+  // 커밋·지문은 틱에서 대조 — 넘긴 시각의 HEAD 를 저장
+  gitP(proj.dir, ['rev-parse', 'HEAD']).then((h) => { const s2 = loadState(); const p2 = ((s2.deployAuto || {})[proj.key] || {}).pending; if (p2 && p2.fixQid === qid) { p2.commit = h; const c = runner.conf(proj); p2.scriptsHash = c ? runner.scriptsHash(c) : null; saveState(s2); } });
+  writeLog({ action: 'deploy-follow-queued', project: proj.key, qid, n, hids: holds.map((h) => h.hid), bad: bad.map((x) => x.code) });
+  return true;
+}
+function deployFollowGiveUp(st, proj, pd, why, card) {
+  const ch = st.deployAuto[proj.key]; delete ch.pending;
+  if (pd.aid) delete st.asks[pd.aid];
+  if (ch.followAid) { delete st.asks[ch.followAid]; delete ch.followAid; }
+  if (pd.fixQid && !(st.qStarted || {})[pd.fixQid]) st.queue = st.queue.filter((q) => q.qid !== pd.fixQid);   // 시작 전이면 고칠 일도 뺌 — 아무도 안 따라가는 일이 남지 않게 (완료 검증 ③)
+  doctorAsk(st, null, proj.key, card ? card.title : K(proj.name + ' 이어서 배포 안 함 — ', proj.name + ' deploy not continued — ') + String(why).slice(0, 80),
+    card ? card.question : K('까닭: ', 'Why: ') + why + K('\n운영은 그대로예요. 확인한 뒤 «배포» 를 다시 누르면 준비 방이 다시 확인하고 나가요.', '\nProduction is unchanged. Press «Deploy» again when ready.'),
+    card ? card.recommend : K('까닭을 보고 «배포» 를 다시 누르세요', 'Read the reason, then press «Deploy» again'));
+  writeLog({ action: 'deploy-follow-giveup', project: proj.key, why: String(why).slice(0, 300) });
+}
+/** deployAutoTick 에서 — 막힘 고치는 방을 따라간다 */
+async function deployUnblockStep(proj, key, board, did) {
+  let st = loadState();
+  const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
+  if (!pd || pd.kind !== 'unblock') return;
+  if (!proj) { delete ch.pending; saveState(st); return; }
+  if (pd.aid && !st.asks[pd.aid]) {   // 카드를 닫음 = 그만둠 — 아직 시작 안 한 고칠 일은 빼고, 시작한 방은 그대로
+    delete st.deployAuto[key];
+    st.queue = st.queue.filter((q) => q.qid !== pd.fixQid);
+    saveState(st); writeLog({ action: 'deploy-follow-cancelled', project: key, why: 'card-closed', qid: pd.fixQid }); did.push(key + ':follow-cancelled'); return;
+  }
+  if (Date.now() - Date.parse(ch.pressedAt) > FOLLOW.windowMs) { deployFollowGiveUp(st, proj, pd, K('«배포» 누른 지 6시간 넘음', 'more than 6 h since «Deploy» was pressed')); saveState(st); did.push(key + ':follow-window'); return; }
+  const qs = st.qStarted && st.qStarted[pd.fixQid];
+  if (!qs) { if (!st.queue.some((q) => q.qid === pd.fixQid)) { deployFollowGiveUp(st, proj, pd, K('고칠 일이 대기열에서 빠짐', 'the fix task left the queue')); saveState(st); did.push(key + ':follow-gone'); } return; }
+  const r = board.rooms.find((x) => x.id === qs.id);
+  if (!r || (r.alive && r.turnOpen) || (r.status && r.status.code === 'waiting')) return;
+  if (!(r.lastReportAt > Date.parse(pd.at))) return;
+  const fl = firstLine(r.lastReport);
+  if (!fl.startsWith('✅')) { deployFollowGiveUp(st, proj, pd, K('고치는 방이 ✅ 아닌 보고로 끝남: ', 'the fix session did not end ✅: ') + fl.slice(0, 200)); saveState(st); did.push(key + ':follow-notok'); return; }
+  if (Date.now() - r.lastReportAt < FOLLOW.settleMs) return;
+  if (st.paused.all || (st.paused[key] && st.paused[key].gate !== 'memhold') || st.queue.some((q) => q.project === key && q.gate)) return;
+  const head = await gitP(proj.dir, ['rev-parse', 'HEAD']);
   const c = runner.conf(proj);
-  return K('[배포 준비 — 상황판 실행기]\n' +
+  st = loadState();
+  const ch2 = (st.deployAuto || {})[key], pd2 = ch2 && ch2.pending;
+  if (!pd2 || pd2.fixQid !== pd.fixQid) return;
+  if (!head || !pd2.commit) { deployFollowGiveUp(st, proj, pd2, K('git 을 읽지 못함', 'could not read git')); saveState(st); return; }
+  if (!c || runner.scriptsHash(c) !== pd2.scriptsHash) { deployFollowGiveUp(st, proj, pd2, K('막힌 뒤 배포 스크립트가 바뀜', 'deploy scripts changed after the block')); saveState(st); did.push(key + ':follow-scripts'); return; }
+  const hs = Object.values((st.deployHold || {})[key] || {});
+  if (hs.some((h) => !/^r/.test(String(h.hid || '')))) { deployFollowGiveUp(st, proj, pd2, K('주인·개발 계획이 건 막음이 생김', 'an owner/plan hold appeared')); saveState(st); return; }
+  if (head !== pd2.commit) {
+    const lg = await gitP(proj.dir, ['log', '--oneline', '-8', pd2.commit + '..' + head]);
+    st = loadState();   // await 뒤 다시 읽음 — 그 사이 저장을 덮지 않게 (완료 검증 ①)
+    const ch3 = (st.deployAuto || {})[key];
+    if (!ch3 || !ch3.pending || ch3.pending.fixQid !== pd.fixQid) return;
+    deployFollowGiveUp(st, proj, pd2, '', {
+      title: K(proj.name + ' 배포 막힘 고쳐짐 — «배포» 한 번 눌러 이어서', proj.name + ' deploy block fixed — press «Deploy» to continue'),
+      question: K('고친 방 ', 'Fix session ') + r.id + ': ' + fl.slice(0, 300) + K('\n막힌 뒤 새 커밋:\n', '\nNew commits since the block:\n') + String(lg || '?').slice(0, 800) +
+        K('\n새 커밋이 같이 나가므로 상황판이 혼자 잇지 않았어요. 고친 것을 보고 솔루션 카드 «배포» 를 누르면 새 준비 방이 막음을 다시 확인하고 나가요.', '\nNew commits would ship, so the board did not continue by itself. Press «Deploy» after a look; a new prep session rechecks the holds.'),
+      recommend: K('솔루션 카드 «배포» 한 번', 'Press «Deploy» once') });
+    saveState(st); did.push(key + ':follow-commits'); return;
+  }
+  // 커밋 없이 해소 — 같은 묶음으로 이어서(새 준비 방이 다시 확인·근거 댄 막음만 풂) · 묶음은 새로 만들지 않음 (Fable ⑨)
+  if (pd2.aid) delete st.asks[pd2.aid];
+  delete ch2.pending;
+  ch2.holdsAtPress = hs.map((h) => ({ hid: h.hid, reason: String(h.reason || '').slice(0, 300), room: h.room || null, roomName: h.roomName || null }));
+  if (!ch2.holdsAtPress.length) delete ch2.holdsAtPress;
+  const title = K(proj.name + ' 막힘 풀림 — 이어서 배포 준비 중', proj.name + ' block cleared — continuing the deploy');
+  doctorAsk(st, null, key, title, K('고친 방 ', 'Fix session ') + r.id + ': ' + fl.slice(0, 300) + K('\n새 준비 방이 다시 확인하고 괜찮으면 상황판이 배포해요. **그만두려면 이 카드를 닫아 주세요.**', '\nA new prep session rechecks; then the board deploys. **Close this card to stop.**'), K('할 것 없음', 'Nothing to do'));
+  const a = Object.values(st.asks).find((x) => x.project === key && x.title === title.slice(0, 120));
+  ch2.followAid = a ? a.aid : null; ch2.lastAt = new Date().toISOString();
+  saveState(st);
+  writeLog({ action: 'deploy-auto-unblock-start', project: key, fixRoom: r.id, n: ch2.unblockN, holds: (ch2.holdsAtPress || []).map((h) => h.hid) });
+  const item = Object.assign(gateItem('deploy', key, ''), { runner: true, runnerBy: 'auto · ' + (ch2.by || OWNER), fableOk: !!ch2.fableOk, forcePrep: true });
+  await pauseForGate(proj, item, K('배포 이어서', 'deploy continue'));
+  did.push(key + ':follow-start');
+}
+/** 배포 준비 방에 주는 일 — 배포 명령은 실행하지 않는다 */
+function deployPrepText(proj, holds) {
+  const c = runner.conf(proj);
+  const hs = Array.isArray(holds) && holds.length ? holds : null;
+  const holdKo = hs ? '\n[누를 때 있던 배포 막음 ' + hs.length + '개 — 먼저 다시 확인] 주인이 «배포» 를 눌렀고 아래 막음이 남아 있었다. 각각 지금도 유효한지 개발서버에서 읽기로 확인한다:\n' +
+    hs.map((h) => '  · ' + h.hid + ' — «' + h.reason + '» (건 방: ' + (h.roomName || h.room || '?') + ')').join('\n') +
+    '\n  해소됐다고 읽기로 확인한 것만 보고에 한 줄씩(꾸밈 없이 줄 맨 앞) «풀림 <hid>: <근거 — 무엇을 읽어 무엇을 확인했는지>» 를 쓴다(상황판이 이 줄이 있는 막음만 푼다). 개발서버 읽기로 확인할 수 없는 까닭(운영 데이터 대조 등)·건 방이 아직 일하는 중인 막음·«나갈 코드 없음» 같은 지난 사정이 아닌 것은 풀지 말고 아래 3번으로 같은 까닭을 다시 막고 ⏸(무엇이 남았는지 한 줄). 지난 배포 준비 방이 «나갈 코드 없음» 으로 건 막음은 지금 나갈 코드가 있으면 해소된 것이다.\n' : '';
+  const holdEn = hs ? '\n[Holds present at the press — recheck first] ' + hs.map((h) => h.hid + ' «' + h.reason + '»').join(' · ') + '\n  For each one you confirmed resolved by reading the dev server, write a report line «풀림 <hid>: <evidence>» (the board lifts only those). If it cannot be checked on dev (production data etc.) or its room is still working, re-hold with the same reason (step 3) and ⏸.\n' : '';
+  return K('[배포 준비 — 상황판 실행기]\n' + holdKo +
     '__OWNER__ 는 화면을 보고 있지 않다. 이 방은 배포 «준비» 만 한다. 배포 명령(`' + c.command + '`)은 실행하지 않는다 — 이 방이 끝나면 상황판이 직접 실행하고 운영 확인·기록까지 한다(자동 허락 검사에 막히지 않게).\n' +
     '1. 이 솔루션 `.claude/commands/배포.md` 에서 배포 명령 «전에» 준비하는 것만 한다(예: 배포 기록 파일·화면 버전 만들기) — 만든 파일만 `git commit -- <경로>`. 다른 방의 미커밋 변경은 건드리지 않는다. 버전 올리기·릴리즈노트·공지·메일은 손으로 하지 않는다(새 소식은 배포 스크립트가 스스로 하면 상황판이 그 커밋을 대기열로 넘긴다).\n' +
-    '2. 배포 전 데이터 검사 먼저(11-20 ShopApp 실패 — 다른 방이 데모 매장에 넣은 시험 데이터 한 줄이 배포 스크립트 검사에 걸림 13절): 배포.md 에 «배포 전 검사»(개발 DB·개발 서버를 보는 검사 — 인스펙션·health-check·게이트 미리보기 등)가 적혀 있으면 배포 명령 대신 그 검사만 개발서버에서 돌린다. 걸린 것이 시험 데이터(확인용·데모 매장)면 개발 DB 에서 규칙에 맞는 값으로 고쳐 다시 돌려 0 을 확인하고 보고에 «고친 시험 데이터» 한 줄 · 코드·실데이터 문제거나 고칠 값을 정할 수 없으면 아래 3번(deploy-hold)으로 막고 이 솔루션 대기열에 고칠 일. 검사 끄기·기준선 올리기·--skip-* 로 넘기지 않는다. 운영 DB 는 건드리지 않는다.\n' +
-    '3. 나갈 범위(운영 배포 뒤 커밋)를 읽고 반쯤 된 기능·위험한 DB 변경처럼 지금 나가면 안 되는 것이 있으면: `curl -s -X POST -H \'Content-Type: application/json\' -H \'Origin: http://localhost:' + PORT + '\' -d \'{"project":"' + proj.key + '","room":"\'$(basename "$CLAUDE_JOB_DIR")\'","reason":"한 줄 까닭"}\' http://127.0.0.1:' + PORT + '/api/deploy-hold` 하고 첫 줄 ⏸.\n' +
+    '2. 배포 전 데이터 검사 먼저(11-20 ShopApp 실패 — 다른 방이 데모 매장에 넣은 시험 데이터 한 줄이 배포 스크립트 검사에 걸림 13절): 배포.md 에 «배포 전 검사»(개발 DB·개발 서버를 보는 검사 — 인스펙션·health-check·게이트 미리보기 등)가 적혀 있으면 배포 명령 대신 그 검사만 개발서버에서 돌린다. 걸린 것이 시험 데이터(확인용·데모 매장)면 개발 DB 에서 규칙에 맞는 값으로 고쳐 다시 돌려 0 을 확인하고 보고에 «고친 시험 데이터» 한 줄 · 코드·실데이터 문제거나 고칠 값을 정할 수 없으면 아래 3번(deploy-hold)으로 막는다(고칠 일은 상황판이 대기열 맨 앞에 넣고 고쳐지면 이어서 배포한다 — 이 방이 대기열에 넣지 않는다). 검사 끄기·기준선 올리기·--skip-* 로 넘기지 않는다. 운영 DB 는 건드리지 않는다.\n' +
+    '3. 나갈 범위(운영 배포 뒤 커밋)를 읽고 반쯤 된 기능·위험한 DB 변경처럼 지금 나가면 안 되는 것이 있으면: `curl -s -X POST -H \'Content-Type: application/json\' -H \'Origin: http://localhost:' + PORT + '\' -d \'{"project":"' + proj.key + '","room":"\'$(basename "$CLAUDE_JOB_DIR")\'","reason":"한 줄 까닭"}\' http://127.0.0.1:' + PORT + '/api/deploy-hold` 하고 첫 줄 ⏸. 까닭에는 «무엇을 고치면 풀리는지» 를 쓴다(그대로 고치는 방 지시가 됨). «나갈 코드 없음»(지난 배포 뒤 커밋이 작업기록·문서뿐)은 막을 까닭이 아니다 — 막지 말고 첫 줄 «✅ 배포 준비 끝 — 나갈 코드 없음» 으로 끝내면 상황판이 실행하지 않고 이번 배포를 닫는다.\n' +
     '4. 준비가 끝나면 첫 줄 «✅ 배포 준비 끝»(앞에 다른 말 없이 보고 맨 첫 글자) + 준비한 것 한두 줄(배포 전 검사를 돌렸으면 «배포 전 검사: 통과»). 배포 스크립트·검사 우회(--skip-*)는 하지 않는다.',
-    '[Deploy prep — board runner]\nThe owner is not watching. This session only PREPARES the deploy. Do not run the deploy command (`' + c.command + '`) — when this session ends the board runs it itself, checks production and records it.\n' +
+    '[Deploy prep — board runner]\n' + holdEn + 'The owner is not watching. This session only PREPARES the deploy. Do not run the deploy command (`' + c.command + '`) — when this session ends the board runs it itself, checks production and records it.\n' +
     '1. From this project\'s deploy procedure do only what comes before the deploy command (e.g. deploy record file, frontend version) — commit only those files with `git commit -- <paths>`. Do not touch other sessions\' uncommitted changes. No manual version bump, release notes, announcements or emails (if the deploy script publishes «What\'s new» itself, the board queues its commit).\n' +
-    '2. Pre-deploy data checks first: if the deploy procedure lists checks that read the dev DB / dev server (inspection, health-check, gate preview), run only those on dev. If a failure is test/demo data, fix that row on the dev DB to valid values, rerun to 0 and note it in the report; if it is code or real data, or the value cannot be decided, hold (step 3) and queue a fix task. Never disable checks, bless baselines or --skip-*. Never touch the production DB.\n' +
-    '3. Read what would ship; if something must not ship now (half-done feature, risky DB change): POST /api/deploy-hold {"project":"' + proj.key + '","room":"<this session id>","reason":"…"} and make the first line ⏸.\n' +
+    '2. Pre-deploy data checks first: if the deploy procedure lists checks that read the dev DB / dev server (inspection, health-check, gate preview), run only those on dev. If a failure is test/demo data, fix that row on the dev DB to valid values, rerun to 0 and note it in the report; if it is code or real data, or the value cannot be decided, hold (step 3) — the board queues the fix and continues the deploy after it (do not queue it yourself). Never disable checks, bless baselines or --skip-*. Never touch the production DB.\n' +
+    '3. Read what would ship; if something must not ship now (half-done feature, risky DB change): POST /api/deploy-hold {"project":"' + proj.key + '","room":"<this session id>","reason":"…"} and make the first line ⏸. Say in the reason what must be fixed. «Nothing to ship» is not a hold reason — end with «✅ Deploy prep done — nothing to ship» and the board closes this deploy without running it.\n' +
     '4. When done, first line «✅ Deploy prep done» + one or two lines (\'pre-deploy checks: pass\' if run). Never bypass the deploy script\'s checks.');
 }
-const DEPLOY_BAD_ASK_RE = /배포 (안 함|시작 못 함|실패|결과 모름)|자동으로 다시 배포|deploy (not run|did not start|failed|result unknown)|auto[- ]redeploy/i;
+const DEPLOY_BAD_ASK_RE = /배포 (안 함|시작 못 함|실패|결과 모름|막힘)|자동으로 다시 배포|이어서 배포|막힘 (풀림|고쳐짐)|deploy (not run|did not start|failed|result unknown|blocked|block fixed|not continued)|block cleared|auto[- ]redeploy/i;
 /** 실행이 끝나면 — 성공은 기록만 · 실패·모름은 맨 위에(되돌리는 길 1줄 · 실행은 안 함) */
 function runnerDone(proj, run) {
   cache.at = 0;
@@ -10408,7 +10587,7 @@ function runnerDone(proj, run) {
   if (run.result === 'ok') {
     for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];
     // 배포가 나갔으면 아직 시작 안 한 «배포 실패 원인 고치기» 는 필요 없음(일시적 실패였음) — 이미 일하는 방은 그대로
-    const stale = st.queue.filter((q) => q.project === proj.key && q.deployFix);
+    const stale = st.queue.filter((q) => q.project === proj.key && (q.deployFix || q.deployUnblock));
     if (stale.length) { st.queue = st.queue.filter((q) => !stale.includes(q)); writeLog({ action: 'deploy-fix-dropped', project: proj.key, qids: stale.map((q) => q.qid), why: 'deploy-ok' }); }
     if (st.deployFix) delete st.deployFix[proj.key];
     if (st.deployAuto && st.deployAuto[proj.key]) { if (run.via === 'auto') writeLog({ action: 'deploy-auto-ok', project: proj.key, runId: run.runId, n: st.deployAuto[proj.key].n }); delete st.deployAuto[proj.key]; }   // 나갔으면 묶음 끝
@@ -10547,6 +10726,7 @@ async function deployAutoTick() {
       let st = loadState();
       const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
       if (!pd) continue;
+      if (pd.kind === 'unblock') { await deployUnblockStep(proj, key, board, did); continue; }   // 실행 기록(runId) 없는 막힘 따라가기 — 아래 실패 판정보다 먼저 (Fable ⑧)
       const rr = (st.deployRuns || {})[key];
       if (!proj || !rr || rr.runId !== pd.runId || rr.result !== 'fail') { delete ch.pending; saveState(st); continue; }   // 그 사이 다른 실행이 있었음
       if (rr.ackAt) { delete ch.pending; saveState(st); continue; }   // 주인이 직접 확인·다시 누름
@@ -10734,4 +10914,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

@@ -196,7 +196,9 @@ function failCause(text, opts) {
       if (m) { const nx = (lines[i + 1] || '').trim(); names.push(m[1].trim().slice(0, 120)); items.push((m[1].trim() + (nx && !/^\d+\./.test(nx) ? ' — ' + nx : '')).slice(0, 300)); }
     }
   }
-  const errLine = (lines.find((l) => /\[ERROR\]|^ERROR|✗ .*실패|FATAL/i.test(l)) || '').replace(/^\s*\[ERROR\]\s*/, '').trim().slice(0, 200);
+  const harmless = (l) => /fatal: not a git repository/i.test(l);
+  const errs = lines.filter((l) => /\[ERROR\]|^ERROR\b/.test(l) && !harmless(l));
+  const errLine = (errs.length ? errs[errs.length - 1] : (lines.find((l) => /✗ .*실패|FATAL/i.test(l) && !harmless(l)) || '')).replace(/^\s*\[ERROR\]\s*/, '').trim().slice(0, 200);
   const mem = /heap out of memory|ENOMEM|Cannot allocate memory|^Killed\b|메모리 (부족|모자)/im.test(t);
   const gate = items.length || (!mem && /게이트|\bgate\b|health-check|검사.*실패/i.test(errLine));
   if (gate) {

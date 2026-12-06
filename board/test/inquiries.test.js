@@ -49,6 +49,7 @@ test('들어온 문의 — 작업방이 올림 · 통째로 교체 · 확인 못
     assert.ok(await board.permit({ role: 'member', user: 'm', projects: ['*'] }, '/api/inquiries/reply', { project: 'demo' }), '팀원도 못 누름');
     assert.equal((await call('POST', '/api/inquiries/reply', { project: 'demo', ref: 'fb#9', draftId: 'deadbeef00' }, 'terminal')).code, 409, '본 초안과 다르면 거절');
     assert.equal((await call('POST', '/api/inquiries/reply', { project: 'demo', ref: 'nope', draftId: d1 }, 'terminal')).code, 404);
+    { const s = board.loadState(); s.paused.demo = { at: new Date().toISOString(), mode: 'queue' }; board.saveState(s); }
     r = await call('POST', '/api/inquiries/reply', { project: 'demo', ref: 'fb#9', draftId: d1 }, 'terminal');
     assert.equal(r.code, 200); assert.ok(r.j.qid);
     const qs = (await call('GET', '/api/board', null, 'terminal')).j.queue.filter((q) => q.project === 'demo' && /fb#9/.test(q.title));

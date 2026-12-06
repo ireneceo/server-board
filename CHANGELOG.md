@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.45]
+
+- **«Deploy» follows through until it ships** — a hold left by a session no longer makes the «Deploy» button refuse: pressing it starts the deploy, records the holds present at that moment, and the prep session rechecks them on the dev server — only holds it reports as resolved («풀림 <hid>: evidence») are lifted. Owner holds and dev-plan holds still block. If prep still ends blocked, the board puts «Clear deploy hold» at the front of that project's queue and follows it (up to 6 hours, 3 rounds): when that session ends ✅ with no new commit, the deploy continues by itself from a fresh prep session; if it made commits, a card asks you to press «Deploy» once. Close the card to stop. «Nothing to ship» is no longer a hold reason — prep ends «✅ Deploy prep done — nothing to ship» and the run just closes.
+- **Deploy failure card shows the real cause** — the cause line now takes the last `[ERROR]` line (the one that stopped the script) and ignores harmless git noise such as «fatal: not a git repository», which used to show up as the cause.
+- **Update tests no longer fail by timing** — on a busy server two tests could fail now and then and block that server's update: the inquiries test saw the queue start a reply task before it checked the queue (it now pauses the demo project's queue first), and the backup test's fake script finished before the «already running» check (it now runs for one second).
+
 ## [0.6.44]
 
 - **Search and filter the done list** — the done list at the top now has a search box (session name, session id, report text) and one button per project with counts, so you can narrow it to one project (remembered on this device). It shows 40 at a time with «Show more». Click a row to expand its full report, links and files, and «Show conversation» to read that session's chat right there — even after the session was stopped, from its transcript file (new read-only `GET /api/completed/<sessionId>/messages`, limited to projects the viewer can see).
