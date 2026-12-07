@@ -4679,6 +4679,28 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     r.appendChild(b); ab.appendChild(r);
     return ab;
   }
+  function notifyReachNeed(r) { return !!(OWN_NOW && r && r.none && !r.phoneOff); }
+  function notifyReachBox(r) {
+    var ab = el('div', 'err'); ab.style.cssText = 'margin:10px 0 0;';
+    var when = r.gone && r.gone.at ? new Date(r.gone.at) : null;
+    var whenTxt = when ? (when.getMonth() + 1) + '/' + when.getDate() : '';
+    ab.appendChild(el('div', 'rname', K('휴대폰으로 알림이 안 가고 있어요', 'Alerts are not reaching any phone') + (whenTxt ? K(' — ' + whenTxt + ' 부터', ' — since ' + whenTxt) : '')));
+    ab.appendChild(el('div', null, r.gone
+      ? K((r.gone.device || '휴대폰') + ' 상황판 앱의 알림 받기가 풀렸어요(휴대폰이 받는 주소를 버림). 그 뒤로 «끝남»·«답 필요» 알림은 만들어지기만 하고 휴대폰엔 하나도 안 갔어요 — «끝나도 알림» 으로 둔 방도 같아요.', 'The board app on ' + (r.gone.device || 'your phone') + ' stopped receiving (the phone dropped its address). Since then alerts were created but none reached a phone — sessions set to «incl. done» too.')
+      : K('홈 화면 앱으로 받는 휴대폰도, ntfy 도 없어요. 알림은 이 컴퓨터 브라우저 탭이 열려 있을 때만 보여요.', 'No phone app and no ntfy — alerts only show while a browser tab is open.')));
+    var ol = el('ol'); ol.style.margin = '6px 0 0 18px';
+    [K('휴대폰 홈 화면의 «상황판» 아이콘으로 열기 (없으면 사파리에서 상황판 → 공유 → «홈 화면에 추가»)', 'Open the «Board» icon on the phone home screen (or Safari → Share → «Add to Home Screen»)'),
+     K('맨 위 «알림» → «이 앱으로 받기» → «허용» — 시험 알림이 오면 끝', 'Top «Alerts» → «Get alerts in this app» → «Allow» — done when the test alert arrives')].forEach(function (t) { ol.appendChild(el('li', null, t)); });
+    ab.appendChild(ol);
+    var row = el('div', 'row'); row.style.marginTop = '6px';
+    var ob = el('button', 'btn', K('알림 칸 열기', 'Open Alerts'));
+    ob.onclick = function () { var t = document.getElementById('t-notify'), b = document.getElementById('notifybox'); if (b && b.hidden && t) t.click(); if (b) b.scrollIntoView({ block: 'start' }); };
+    var nb = el('button', 'btn', K('휴대폰 알림 안 받음', 'No phone alerts'));
+    nb.title = K('휴대폰으로 받지 않을 거면 — 이 안내를 끔(«알림» 칸에서 휴대폰을 켜면 다시 받음)', 'If you do not want phone alerts — hides this notice');
+    nb.onclick = function () { nb.disabled = true; post('/api/notify-phone-off', { off: true }).then(function (j) { toast(j.message || 'OK'); load(); }).catch(function () { nb.disabled = false; toast(K('저장하지 못했습니다', 'Could not save')); }); };
+    row.appendChild(ob); row.appendChild(nb); ab.appendChild(row);
+    return ab;
+  }
   function aiLoginBox(ai) {
     var ab = el('div', 'err'); ab.style.cssText = 'margin:10px 0 0;';
     if (ai.missing) {
@@ -6166,7 +6188,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     notifyChanges(data);
     var raw = data; data = doneView(data);
     // 바뀐 게 없으면 다시 그리지 않는다 — 읽던 대화 위치가 튀지 않게
-    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, noticeOff, data.asks || [], data.fableWait || [], data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
+    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, noticeOff, data.asks || [], data.fableWait || [], data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
     if (sig === lastSig) {
       document.getElementById('sub').textContent = EN ? 'Updated ' + fmt(data.generatedAt) + (live && live.ok ? ' · live' : ' · auto-refresh every 3 s') : '마지막 갱신 ' + fmt(data.generatedAt) + (live && live.ok ? ' · 바뀌면 바로' : ' · 3초마다 자동 갱신');
       return;
@@ -6250,10 +6272,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var sideLive = document.getElementById('todoside');
     var side = sideLive.cloneNode(false);
     var aiOff = !!(data.ai && data.ai.loggedIn === false);
+    var nrBad = notifyReachNeed(data.notifyReach);
     var ccBad = !!(data.claudeCheck && data.claudeCheck.ok === false);   // AI 로그인이 끊겼으면 그것도 «볼 것» 하나 (아래 빨간 칸)
     var nTodo = ownerTodos.filter(function (a) { return !a.sent; }).length, nLaterAsk = laterAsks.filter(function (a) { return !a.sent; }).length;   // «✓ 보냄» 카드는 세지 않음
-    todoLive.className = 'todo ' + (need.length || nTodo || aiOff || ccBad ? 'need' : 'ok');
-    var nAll = need.length + nTodo + (aiOff ? 1 : 0) + (ccBad ? 1 : 0);
+    todoLive.className = 'todo ' + (need.length || nTodo || aiOff || ccBad || nrBad ? 'need' : 'ok');
+    var nAll = need.length + nTodo + (aiOff ? 1 : 0) + (ccBad ? 1 : 0) + (nrBad ? 1 : 0);
     var nMineTop = mineAll.filter(function (a) { return !a.deferred && !a.waiting && !a.sent && todoMineCard(a); }).length;   // 팀이 있으면 내 담당만
     var bigText = nAll
       ? (!OWN ? (EN ? 'For you (' + me.name + ') to look at: ' + nAll : '지금 ' + me.name + ' 님이 볼 것 ' + nAll + '개 — 일은 «제안» 으로 올라가 최종 컨펌자가 정합니다')
@@ -6546,6 +6569,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       todo.insertBefore(okb, todo.firstChild);
     }
     if (data.claudeCheck && data.claudeCheck.ok === false) todo.appendChild(claudeCheckBox(data.claudeCheck));
+    if (nrBad) todo.appendChild(notifyReachBox(data.notifyReach));
     if (OWN && data.update) { var ubx = updateBox(data.update); if (ubx) { ubx.id = 'updbox'; todo.appendChild(ubx); } }
     if (OWN && data.publish) { var pbx = publishBox(data.publish); if (pbx) { pbx.id = 'pubbox'; todo.appendChild(pbx); } }
     var ubg = document.getElementById('updbadge');

@@ -3434,7 +3434,8 @@ async function buildBoard0(gen) {
       .sort((a, b) => a.project.localeCompare(b.project) || a.time.localeCompare(b.time)),
     doctor: doctorSummary(st, now),
     generatedAt: now,
-    notifyAll: Object.values(notifyKinds()).every(Boolean),   // 받을 알림이 «모두» 면 방마다 고르기는 숨김
+    notifyAll: Object.values(notifyKinds()).every(Boolean),
+    notifyReach: notifyReach(),
     pageVer: pageVer(),   // 화면 파일 내용이 바뀌면 열린 탭이 새 화면으로(보는 중엔 안내만 — index.html)
     pageApi: pageApi(),   // 화면이 읽는 자료 모양 번호 — 다르면 옛 화면이 새 자료를 잘못 그리므로 보는 중이라도 바로 새로 고침
     completed,
@@ -5832,6 +5833,7 @@ async function handleAction(req, res, url, who) {
       }
       const gone = all.length - others.length - (same ? 1 : 0);
       savePushSubs([...others, { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, device, cid, at: same ? same.at : now, seen: now }].slice(-10));
+      notify.pushGone = null; saveNotify();
       writeLog({ action: 'push-sync', device, host: new URL(sub.endpoint).host, added: !same, removedOld: gone });
       return send(res, 200, { ok: true, known: !!same, removedOld: gone });
     }
@@ -5848,6 +5850,7 @@ async function handleAction(req, res, url, who) {
       fs.writeFileSync(cf + '.tmp', JSON.stringify(cur, null, 2) + '\n'); fs.renameSync(cf + '.tmp', cf);
       CONFIG.ntfy = cur.ntfy; ntfyOff = true;
     }
+    notify.pushGone = null;
     writeLog({ action: 'push-subscribe', device, host: new URL(sub.endpoint).host, ntfyOff });
     const x = addNotice({ kind: 'test', project: null, room: null, title: K('시험 알림 · 상황판', 'Test alert · Board'), body: K('이 알림이 보이면 홈 화면 앱으로 잘 받는 것입니다', 'If you see this, the home-screen app gets alerts') });
     saveNotify();
@@ -5859,6 +5862,16 @@ async function handleAction(req, res, url, who) {
     const subs = pushSubs(), keep = subs.filter((x) => x.endpoint !== String(body.endpoint || ''));
     if (keep.length !== subs.length) { savePushSubs(keep); writeLog({ action: 'push-unsubscribe' }); }
     return send(res, 200, { ok: true, message: K('이 앱 알림을 껐습니다', 'Alerts off for this app') });
+  }
+  if (url === '/api/notify-phone-off') {
+    const off = !!body.off, cf = path.join(__dirname, 'config.json');
+    let cur = {};
+    try { cur = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') return send(res, 500, { ok: false, message: 'config.json: ' + e.message }); }
+    if (off) cur.notifyPhoneOff = true; else delete cur.notifyPhoneOff;
+    fs.writeFileSync(cf + '.tmp', JSON.stringify(cur, null, 2) + '\n'); fs.renameSync(cf + '.tmp', cf);
+    CONFIG.notifyPhoneOff = off || undefined;
+    writeLog({ action: 'notify-phone-off', off });
+    return send(res, 200, { ok: true, message: off ? K('휴대폰 알림은 안 받는 것으로 두었어요 — «알림» 칸에서 언제든 다시 켤 수 있어요', 'Phone alerts left off — turn on any time in «Alerts»') : K('휴대폰 알림 안내를 다시 보여요', 'Phone alert reminder back on') });
   }
   if (url === '/api/notify-kinds') {
     const kinds = Object.fromEntries(NOTIFY_KIND_KEYS.map((x) => [x, !!(body.kinds || {})[x]]));
@@ -10166,6 +10179,11 @@ const NOTIFY_KIND_KEYS = ['ask', 'waiting', 'blocked', 'done'];
 // · 이 서버(done:false)와 같은 기본
 const NOTIFY_KIND_DEFAULT = { ask: true, waiting: true, blocked: true, done: false };
 function notifyKinds() { const k = CONFIG.notifyKinds || {}; return Object.fromEntries(NOTIFY_KIND_KEYS.map((x) => [x, typeof k[x] === 'boolean' ? k[x] : NOTIFY_KIND_DEFAULT[x]])); }
+/** 휴대폰으로 알림이 가는 길이 있는지 — 홈 화면 앱 기기 수 · ntfy · 마지막으로 빠진 기기 · 주인이 «휴대폰 알림 안 씀» 으로 둔 것 */
+function notifyReach() {
+  const devices = pushSubs().length, ntfy = ntfyConf().on;
+  return { devices, ntfy, none: !devices && !ntfy, gone: notify.pushGone || null, phoneOff: !!CONFIG.notifyPhoneOff };
+}
 function notifyWanted(kind, room, kinds, rooms) {
   if (NOTIFY_KIND_KEYS.every((x) => kinds[x])) return true;   // «모두» 받기면 방마다 설정은 쓰지 않는다(화면에도 숨김)
   const m = room && rooms[room];
@@ -10173,7 +10191,15 @@ function notifyWanted(kind, room, kinds, rooms) {
   if (m === 'all') return true;
   return !!kinds[kind];
 }
-let notify = (() => { try { const j = JSON.parse(fs.readFileSync(NOTIFY_FILE, 'utf8')); return { seen: null, notices: Array.isArray(j.notices) ? j.notices.slice(-100) : [] }; } catch (_) { return { seen: null, notices: [] }; } })();
+let notify = (() => { try { const j = JSON.parse(fs.readFileSync(NOTIFY_FILE, 'utf8')); return { seen: null, notices: Array.isArray(j.notices) ? j.notices.slice(-100) : [], pushGone: j.pushGone || null }; } catch (_) { return { seen: null, notices: [], pushGone: null }; } })();
+if (!notify.pushGone) { try {   // 이 기록을 남기기 전에 빠진 기기 — 지난 기록(log/)에서 한 번 찾는다
+  const files = fs.readdirSync(path.join(__dirname, 'log')).filter((f) => /^\d{4}-\d\d-\d\d\.log$/.test(f)).sort().slice(-90);
+  for (const f of files) for (const l of fs.readFileSync(path.join(__dirname, 'log', f), 'utf8').split('\n')) {
+    if (!l.includes('notify-push-fail')) continue;
+    let j; try { j = JSON.parse(l); } catch (_) { continue; }
+    if (/HTTP 4(04|10)/.test(String(j.err || ''))) notify.pushGone = { device: j.device || null, at: j.at };
+  }
+} catch (_) { /* 기록 없음 */ } }
 function ntfyConf() {
   const n = CONFIG.ntfy || {};
   const server = /^https?:\/\/[^\s/]+$/.test(String(n.server || '').replace(/\/$/, '')) ? String(n.server).replace(/\/$/, '') : 'https://ntfy.sh';
@@ -10181,7 +10207,7 @@ function ntfyConf() {
   return { server, topic, on: !!(n.on && topic) };
 }
 function saveNotify() {
-  try { fs.mkdirSync(path.dirname(NOTIFY_FILE), { recursive: true }); fs.writeFileSync(NOTIFY_FILE + '.tmp', JSON.stringify({ notices: notify.notices.slice(-100) })); fs.renameSync(NOTIFY_FILE + '.tmp', NOTIFY_FILE); } catch (_) { /* 기록 못 해도 알림은 계속 */ }
+  try { fs.mkdirSync(path.dirname(NOTIFY_FILE), { recursive: true }); fs.writeFileSync(NOTIFY_FILE + '.tmp', JSON.stringify({ notices: notify.notices.slice(-100), pushGone: notify.pushGone || undefined })); fs.renameSync(NOTIFY_FILE + '.tmp', NOTIFY_FILE); } catch (_) { /* 기록 못 해도 알림은 계속 */ }
 }
 // 알림을 누르면 갈 곳 — 답할 것(새 질문·답 필요·막힘)은 맨 위 알림 칸(그 방 카드), 끝남만 그 방
 //   화면(index.html show)·홈 화면 앱 일꾼(sw.js)도 같은 규칙
@@ -10281,7 +10307,11 @@ async function sendPushAll(n, opt = {}) {
   const res = await Promise.all(subs.map((s) => sendPushOne(s, n)));
   const failed = [];
   res.forEach((r, i) => { if (!r.ok) { failed.push({ device: subs[i].device, err: r.err }); writeLog({ action: 'notify-push-fail', device: subs[i].device, err: r.err }); } });
-  if (res.some((r) => r.gone)) { const gone = subs.filter((_, i) => res[i].gone).map((x) => x.endpoint); savePushSubs(pushSubs().filter((x) => !gone.includes(x.endpoint))); }   // 건너뛴 기기는 지우지 않게 전체 목록에서 뺀다
+  if (res.some((r) => r.gone)) {
+    const gone = subs.filter((_, i) => res[i].gone), goneEp = gone.map((x) => x.endpoint), left = pushSubs().filter((x) => !goneEp.includes(x.endpoint));
+    savePushSubs(left);
+    if (!left.length) { notify.pushGone = { device: gone[0].device || null, at: new Date().toISOString() }; saveNotify(); writeLog({ action: 'notify-push-none', device: gone[0].device }); }
+  }   // 건너뛴 기기는 지우지 않게 전체 목록에서 뺀다
   return { sent: res.filter((r) => r.ok).length, failed };
 }
 function addNotice(n) {
@@ -10914,4 +10944,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

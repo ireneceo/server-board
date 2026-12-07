@@ -240,3 +240,25 @@ test('받을 알림 — 정하지 않았으면 «내가 할 것만»(끝남 끔)
   assert.equal(board.notifyWanted('done', 'r1', k, { r1: 'all' }), true);   // 이 일만 «끝나도 알림»
   assert.equal(board.notifyWanted('ask', 'r1', k, { r1: 'off' }), false);
 });
+
+test('휴대폰 알림 받는 곳 — 마지막 기기를 휴대폰 회사가 버리면(410) «받는 곳 없음» 과 그때를 남김 · 다시 받으면 지움 (2026-12-07)', async () => {
+  const pushFile = path.join(sb.dir, 'log', 'push.json');
+  fs.mkdirSync(path.dirname(pushFile), { recursive: true });
+  const b = (n) => Buffer.alloc(n, 7).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const crypto = require('crypto'); const e = crypto.createECDH('prime256v1'); e.generateKeys();
+  const p256dh = e.getPublicKey().toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  fs.writeFileSync(pushFile, JSON.stringify({ subs: [{ endpoint: 'https://push.example.invalid/x1', keys: { p256dh, auth: b(16) }, device: 'iPhone', at: '2026-10-01T00:00:00Z' }] }));
+  assert.equal(board.notifyReach().none, false);
+  assert.equal(board.notifyReach().devices, 1);
+  const f0 = global.fetch;
+  global.fetch = async () => ({ ok: false, status: 410, text: async () => '' });
+  try { await board.sendPushAll({ id: 1, kind: 'done', title: 't', body: '' }); } finally { global.fetch = f0; }
+  const r = board.notifyReach();
+  assert.equal(r.devices, 0);
+  assert.equal(r.none, true);
+  assert.equal(r.gone.device, 'iPhone');
+  assert.ok(Date.parse(r.gone.at) > 0);
+  const saved = JSON.parse(fs.readFileSync(path.join(sb.dir, 'log', 'notify.json'), 'utf8'));
+  assert.equal(saved.pushGone.device, 'iPhone');   // 다시 켜도 남음
+  board.notifyState().pushGone = null;
+});

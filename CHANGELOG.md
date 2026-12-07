@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.46]
+
+- **Warns when alerts reach no phone** — when the last phone app subscription is dropped by the phone vendor (404/410), the board used to remove it silently, so «Done»/«Needs answer» alerts were created but went nowhere (sessions set to «incl. done» too). The top of the board now shows a red «Alerts are not reaching any phone — since <date>» box with the two steps to turn alerts back on, and a «No phone alerts» button for owners who do not want them (`notifyPhoneOff`). New owner-only `POST /api/notify-phone-off`.
+
 ## [0.6.45]
 
 - **«Deploy» follows through until it ships** — a hold left by a session no longer makes the «Deploy» button refuse: pressing it starts the deploy, records the holds present at that moment, and the prep session rechecks them on the dev server — only holds it reports as resolved («풀림 <hid>: evidence») are lifted. Owner holds and dev-plan holds still block. If prep still ends blocked, the board puts «Clear deploy hold» at the front of that project's queue and follows it (up to 6 hours, 3 rounds): when that session ends ✅ with no new commit, the deploy continues by itself from a fresh prep session; if it made commits, a card asks you to press «Deploy» once. Close the card to stop. «Nothing to ship» is no longer a hold reason — prep ends «✅ Deploy prep done — nothing to ship» and the run just closes.

@@ -140,6 +140,7 @@ Every write needs the header `Origin: http://localhost:<port>`. Buttons a sessio
 
 | You see | Meaning | Do |
 |---|---|---|
+| Red at the top: «Alerts are not reaching any phone — since <date>» | No phone has the home-screen app subscribed and ntfy is off — when the phone vendor drops a device address (404/410) the board removes it, and after that alerts are created but reach no phone (`board/log/notify.json` `pushGone`) | On the phone open the home-screen «Board» app → «Alerts» → «Get alerts in this app» → Allow (the box goes away once the test alert arrives) · if you do not want phone alerts, press «No phone alerts» (`config.json` `notifyPhoneOff`) |
 | Inquiry "send a reply" | the session wrote a draft | "Send reply" on the line → read the draft in the confirm box → OK (no admin page needed) · for routine kinds, "Auto-send replies" at the top of the box |
 | Inquiry "read and decide" | needs the owner's call | decide in the admin page · unsure: ask that project's session "recommend what to do with <ref>" |
 | Inquiries "could not check" | the session couldn't read production (list below is the previous one) | see that session's report, usually production read access |
