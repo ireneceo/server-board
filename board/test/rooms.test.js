@@ -280,3 +280,32 @@ test('끝남 카드 — 만들기 · 같은 방은 하나 · 다시 일하거나
   const ok = board.seenAnswer(st, aid2, 'ok');
   assert.equal(ok.ok, true); assert.equal(Object.keys(st.asks).length, 0);
 });
+
+test('끝남 카드 — 이 차례 보고 전문(본 보고 + 덧붙인 보고) · 링크는 본 보고에서도', () => {
+  const cwd = '/tmp/donewatch-proj', sid = 'dw-sess-1';
+  const file = board.transcriptPath(cwd, sid);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const L = (o) => JSON.stringify(o);
+  const msg = (type, text, extra) => L(Object.assign({ type, timestamp: '2026-12-08T03:17:00Z', message: { role: type, content: [{ type: 'text', text }] } }, extra || {}));
+  fs.writeFileSync(file, [
+    msg('assistant', '✅ 완료 — 옛 차례 보고'),
+    msg('user', '리퍼럴 같은 처리로 바꿔 줘'),
+    msg('assistant', '중간 설명 — 빌드 기다림'),
+    msg('user', '<task-notification>done</task-notification>'),
+    msg('assistant', '✅ 완료 — 리퍼럴: 같은 처리로 바꿨어요.\n\n**왜?** 설명\n\n### 확인할 곳\n- https://dev.workapp.kr/admin/referral — 할인 확인'),
+    msg('user', 'Stop hook feedback:\n게이트', { isMeta: true }),
+    msg('assistant', '✅ 완료 — Fable 확인 장치가 한 번 더 알렸지만 대상 아님'),
+  ].join('\n') + '\n');
+  const reps = board.turnReports(file);
+  assert.equal(reps.length, 2);
+  assert.match(reps[0].text, /같은 처리로 바꿨어요/);
+  const st = { asks: {}, completed: {} };
+  const r = { id: 'dddd1234', sessionId: sid, cwd, name: '리퍼럴', project: 'server', status: { code: 'done' }, lastReport: reps[1].text, links: [] };
+  const a = st.asks[board.doneWatchMake(st, r)];
+  assert.match(a.question, /같은 처리로 바꿨어요/);
+  assert.doesNotMatch(a.question, /Fable 확인 장치/);
+  assert.match(a.report, /왜\?/); assert.match(a.report, /덧붙인 보고/); assert.match(a.report, /Fable 확인 장치/);
+  assert.doesNotMatch(a.report, /옛 차례/);
+  assert.equal(a.links.length, 1); assert.match(a.links[0].url, /dev\.workapp\.kr/);
+  assert.match(a.recommend, /덧붙여 말하기/);
+});

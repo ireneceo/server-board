@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.48]
+
+- **«✅ Finished — take a look» card shows the whole report and takes a note** — the card now carries the full report of the session's last turn (the main report plus anything it added after a final check hook), so a short «the check nagged again» follow-up no longer hides what was actually done; «Where to check» links are taken from the main report too. New «💬 Add a note» sends your comment to that session in the same conversation (the card leaves; a new one comes when it finishes again). Existing cards are filled in once.
+
 ## [0.6.47]
 
 - **«🔍 Checks» on the Server card: cleanup scout, code security, server security** — three owner buttons queue a read-only check session in each project one at a time (server security runs in the server folder). Sessions keep details only in a private, git-excluded file inside that project (`.claude/audit/<id>.md`); the board reads just grade, fingerprint and a general title from the report, verifies the folder is unchanged (HEAD and git status) and warns if not. Security items graded high/medium (up to 6) become «🔧 Check fix» tasks in the right project automatically; cleanup and the rest wait for «Hand off» or «Keep» (kept fingerprints are skipped next time). Cleanup fixes touch only git-tracked files, with zero-reference evidence and one cleanup-only commit. New owner-only `POST /api/audit`, `/api/audit-fix`, `/api/audit-keep`.

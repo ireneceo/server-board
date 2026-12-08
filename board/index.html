@@ -216,6 +216,8 @@
   .later-box .asks, .later-box .asks + .asks { margin-top: 8px; }
   .ask-pj { font-size: 12px; color: var(--muted); font-weight: 600; }
   .ask-title { font-weight: 700; font-size: 14px; flex: 1 1 100%; overflow-wrap: anywhere; }
+  .ask-rep-lab { margin: 8px 0 0; font-size: 11px; color: var(--muted); }
+  .ask-rep { margin: 2px 0 0; padding: 8px 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--line, rgba(127,127,127,.35)); background: rgba(127,127,127,.06); border-radius: 4px; }
   .ask-q { margin: 6px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
   .ask-rec { margin-top: 6px; font-size: 13px; font-weight: 600; }
   .ask.sent { opacity: .62; }
@@ -2733,6 +2735,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r || a.roomName || a.room) L.push(K('올린 방: ', 'Posted by session: ') + (r ? r.name : a.roomName || '') + (a.room ? ' (' + a.room + ')' : ''));
     var body = String(a.question || '').trim();
     if (body && body !== a.title) L.push('', body);
+    if (a.watch && a.report) L.push('', String(a.report).trim());
     if (a.options && a.options.length) { L.push(''); a.options.forEach(function (o, i) { L.push((i + 1) + '. ' + o); }); }
     if (a.recommend) L.push('', K('권고: ', 'Recommendation: ') + a.recommend);
     if (a.steps && a.steps.length) { L.push('', K('할 순서:', 'Steps:')); a.steps.forEach(function (x, i) { L.push((i + 1) + '. ' + x); }); }
@@ -4225,6 +4228,18 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           it.appendChild(fb);
         }
       }
+      // 끝남 카드 — 보고 전문을 카드에 바로(첫 줄만 보여 «무슨 일이 끝났는지» 몰랐음 ·
+      if (a.watch && a.report) {
+        var rk = 'rep:' + (a.aid || a.room), rfull = !!askFull[rk], rtx = String(a.report).replace(/^#{1,6}\s*/gm, '').replace(/`/g, '');
+        var RCUT = 1200;
+        it.appendChild(el('div', 'ask-rep-lab', K('방 보고 전문', 'Full session report')));
+        it.appendChild(richText('div', 'ask-rep', rtx.length > RCUT && !rfull ? rtx.slice(0, RCUT) + '…' : rtx));
+        if (rtx.length > RCUT) {
+          var rb2 = el('button', 'more', rfull ? K('접기', 'Show less') : (EN ? 'Show the whole report (' + rtx.length + ' chars)' : '보고 전체 보기 (' + rtx.length + '자)'));
+          rb2.addEventListener('click', function (ev) { ev.stopPropagation(); askFull[rk] = !askFull[rk]; renderAgain(); });
+          it.appendChild(rb2);
+        }
+      }
       if (a.options && a.options.length) {
         var ol = el('ol', 'ask-q'); a.options.forEach(function (o) { ol.appendChild(el('li', '', o)); }); it.appendChild(ol);
       }
@@ -4264,8 +4279,14 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           var wc = el('button', 'btn', K('카드만 닫기', 'Close card only'));
           wc.title = K('방은 그대로 두고 이 카드만 뺍니다', 'Leaves the session as is and removes this card');
           wc.addEventListener('click', function () { act('/api/need', { aid: a.aid, answer: 'ok' }, wc); });
-          bar.appendChild(wk); bar.appendChild(wc);
+          // 덧붙여 말하기 — 고칠 것·더 시킬 것을 그 방에 보내면 같은 대화로 이어서 함(카드는 빠지고, 다시 끝나면 새 카드)
+          var wn = el('button', 'btn', K('💬 덧붙여 말하기', '💬 Add a note'));
+          wn.title = K('이 방에 덧붙일 말을 보냅니다 — 방이 같은 대화로 이어서 하고, 끝나면 다시 알려요', 'Sends a note to this session — it continues in the same conversation and tells you again when done');
+          wn.setAttribute('aria-expanded', askOpen[ak] ? 'true' : 'false');
+          wn.addEventListener('click', function () { askOpen[ak] = !askOpen[ak]; renderAgain(); if (askOpen[ak]) focusAsk(ak); });
+          bar.appendChild(wk); bar.appendChild(wn); bar.appendChild(wc);
           it.appendChild(bar);
+          if (askOpen[ak]) it.appendChild(askForm(a, r, ak, false));
           wrap.appendChild(it); return;
         }
         var okb = el('button', 'btn', a.notLive ? K('✓ 알았어요 — 카드 닫기', '✓ Got it — close') : K('✓ 확인함', '✓ OK')); okb.addEventListener('click', function () { act('/api/need', { aid: a.aid, answer: 'ok' }, okb); });
@@ -4413,7 +4434,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function askForm(a, r, k, perm) {
     var f = el('div', 'ask-form'); f.setAttribute('data-ask', k);
-    var ta = draftArea('ask:' + k, perm ? K('예: 그 명령은 하지 말고, 화면에서 내가 고칠 수 있게 방법만 적어 줘', 'e.g. don\'t run that command — just write down how I can fix it in the UI') : enterLabel(K('답을 적고 Enter (줄바꿈 Shift+Enter)', 'Write your answer and press Enter (Shift+Enter for a new line)')));
+    var ta = draftArea('ask:' + k, a.watch ? enterLabel(K('덧붙일 말 — 고칠 것·더 할 것·궁금한 것 (Enter 로 보내기, 줄바꿈 Shift+Enter)', 'Your note — fixes, more to do, questions (Enter to send, Shift+Enter for a new line)')) : perm ? K('예: 그 명령은 하지 말고, 화면에서 내가 고칠 수 있게 방법만 적어 줘', 'e.g. don\'t run that command — just write down how I can fix it in the UI') : enterLabel(K('답을 적고 Enter (줄바꿈 Shift+Enter)', 'Write your answer and press Enter (Shift+Enter for a new line)')));
     ta.setAttribute('aria-label', (perm ? K('아니오 · 다른 지시: ', 'No + other instruction: ') : K('답: ', 'Answer: ')) + a.title);
     f.appendChild(ta);
     var aKey = 'ask:' + k, aProj = (r && r.project && r.project !== 'other') ? r.project : a.project;
@@ -4460,6 +4481,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       return post('/api/asks/answered', { aid: a.aid || undefined, project: a.project, stateText: a.from === 'state' ? (a.stateText || undefined) : undefined })
         .catch(function () {}).then(function () { lastSig = ''; load(); return j; });
     };
+    if (r && a.watch) {
+      var wh = String(a.question || '').replace(/\*\*/g, '').trim();
+      var wtext = EN ? '__OWNER__ read your finished report («' + wh + '») and adds: ' + ans + '\n\nContinue in this conversation accordingly and report again when done.'
+        : '끝난 보고(«' + wh + '»)를 보고 __OWNER__ 가 덧붙인 말: ' + ans + '\n\n이 말대로 같은 대화로 이어서 하고, 끝나면 다시 보고한다.';
+      return act('/api/rooms/' + r.id + '/reply', { text: wtext, atts: atts }, btn).then(done);
+    }
     if (r && a.live) return act('/api/rooms/' + r.id + '/reply', { text: ans, deny: deny || undefined, atts: atts }, btn).then(function (j) { if (j && j.ok) { lastSig = ''; load(); } return j; });
     if (r) {
       var text = EN ? (a.from === 'state' ? 'Session log («' + (a.section || 'Waiting for answer') + '») question: ' + (a.stateText || a.title) + '\n' + a.question + '\n\n__OWNER__\'s answer: ' + ans + '\n\nProceed according to this answer and move that question to «(previous)» in the session log.' : '__OWNER__\'s answer to the posted question (' + a.title + '): ' + ans) : (a.from === 'state' ? '작업기록(«' + (a.section || '답 기다림') + '»)의 이 질문: ' + (a.stateText || a.title) + '\n' + a.question + '\n\n' : '올린 질문(' + a.title + ')에 대한 ') + '__OWNER__ 답: ' + ans +
