@@ -262,3 +262,21 @@ test('휴대폰 알림 받는 곳 — 마지막 기기를 휴대폰 회사가 �
   assert.equal(saved.pushGone.device, 'iPhone');   // 다시 켜도 남음
   board.notifyState().pushGone = null;
 });
+
+test('끝남 카드 — 만들기 · 같은 방은 하나 · 다시 일하거나 완료 처리하면 빠짐 · 카드만 닫기', () => {
+  const st = { asks: {}, completed: {} };
+  const r = { id: 'abcd1234', sessionId: 's-1', name: '알림 시험 방', project: 'server', status: { code: 'done' },
+    lastReport: '✅ 완료 — 시험을 마쳤어요\n\n### 확인할 곳\n- http://localhost:8800 — 카드', links: [{ url: 'http://localhost:8800', text: '카드' }] };
+  const aid = board.doneWatchMake(st, r);
+  const a = st.asks[aid];
+  assert.equal(a.kind, 'seen'); assert.equal(a.watch, true); assert.equal(a.room, 'abcd1234');
+  assert.match(a.title, /알림 시험 방/); assert.match(a.question, /시험을 마쳤어요/); assert.equal(a.links.length, 1);
+  const aid2 = board.doneWatchMake(st, r);
+  assert.equal(Object.keys(st.asks).length, 1); assert.ok(st.asks[aid2]);
+  assert.equal(board.doneWatchKeep(st, st.asks[aid2], [r]), true);
+  assert.equal(board.doneWatchKeep(st, st.asks[aid2], []), true);   // 목록에 안 보여도 남김
+  assert.equal(board.doneWatchKeep(st, st.asks[aid2], [{ ...r, status: { code: 'working' } }]), false);
+  assert.equal(board.doneWatchKeep({ ...st, completed: { 's-1': {} } }, st.asks[aid2], [r]), false);
+  const ok = board.seenAnswer(st, aid2, 'ok');
+  assert.equal(ok.ok, true); assert.equal(Object.keys(st.asks).length, 0);
+});
