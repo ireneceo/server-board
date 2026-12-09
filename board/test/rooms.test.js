@@ -304,8 +304,72 @@ test('끝남 카드 — 이 차례 보고 전문(본 보고 + 덧붙인 보고) 
   const a = st.asks[board.doneWatchMake(st, r)];
   assert.match(a.question, /같은 처리로 바꿨어요/);
   assert.doesNotMatch(a.question, /Fable 확인 장치/);
-  assert.match(a.report, /왜\?/); assert.match(a.report, /덧붙인 보고/); assert.match(a.report, /Fable 확인 장치/);
+  assert.match(a.report, /왜\?/); assert.match(a.report, /덧붙임: ✅ 완료 — Fable 확인 장치/);   // 덧붙인 보고는 첫 줄만
   assert.doesNotMatch(a.report, /옛 차례/);
   assert.equal(a.links.length, 1); assert.match(a.links[0].url, /dev\.workapp\.kr/);
-  assert.match(a.recommend, /덧붙여 말하기/);
+  assert.match(a.recommend, /봤어요\(검수\)/); assert.match(a.recommend, /완료 처리/); assert.match(a.recommend, /덧붙여 말하기/);
+  assert.equal(a.fillV, 4);
+  assert.ok(a.summary && Array.isArray(a.summary.items));
+});
+
+test('끝남 카드 요약 — 번호 제목·«제목 — 첫 줄»·최종 확인 필요·주의 줄 · 확인할 곳·첫 줄·들여 쓴 세부는 빠짐', () => {
+  const rep = ['✅ 완료 — 두 건 고쳤어요', '[최종 확인 필요] 화면이 바뀌었습니다.', '', '**1. 입력 멈춤**', '- 원인은 두 가지였습니다.', '  - 세부 설명', '',
+    '**정리**', '- 기본은 알림 끔이에요. 뒷말', '- ⚠️ 운영 로그는 못 봤습니다.', '', '### 확인할 곳', '- https://dev.workapp.kr/a — 봄'].join('\n');
+  const s = board.reportSummary(rep);
+  assert.deepEqual(s.items, ['1. 입력 멈춤', '정리 — 기본은 알림 끔이에요.']);
+  assert.deepEqual(s.marks, ['[최종 확인 필요] 화면이 바뀌었습니다.']);
+  assert.equal(s.warns.length, 1); assert.match(s.warns[0], /운영 로그/);
+  const flat = board.reportSummary('✅ 완료 — 끝\n하나입니다.\n둘입니다.\n- 셋\n- 넷\n- 다섯');
+  assert.equal(flat.items.length, 4); assert.equal(flat.items[0], '하나입니다.');
+  assert.deepEqual(board.reportSummary('✅ 완료 — 한 줄뿐').items, []);
+});
+
+test('최종 보고 고르기 — 확인할 곳 있는 ✅ 의 마지막 · 없으면 가장 긴 ✅ · ✅ 없으면 마지막', () => {
+  const R = (t) => ({ text: t });
+  const longOld = '✅ 완료 — 옛 보고 ' + 'x'.repeat(600);
+  const fixed = '✅ 완료 — 고친 보고\n### 확인할 곳\n- https://dev.workapp.kr/a — 봄';
+  assert.equal(board.finalReport([R(longOld), R(fixed)]), fixed);
+  assert.equal(board.finalReport([R('✅ 완료 — 본 보고 길게 ' + 'y'.repeat(100)), R('✅ 완료 — 짧은 덧붙임')]).slice(0, 14), '✅ 완료 — 본 보고 길게');
+  assert.equal(board.finalReport([R('⏸ 답 필요 — 물음'), R('❌ 막힘 — 끝')]), '❌ 막힘 — 끝');
+  const explain = '✅ 완료 — Fable 대상 아님 설명 ' + 'z'.repeat(800);
+  assert.equal(board.finalReport([R(fixed), R(explain)]), fixed);
+  assert.equal(board.finalReport([]), '');
+});
+
+test('직접 할 일이 남은 방 — ✅ 여도 «직접 할 일 진행중» · 6시간 깨우기·끝남 카드에서 빠짐 · 카드가 빠지면 다시 끝남', () => {
+  const todo = { aid: 'todoabc', kind: 'todo', project: 'workapp', room: 'eeee1234', sessionId: 'tw-1', title: '애플 개발자 사이트에 위젯 앱 ID 등록하기' };
+  const st = { asks: { todoabc: todo }, completed: {}, queue: [], userStopped: {}, parked: {}, laterResume: {} };
+  const mk = (code, extra) => ({ kind: 'background', id: 'eeee1234', sessionId: 'tw-1', name: 'iOS 위젯', project: 'workapp', status: Object.assign({ code, label: '끝남' }, extra || {}) });
+  const r = mk('done');
+  board.applyTodoWait([r], st);
+  assert.equal(r.status.code, 'later'); assert.equal(r.status.wait, 'todo');
+  assert.equal(r.status.label, '직접 할 일 진행중');
+  assert.deepEqual(r.status.todoWait.map((x) => x.tid), ['todoabc']);
+  assert.equal(r.status.resolve.auto, false);
+  // 6시간 다시 확인으로 깨우지 않음
+  assert.equal(board.queueLaterRooms([r], st, Date.now()), false); assert.equal(st.queue.length, 0);
+  // 끝남 카드는 빠짐
+  const a = { aid: 'd1', kind: 'seen', watch: true, room: 'eeee1234', sessionId: 'tw-1' };
+  assert.equal(board.doneWatchKeep(st, a, [r]), false);
+  // 🕓 로 «직접 할 일 … 기다림» 이라 쓴 방도 같게
+  const l = mk('later', board.laterStatus('🕓 나중에 — 직접 할 일 «애플 위젯 앱 ID» 기다림'));
+  assert.equal(l.status.wait, 'owner');
+  board.applyTodoWait([l], st); assert.equal(l.status.wait, 'todo');
+  // 다른 방 카드·일하는 중인 방은 그대로
+  const other = Object.assign(mk('done'), { id: 'ffff1234', sessionId: 'tw-2' }); board.applyTodoWait([other], st); assert.equal(other.status.code, 'done');
+  const busy = Object.assign(mk('done'), { turnOpen: true }); board.applyTodoWait([busy], st); assert.equal(busy.status.code, 'done');
+  // 카드가 빠지면(«다 했어요») 다시 끝남
+  delete st.asks.todoabc; const r2 = mk('done'); board.applyTodoWait([r2], st); assert.equal(r2.status.code, 'done');
+});
+
+test('직접 할 일 — 카드 제목에 배포·Fable·날짜가 있어도 __OWNER__ 할 일 기다림 · 점검·배포 방과 다른 조건 🕓 방은 그대로', () => {
+  const ls = board.laterStatus('🕓 나중에 — 직접 할 일 «앱 스토어 배포 인증서 12-15 발급» 기다림');
+  assert.equal(ls.wait, 'owner'); assert.equal(ls.until, undefined);
+  assert.equal(board.laterStatus('🕓 나중에 — 직접 할 일 «Fable 결제 한도 올리기» 기다림').wait, 'owner');
+  const todo = { aid: 'todoq1', kind: 'todo', room: 'aaaa9999', sessionId: 'q-1', title: '심사 서류 내기' };
+  const st = { asks: { todoq1: todo } };
+  const mk = (name, status) => ({ kind: 'background', id: 'aaaa9999', sessionId: 'q-1', name, project: 'workapp', status });
+  const g = mk('정기 점검', { code: 'done', label: '끝남' }); board.applyTodoWait([g], st); assert.equal(g.status.code, 'done');
+  const o = mk('일', board.laterStatus('🕓 나중에 — 애플 심사 통과하면 이어서')); board.applyTodoWait([o], st); assert.ok(!o.status.todoWait, '다른 조건을 기다리는 🕓 방은 6시간 확인 그대로');
+  const c = mk('일', board.laterStatus('🕓 나중에 — __OWNER__ 님이 «심사 서류 내기» 해 주시면 이어서')); board.applyTodoWait([c], st); assert.ok(c.status.todoWait, '카드 제목을 쓴 🕓 방은 진행중');
 });

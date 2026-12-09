@@ -217,6 +217,12 @@
   .ask-pj { font-size: 12px; color: var(--muted); font-weight: 600; }
   .ask-title { font-weight: 700; font-size: 14px; flex: 1 1 100%; overflow-wrap: anywhere; }
   .ask-rep-lab { margin: 8px 0 0; font-size: 11px; color: var(--muted); }
+  .ask-sum { margin: 2px 0 0; padding: 6px 10px; font-size: 13px; line-height: 1.5; border-left: 3px solid var(--line, rgba(127,127,127,.35)); background: rgba(127,127,127,.06); border-radius: 4px; overflow-wrap: anywhere; }
+  .ask-sum ul { margin: 2px 0; padding-left: 18px; }
+  .ask-sum li { margin: 1px 0; }
+  .ask-sum-mark { font-weight: 600; margin: 2px 0; }
+  .ask-sum-warn { margin: 3px 0 1px; color: #b45309; }
+  @media (prefers-color-scheme: dark) { .ask-sum-warn { color: #f0b062; } }
   .ask-rep { margin: 2px 0 0; padding: 8px 10px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--line, rgba(127,127,127,.35)); background: rgba(127,127,127,.06); border-radius: 4px; }
   .ask-q { margin: 6px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
   .ask-rec { margin-top: 6px; font-size: 13px; font-weight: 600; }
@@ -314,6 +320,7 @@
   /* 지금 바로 해야 할 버튼(답하기·터미널에서 예·멈춘 방 상황 물어보기) — 노랑 */
   .btn.urgent { background: var(--urgent); border-color: var(--urgent); color: var(--urgent-text); }
   .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.seen { background: var(--urgent); border-color: var(--urgent); color: var(--urgent-text); }   /* 👀 봤어요(검수) — «권고대로» 와 같은 주황 */
   .btn.dep-on { border-color: var(--ok); color: var(--ok); }
   .dep-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; animation: depPulse 1.4s ease-in-out infinite; }
   @keyframes depPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
@@ -1307,13 +1314,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>대화하기:</b> 방을 누르면 지금까지 대화가 채팅처럼 보입니다. 맨 아래 칸에 터미널에서 말하듯 적고 <b>«보내기»</b>(Enter). 방이 답을 마치면 대화에 뜹니다. <b>일하는 중인 방</b>에 보내도 새 방은 생기지 않습니다 — «하던 일 끝나면 이 방에 바로 전달»(권장 · 멈추지 않음) 또는 «지금 잠깐 멈추고 바로 전달»(지금 하는 일에 문제가 될 때)을 고릅니다. 끝나기 전에 더 보내면 한 번에 묶여 전달됩니다.</li>
       <li>«예/아니오» 허락 창에 멈춘 방: <b>«예»</b> 는 터미널에서만 됩니다(«터미널에서 «예» 하기» 의 명령 복사). <b>«아니오 · 다른 지시»</b> 는 상황판에서 보낼 수 있습니다.</li>
       <li><b>운영 배포:</b> 카드의 «배포» 버튼(솔루션 이름 입력) → 배포 방이 안전 검사·백업·점검을 거쳐 진행하고, 확인 질문은 그 방에서 답합니다.</li>
-      <li><b>끝난 일:</b> 방을 열어 결과를 보고 <b>«✓ 확인 완료»</b> → <b>«완료 목록»</b> 으로 옮겨져 저장됩니다. 다시 꺼낼 수도 있습니다. 완료 목록 맨 위 칸에 낱말을 적으면 방 이름·방 번호·보고 글에서 찾고, 그 아래 솔루션 단추로 좁힙니다(고른 솔루션은 이 기기에 기억) · 한 줄을 누르면 보고 글·확인할 곳이 펼쳐지고 <b>«방 대화 보기»</b> 로 그 방 대화를 봅니다(방이 꺼져 있어도 기록 파일로).</li>
+      <li><b>끝난 일:</b> 보고를 읽고 빠뜨림·마음대로 한 것이 없으면 <b>«👀 봤어요 (검수)»</b> — 방은 «끝남» 에 «검수함 · 테스트 남음» 으로 남습니다. 테스트까지 했으면 <b>«✓ 확인 완료»</b> → <b>«완료 목록»</b> 으로 옮겨져 저장됩니다. 다시 꺼낼 수도 있습니다. 완료 목록 맨 위 칸에 낱말을 적으면 방 이름·방 번호·보고 글에서 찾고, 그 아래 솔루션 단추로 좁힙니다(고른 솔루션은 이 기기에 기억) · 한 줄을 누르면 보고 글·확인할 곳이 펼쳐지고 <b>«방 대화 보기»</b> 로 그 방 대화를 봅니다(방이 꺼져 있어도 기록 파일로).</li>
       <li><b>개발완료(기록·커밋·백업):</b> 일이 쌓이면 방이 스스로 판단해 실행하고, 카드 위 <b>«개발완료»</b> 버튼으로 직접 할 수도 있습니다.</li>
       <li><b>«지난 방»</b> = 예전에 했던 대화 기록(남은 할 일 없음). 대기 업무가 아닙니다. 카드의 «지난 방 한 번에 정리» 로 완료 목록에 넣으면 깔끔해집니다. 이어서 시키려면 열어서 말을 보내면 됩니다.</li>
       <li><b>대기 업무</b> = 새로 넣고 아직 시작 안 한 일 → 카드의 «대기 중» 목록. 먼저 하려면 <b>«우선 실행»</b>.</li>
       <li><b>대기열이 안 움직일 때:</b> «대기 중» 바로 아래 <b>↳ 줄</b>에 이유가 나옵니다 — 같은 솔루션에서 일하는 중이면 기다립니다(한 폴더는 한 방만 고침). 일하던 중 질문·허락 창에서 멈춘 방은 3분 넘게 답이 없으면 질문을 맨 위로 올리고 비켜 세운 뒤 다음 일을 시작합니다(묻던 명령은 실행하지 않음 · 배포·개발완료 방은 제외). «답 필요» 를 남기고 쉬는 방은 대기열을 막지 않고, 그 방에 보낸 답은 대기열 맨 앞에 섭니다.</li>
       <li>최근 이틀 안에 시작한 방이 보고 없이 끊기면 상황판이 1분 안에 알아서 이어서 시킵니다(방마다 2번까지).</li>
-      <li>버튼 색: <b>노랑 = 지금 바로 답·조치</b>(답하기·터미널에서 «예») · <b>초록 = 확인·완료</b>(✓ 확인 완료) · <b>보라 = 다음 단계</b>(대기열에 넣기·재개) · 연회색 = 선택. 진한 남색 탭 = 지금 보고 있는 솔루션 · 파란 글자 = 링크·펼치기.</li>
+      <li>버튼 색: <b>주황 = 지금 바로 답·조치·검수</b>(답하기·권고대로·터미널에서 «예»·👀 봤어요) · <b>초록 = 확인·완료</b>(✓ 확인 완료) · <b>보라 = 다음 단계</b>(대기열에 넣기·재개) · 연회색 = 선택. 진한 남색 탭 = 지금 보고 있는 솔루션 · 파란 글자 = 링크·펼치기.</li>
       <li><b>대기 중:</b> 카드의 «대기 중» 목록은 아직 시작 전인 일입니다. 순서를 앞당기려면 그 일의 <b>«우선 실행»</b>, 빼려면 ✕.</li>
       <li><b>일하는 방 실시간 보기·말 걸기:</b> 일하는 방을 펼치면 대화 아래 <b>초록 점 칸</b>에 «지금: 명령 실행 …·파일 고치기 …» 가 몇 초 안에 바뀌어 보입니다(명령·파일·글·차례 끝 하나하나). 말을 적어 <b>«보내기 — 차례 끝나면 전달»</b> 을 누르면 하던 일을 끊지 않고 지금 차례가 끝나는 순간 같은 방에 전달돼요(칸에 «↩ 보낸 말 — 이 차례가 끝나면 전달»). 당장 바로잡아야 하면 <b>«⚡ 지금 끼어들기 (하던 명령 중단)»</b> — 돌던 명령을 멈추고 같은 대화로 바로 전달합니다(새 방 안 만듦 · 빌드·배포 중이면 그 명령이 끊김). 기본을 터미널처럼 «바로 끼어들기» 로 바꾸려면 버튼 아래 «보내기 방식 · 바꾸기».</li>
       <li><b>✓ 끝난 방 한 번에 완료 처리:</b> 맨 위 제목 옆 버튼은 모든 솔루션, 카드 아래 버튼은 그 솔루션의 «끝남»·«지난 방» 을 한꺼번에 완료 목록으로 옮겨요. 일하는 중·답을 기다리는 방은 그대로 두고, 누르기 전에 옮길 방 이름을 보여 줍니다. 지우는 게 아니라 «완료 목록» 에서 다시 꺼낼 수 있어요.</li>
@@ -1349,7 +1356,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>Chat:</b> open a session to see the conversation like a chat. Type in the box at the bottom as you would in the terminal and press <b>«Send»</b>. The reply appears when the session finishes its turn. Sending to a <b>working session</b> never creates a new one — choose «Deliver when the current work finishes» (recommended · does not interrupt) or «Pause briefly and deliver now» (when the current work would go wrong). Several messages before it finishes are delivered together.</li>
       <li>Sessions stopped at a «Yes/No» permission prompt: <b>«Yes»</b> only works in the terminal (copy the command from «Answer «Yes» in the terminal»). <b>«No + other instruction»</b> can be sent from the board.</li>
       <li><b>Production deploy:</b> the card's «Deploy» button (type the project name) → a deploy session runs the safety checks, backup and verification; answer its confirmation questions in that session.</li>
-      <li><b>Finished work:</b> open the session, check the result and press <b>«✓ Confirm done»</b> → it moves to the card's <b>«Done list»</b> and is saved. You can bring it back.</li>
+      <li><b>Finished work:</b> read the report; if nothing was skipped, press <b>«👀 Seen (review)»</b> — it stays in «Finished» as «reviewed · test pending». Once tested, press <b>«✓ Confirm done»</b> → it moves to the card's <b>«Done list»</b> and is saved. You can bring it back.</li>
       <li><b>Dev-done (log · commit · backup):</b> sessions run it on their own when work piles up; you can also press <b>«Dev done»</b> on the card.</li>
       <li><b>«Past session»</b> = an old conversation (nothing left to do), not a queued task. «Tidy past sessions» on the card moves them to the done list. To continue one, open it and send a message.</li>
       <li><b>Queued task</b> = added but not started yet → the card's «Queued» list. To run it first: <b>«Run now»</b>.</li>
@@ -1358,7 +1365,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>⚡ Run first:</b> a session started with «Run now» shows «⚡ Run first» and, after you answer its question, continues right away instead of going back in the queue. Any session can be made to continue now with <b>«⚡ Run first»</b> on its row or <b>«⚡ Send & run first»</b> in the reply box (it does not wait for another session in the same folder). Turn it off with «⚡ Run first · turn off»; marking it done clears it.</li>
       <li><b>Queue not moving?</b> The <b>↳ line</b> under «Queued» says why — if a session is working in the same project, it waits (one session edits a folder at a time). A session that stops mid-task at a question or permission prompt for more than 3 minutes gets its question moved to the top and is set aside so the next task can start (the command it asked about is not run · deploy and dev-done sessions excepted). A session that ended with «Needs answer» does not block the queue, and your reply to it goes to the front of the queue.</li>
       <li>If a session started in the last two days stops without a report, the board tells it to continue within a minute (at most twice per session).</li>
-      <li>Button colours: <b>yellow = answer / act now</b> (Reply · «Yes» in the terminal) · <b>green = confirm / done</b> (✓ Confirm done) · <b>purple = next step</b> (Add to queue · Resume) · light grey = optional. Dark navy tab = the project you are viewing · blue text = links and expanders.</li>
+      <li>Button colours: <b>yellow = answer / act now</b> (Reply · «Yes» in the terminal) · <b>green = confirm / done</b> (✓ Confirm done) · <b>orange = review</b> (👀 Seen) · <b>purple = next step</b> (Add to queue · Resume) · light grey = optional. Dark navy tab = the project you are viewing · blue text = links and expanders.</li>
       <li><b>Scheduled checks (◷):</b> in a card's «Scheduled checks» box, set a time (__TZ_NAME__) and weekdays and tick what to do — dev done · deploy · inquiries · dev start; only the ticked steps run, in one session, in that order. Any time of day. «Deploy» deploys committed work by itself when nothing blocks it (untick it to turn automatic deploy off). «Inquiries» reads new production inquiries/feedback and queues each item that needs development with its inquiry number (never the same number twice; decisions come to the top as a question). A time with only «Inquiries» ticked does not pause — it starts when that project's working session finishes.</li>
       <li><b>Deploy button · scheduled check:</b> no choices, always the same order — the project pauses → working sessions stop (the Deploy button stops them right away; a scheduled check lets them note a resume point first, forced after 10 min) → the deploy (check) session deploys only committed work (in-progress work is left out) → when it finishes, the pause lifts and stopped sessions continue. One deploy at a time on the whole server. After you press it the button shows «● Deploy preparing · n min» → «● Deploy running · n min» (click to open the deploy session); when it finishes it shows «✓ done HH:MM» for 12 hours («✗ blocked» in yellow if it got stuck).</li>
       <li><b>Dev-done button:</b> if a session is working in the same project you are asked «When?» — right after it finishes (recommended) · after it saves and stops · right now (risk of overlap).</li>
@@ -1734,6 +1741,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (x.need) tags.appendChild(el('span', 'rv-need', K('최종 확인 필요', 'Final check needed') + ((x.why || []).length ? ' — ' + x.why.map(whyText).join(' · ') : '')));
     else if (x.need === false) tags.appendChild(el('span', 'rv-norm', K('보통', 'Normal')));
     if (x.mid) tags.appendChild(el('span', 'rv-mid', K('중간 확인: ', 'Reviewed: ') + x.mid.by));
+    if (x.reviewed) tags.appendChild(el('span', 'rv-mid', '👀 ' + K('검수함: ', 'Seen: ') + x.reviewed.by + ' · ' + K('테스트 남음', 'test pending')));   // 표시만 — 통과는 확인 완료
     if (x.by) tags.appendChild(el('span', 'rv-by', K('낸 사람: ', 'By: ') + (x.byName || x.by)));
     r.appendChild(tags); return r;
   }
@@ -2470,6 +2478,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       fb.addEventListener('click', function () { bulkConfirm(finAll, fb, null); });
       slot.appendChild(fb);
     }
+    browseBulkTop(data, slot);   // 🤖 서버 전체 — 모든 솔루션 AI 확인 · 직접 할 일 모두 AI 에게
     slot.appendChild(b);
     if (!keys.length) return;
     pb.className = 'pausebar';
@@ -2866,7 +2875,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (b.kind === 'check' && b.tally) {
       var t = b.tally, seen = t.pass + t.problem;
       if (t.problem) return '❌ ' + K('AI 브라우저 확인: 문제 ' + t.problem + '개 · 통과 ' + t.pass + '/' + t.of, 'AI browser check: ' + t.problem + ' problem(s) · passed ' + t.pass + '/' + t.of) + rm;
-      if (t.pass >= t.of && !t.unseen) return '✅ ' + K('AI 브라우저 확인: 통과 ' + t.pass + '/' + t.of, 'AI browser check: passed ' + t.pass + '/' + t.of) + rm;
+      if (t.pass >= t.of && !t.unseen) return '✅ ' + K('AI 브라우저 확인: 통과 ' + t.pass + '/' + t.of, 'AI browser check: passed ' + t.pass + '/' + t.of) + (t.auto ? K(' · 👀 AI 검수함', ' · 👀 AI reviewed') : '') + rm;
       return '◐ ' + K('AI 브라우저 확인: 일부만 봄 ' + seen + '/' + t.of + ' (못 봄 ' + t.unseen + ')', 'AI browser check: partly seen ' + seen + '/' + t.of + ' (' + t.unseen + ' not seen)') + rm;
     }
     return who + (b.kind === 'check' ? K(' — 결과표 없음', ' — no results table') : '') + rm + (b.first ? ' · ' + b.first : '');
@@ -2874,9 +2883,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function browseBox(key, body, canStart, isTodo) {
     var b = browseInfo(key);
     if (!(lastData && lastData.browseOn)) canStart = false;
-    if (!b && !(OWN_NOW && canStart)) return null;
+    if (!b && !(OWN_NOW && canStart) && !(isTodo && macJobOf(key))) return null;
     var w = el('div', 'browse-box'); w.style.cssText = 'margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
     if (b) { var ln = el('div', null, browseText(b)); ln.style.cssText = 'font-size:12px;color:var(--muted);flex:1 1 220px;min-width:0;overflow-wrap:anywhere;'; w.appendChild(ln); }
+    var mj = isTodo ? macJobOf(key) : null;
+    if (mj) w.appendChild(macJobLine(mj));
     var busy = b && (b.state === 'queued' || b.state === 'working');
     if (OWN_NOW && canStart && !busy) {
       var bt = el('button', 'btn', isTodo ? K('🤖 AI 에게 먼저 맡기기', '🤖 Let AI try first') : b ? K('🤖 다시 브라우저로 확인', '🤖 Check again in the browser') : K('🤖 AI 가 브라우저로 확인', '🤖 AI browser check'));
@@ -2885,13 +2896,98 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         : K('서버 크롬으로 «확인할 곳» 을 데스크탑·휴대폰 크기로 열고 눌러 봐요(시험 역할 로그인). 결과(통과·문제·못 봄)와 사진이 여기에 붙어요. «확인 완료» 는 직접 판단해 누르세요', 'Opens «Where to check» in the server Chrome at desktop and phone sizes (test-role login) and clicks through. Results and screenshots show here. Mark «Checked» yourself');
       bt.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        var msg = isTodo ? K('이 할 일을 AI 에게 먼저 맡길까요?\n\n· 우리 개발 사이트·공개 페이지·서버에 있는 설정으로 되는 일은 AI 가 직접 해요\n· 개인 계정 로그인·결제·본인 확인이 필요한 곳은 로그인하지 않아요 — 남은 단계만 카드에 남기고, 데스크탑 Claude 에 붙여 넣을 글을 📥 로 줘요\n· 카드는 지우지 않아요 — 결과를 보고 «다 했어요» 로 닫으세요', 'Let AI try this to-do first?\n\n· Work on our dev sites, public pages or with settings already on the server: AI does it\n· Personal logins, payments, identity checks: it never logs in — it leaves the remaining steps on the card and a prompt for desktop Claude (📥)\n· The card stays — close it with «Done» after checking')
-          : K('이 일의 «확인할 곳» 을 AI 가 서버 크롬으로 확인할까요?\n\n· 그 솔루션 대기열에 «🤖 브라우저 확인» 일로 들어가요(코드는 안 고침)\n· 개발 사이트는 시험 역할로 로그인해 눌러 보고, 운영 주소는 열어 보기만\n· 결과(통과·문제·못 봄)와 사진이 이 일 옆에 붙어요 — «확인 완료» 는 직접', 'Have AI check this task\'s «Where to check» in the server Chrome?\n\n· Goes to that project\'s queue as «🤖 Browser check» (no code changes)\n· Dev sites: test-role login and clicks · production: look only\n· Results and screenshots show next to this task — you mark «Checked»');
-        if (window.confirm(msg)) act(isTodo ? '/api/todo-try' : '/api/browse-check', body, bt);
+        if (window.confirm(browseConfirmMsg(isTodo))) act(isTodo ? '/api/todo-try' : '/api/browse-check', body, bt);
       });
       w.appendChild(bt);
     }
+    if (isTodo && OWN_NOW && lastData.mac && lastData.mac.on && !(mj && (mj.state === 'wait' || mj.state === 'taken'))) {
+      var mb = el('button', 'btn', K('💻 맥 크롬으로 맡기기', '💻 Send to Mac Chrome')); mb.type = 'button'; mb.style.cssText = 'font-size:12px;padding:4px 10px;';
+      mb.title = K('__OWNER__ 맥의 크롬(로그인된 크롬 + Claude 확장)에서 하는 일로 올려요 — 맥의 «dev-chrome» 이 받아 승인하면 실행', 'Posts it as a job for the Chrome on your Mac (logged in + Claude extension) — «dev-chrome» on the Mac runs it after you approve');
+      mb.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs', body, mb); });
+      w.appendChild(mb);
+    }
     return w;
+  }
+  // 🤖 작업방마다 «✓ 완료 처리» 앞에 놓는 «AI 브라우저 확인» 단추
+  //   끝난(끝남·지난) 방 · 보고에 확인할 곳 링크가 있음 · 🤖 확인 방 자신은 아님 · 주인 화면만 — 결과 줄은 방 펼침의 «확인할 곳» 아래(browseBox)
+  function browseRoomBtn(r) {
+    if (!r || !OWN_NOW || !(lastData && lastData.browseOn) || r.kind !== 'background' || !r.sessionId || !(r.status && (r.status.code === 'done' || r.status.code === 'off')) || !(r.links || []).length || /^🤖 /.test(r.name || '')) return null;
+    var bi = browseInfo(r.sessionId), busy = bi && (bi.state === 'queued' || bi.state === 'working');
+    var b = el('button', 'btn', busy ? K('🤖 AI 확인 중', '🤖 AI checking') : bi ? K('🤖 다시 AI 확인', '🤖 AI check again') : K('🤖 AI 브라우저 확인', '🤖 AI browser check'));
+    b.type = 'button';
+    b.title = busy ? browseText(bi) : K('서버 크롬으로 «확인할 곳» 을 데스크탑·휴대폰 크기로 열고 눌러 봐요(시험 역할 로그인). 막히면 맨 위에 질문을 올리고, 답하면 이어서 확인해요', 'Opens «Where to check» in the server Chrome at desktop and phone sizes. If it gets stuck it asks at the top and continues after your answer');
+    b.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (busy) { toast(browseText(bi)); return; }
+      if (window.confirm(browseConfirmMsg(false))) act('/api/browse-check', { room: r.id, sessionId: r.sessionId }, b);
+    });
+    return b;
+  }
+  function browseConfirmMsg(isTodo) {
+    return isTodo ? K('이 할 일을 AI 에게 먼저 맡길까요?\n\n· 우리 개발 사이트·공개 페이지·서버에 있는 설정으로 되는 일은 AI 가 직접 해요\n· 개인 계정 로그인·결제·본인 확인이 필요한 곳은 로그인하지 않아요 — 남은 단계만 카드에 남기고, 데스크탑 Claude 에 붙여 넣을 글을 📥 로 줘요\n· 카드는 지우지 않아요 — 결과를 보고 «다 했어요» 로 닫으세요', 'Let AI try this to-do first?\n\n· Work on our dev sites, public pages or with settings already on the server: AI does it\n· Personal logins, payments, identity checks: it never logs in — it leaves the remaining steps on the card and a prompt for desktop Claude (📥)\n· The card stays — close it with «Done» after checking')
+      : K('이 일의 «확인할 곳» 을 AI 가 서버 크롬으로 확인할까요?\n\n· 그 솔루션 대기열에 «🤖 브라우저 확인» 일로 들어가요(코드는 안 고침)\n· 개발 사이트는 시험 역할로 로그인해 눌러 보고, 운영 주소는 열어 보기만\n· 막히면(로그인 정보·실기기·기대 결과) 맨 위에 질문을 올려요 — 답하면 같은 방이 이어서 확인해요\n· 결과(통과·문제·못 봄)와 사진이 이 일 옆에 붙어요 — «완료 처리» 는 직접', 'Have AI check this task\'s «Where to check» in the server Chrome?\n\n· Goes to that project\'s queue as «🤖 Browser check» (no code changes)\n· Dev sites: test-role login and clicks · production: look only\n· If stuck (login, real device, expected result) it asks at the top — answer and the same session continues\n· Results and screenshots show next to this task — you mark it done');
+  }
+  // 💻 맥 크롬 일 — 카드 줄 · 서버 카드 실행기 상자 (BROWSE_PLAN.md 5절)
+  function macJobOf(tid) { var m = lastData && lastData.mac; return m && tid ? (m.jobs || []).filter(function (j) { return j.tid === tid; })[0] || null : null; }
+  function macJobLine(j) {
+    var S = { wait: K('맥이 받아 가기를 기다림', 'waiting for the Mac'), taken: K('맥에서 하는 중', 'running on the Mac'), done: K('끝남', 'done'), held: K('맥에서 미룸', 'held on the Mac'), fail: K('못 함', 'failed') };
+    var w = el('div'); w.style.cssText = 'font-size:12px;color:var(--muted);flex:1 1 100%;min-width:0;overflow-wrap:anywhere;';
+    w.appendChild(document.createTextNode('💻 ' + K('맥 크롬: ', 'Mac Chrome: ') + (S[j.state] || j.state) + (j.first ? ' — ' + j.first : '')));
+    if (j.result && j.result.length > (j.first || '').length) {
+      var d = el('details'); var sm = el('summary', null, K('결과 전체', 'Full result')); sm.style.cssText = 'cursor:pointer;'; d.appendChild(sm);
+      var pre = el('div', null, j.result); pre.style.cssText = 'white-space:pre-wrap;margin-top:4px;'; d.appendChild(pre); w.appendChild(d);
+    }
+    if (OWN_NOW && (j.state === 'done' || j.state === 'held' || j.state === 'fail' || j.state === 'wait')) {
+      var row = el('div'); row.style.cssText = 'display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;';
+      if (j.state !== 'wait') { var ag = el('button', 'svc-link', K('↻ 다시 맥으로', '↻ Send again')); ag.type = 'button'; ag.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'wait' }, ag); }); row.appendChild(ag); }
+      var cx = el('button', 'svc-link', K('빼기', 'Remove')); cx.type = 'button'; cx.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'cancel' }, cx); }); row.appendChild(cx);
+      w.appendChild(row);
+    }
+    return w;
+  }
+  function macBox(m) {
+    m = m || { jobs: [] };
+    var box = el('div', 'newtask'); box.style.cssText = 'font-size:12px;';
+    var waiting = (m.jobs || []).filter(function (j) { return j.state === 'wait' || j.state === 'taken'; }).length;
+    var seen = m.seenAt ? K('맥 마지막 연결 ', 'Mac last seen ') + fmt(Date.parse(m.seenAt)) : K('맥이 아직 한 번도 연결 안 함', 'The Mac has never connected');
+    var line = el('div', null, '💻 ' + K('맥 크롬 실행기', 'Mac Chrome runner') + ' · ' + (m.off ? K('꺼짐', 'off') : K('켜짐', 'on')) + ' · ' + seen + (waiting ? K(' · 기다리는 일 ' + waiting, ' · ' + waiting + ' waiting') : ''));
+    line.style.cssText = 'color:var(--muted);margin-bottom:4px;';
+    box.appendChild(line);
+    var tg = el('button', 'btn', m.off ? K('▶ 맥 실행기 켜기', '▶ Turn on') : K('⏸ 맥 실행기 끄기', '⏸ Turn off')); tg.type = 'button'; tg.style.cssText = 'font-size:12px;padding:4px 10px;';
+    tg.addEventListener('click', function () { act('/api/mac-runner', { off: !m.off }, tg); });
+    box.appendChild(tg);
+    (m.jobs || []).slice(0, 5).forEach(function (j) { var t = el('div', null, '· ' + j.title); t.style.cssText = 'margin-top:6px;overflow-wrap:anywhere;'; box.appendChild(t); box.appendChild(macJobLine(j)); });
+    var d = el('details'); d.style.cssText = 'margin-top:6px;';
+    d.appendChild(el('summary', null, K('맥에 까는 법 (한 번)', 'Install on the Mac (once)')));
+    var cmd = m.cmd || '';
+    var pre = el('div', null, K('맥 터미널에 붙여 넣기 (크롬을 켠 채로):\n', 'Paste in a Mac terminal (with Chrome open):\n') + cmd + K('\n\n일이 오면 제목·열 사이트를 보여 주고 «y» 를 눌러야 실행해요. Ctrl+C 로 끝냄.', '\n\nEach job shows its title and sites; it runs only after you press «y». Ctrl+C to stop.'));
+    pre.style.cssText = 'white-space:pre-wrap;font-family:monospace;font-size:12px;margin-top:4px;overflow-wrap:anywhere;';
+    d.appendChild(pre); box.appendChild(d);
+    return box;
+  }
+  // 🤖 솔루션 단위 묶음 줄
+  function aiPassed(list) {
+    return finishedRooms(list).filter(function (r) { var b = r.sessionId && browseInfo(r.sessionId); return b && b.kind === 'check' && b.tally && b.tally.pass >= b.tally.of && !b.tally.problem && !b.tally.unseen; });
+  }
+  function browseBulkRow(pk, mine) {
+    if (!OWN_NOW || !(lastData && lastData.browseOn)) return null;
+    var bb = (lastData.browseBulk || {})[pk] || {}, ps = aiPassed(mine);
+    if (!bb.check && !bb.todo && !ps.length) return null;
+    var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+    var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:5px 10px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
+    if (bb.check) mk(K('🤖 끝난 일 ' + bb.check + '개 AI 확인', '🤖 AI check ' + bb.check + ' finished'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n· 다 통과하면 «👀 AI 검수» 까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접', 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n· All passed → «👀 AI reviewed» only — mark done yourself with «Mark AI-passed done»'))) act('/api/browse-check-all', { project: pk }, b); });
+    if (bb.todo) mk(K('🤖 직접 할 일 ' + bb.todo + '개 AI 에게', '🤖 ' + bb.todo + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 맥 크롬 일» 로 넘겨요(맥에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 Mac Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
+    if (ps.length) mk(K('✓ AI 통과 ' + ps.length + '개 완료 처리', '✓ Mark ' + ps.length + ' AI-passed done'), function (b) { bulkConfirm(ps, b, pk); }, 'btn ok');
+    return w;
+  }
+  function browseBulkTop(data, slot) {
+    if (!OWN_NOW || !data.browseOn) return;
+    var c = 0, t = 0; Object.keys(data.browseBulk || {}).forEach(function (k) { c += data.browseBulk[k].check || 0; t += data.browseBulk[k].todo || 0; });
+    var narrow = window.innerWidth < 761;
+    if (c) { var b1 = el('button', 'btn', narrow ? K('🤖 전체 AI 확인 ' + c, '🤖 Check all ' + c) : K('🤖 모든 솔루션 끝난 일 ' + c + '개 AI 확인', '🤖 AI check ' + c + ' finished (all projects)')); b1.type = 'button';
+      b1.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 끝난 일 ' + c + '개를 AI 가 서버 크롬으로 확인할까요?\n솔루션마다 5개씩 한 방 · 대기열 맨 뒤 · 다 통과하면 «👀 AI 검수» 까지', 'AI-check ' + c + ' finished task(s) in all projects?\nFive per session per project · end of queue · all passed → «👀 AI reviewed» only'))) act('/api/browse-check-all', {}, b1); }); slot.appendChild(b1); }
+    if (t) { var b2 = el('button', 'btn', narrow ? K('🤖 할 일 AI ' + t, '🤖 To-dos ' + t) : K('🤖 직접 할 일 ' + t + '개 모두 AI 에게', '🤖 All ' + t + ' to-dos to AI')); b2.type = 'button';
+      b2.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 직접 할 일 ' + t + '개를 AI 에게 맡길까요?\n서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 «💻 맥 크롬 일» 로 넘겨요', 'Hand all ' + t + ' to-dos to AI?\nServer-doable ones AI does; personal-login ones go to «💻 Mac Chrome»'))) act('/api/todo-try-all', {}, b2); }); slot.appendChild(b2); }
   }
 
   // 확인할 곳 링크 — 위에 링크, 그 아래 설명
@@ -2991,7 +3087,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (c === 'later' && r.status.deferred) {
       mk(K('답하기', 'Reply'), 'primary', function () { openRoom(r); });
       mk(K('↩ 지금 볼 것으로', '↩ Back to «needs you»'), '', function (b) { undefer({ target: 'room', room: r.id }, b); });
-    } else if (c === 'later' && r.id) mk(K('▶ 지금 하기 (우선 실행)', '▶ Do it now (run first)'), 'primary', function (b) { runLater(r, b); });
+    } else if (c === 'later' && r.status.todoWait) mk(K('👉 직접 할 일 카드 보기', '👉 Show the to-do card'), 'primary', function () { var tw = r.status.todoWait || []; var rm = (((lastData && lastData.asks) || []).filter(function (a) { return a.aid === (tw[0] || {}).tid; })[0] || {}).room || r.id; location.hash = 'asks=' + rm; });
+    else if (c === 'later' && r.id) mk(K('▶ 지금 하기 (우선 실행)', '▶ Do it now (run first)'), 'primary', function (b) { runLater(r, b); });
     if (c === 'stopped' && !r.pendingReply) {
       if (!r.status.tooLong) mk(K('▶ 재개', '▶ Resume'), 'primary', function (b) { act('/api/rooms/' + r.id + '/resume', {}, b); });   // 대화가 너무 긴 방은 같은 대화로 못 이음 — 상황판이 새 방으로 넘김
       mk(K('✕ 삭제', '✕ Delete'), '', function (b) { delRoom(r, b); });
@@ -3022,6 +3119,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r.alive && c !== 'done' && c !== 'off' && c !== 'later' && c !== 'stopped') mk(K('■ 중지', '■ Stop'), '', function (b) {
       if (window.confirm(EN ? 'Stop «' + r.name + '»? It stays as «Stopped»; «▶ Resume» continues where it stopped.' : '«' + r.name + '» 을 중지할까요? «중지됨» 으로 남아 있다가 «▶ 재개» 를 누르면 멈춘 곳부터 이어서 합니다.')) act('/api/rooms/' + r.id + '/stop', {}, b);
     });
+    { var abt = browseRoomBtn(r); if (abt) bar.appendChild(abt); }
     mk(K('✓ 완료 처리', '✓ Mark done'), c === 'done' ? 'ok' : '', function (b) {
       var msg = c === 'working' || c === 'stuck' ? (EN ? '«' + r.name + '» is still working. Stop it and move it to the done list?' : '«' + r.name + '» 은 아직 일하는 중입니다. 멈추고 완료 목록으로 옮길까요?') : null;
       if (msg && !window.confirm(msg)) return;
@@ -3044,6 +3142,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var unc = {}; if (OWN_NOW) ((lastData && lastData.projects) || []).forEach(function (p) { (p.unchecked || []).forEach(function (x) { if (!(x.why || []).some(function (w) { return /^raised:/.test(w); })) unc[x.sid] = x; }); });
     var ckL = fin.filter(function (r) { return r.sessionId && unc[r.sessionId]; }), ckN = ckL.filter(function (r) { return unc[r.sessionId].need; }).length;
     var ckMsg = ckL.length ? (EN ? '\n\n' + ckL.length + ' of them also count as «checked before deploy»' + (ckN ? ' (incl. ' + ckN + ' «final check needed»)' : '') + ' — not asked again at deploy.' : '\n\n이 중 ' + ckL.length + '개는 «배포 전 확인 완료» 로도 기록됩니다' + (ckN ? '(«최종 확인 필요» ' + ckN + '개 포함)' : '') + ' — 배포 때 다시 묻지 않아요.') : '';
+    // 검수만 한 방·검수도 안 한 방을 밝힘 — 묶음 완료 처리가 «봤어요 ≠ 완료» 를 몰래 무너뜨리지 않게 (Fable 꼭 고칠 것 2)
+    var rvN = fin.filter(function (r) { return r.reviewed; }).length, nrN = fin.filter(function (r) { return r.status.code === 'done' && !r.reviewed; }).length;
+    if (rvN || nrN) ckMsg += EN ? '\n\nIncludes ' + rvN + ' reviewed but «test pending» and ' + nrN + ' not reviewed yet — mark them done only if tested.' : '\n\n«검수함 · 테스트 남음» ' + rvN + '개 · 아직 검수 안 한 ' + nrN + '개가 들어 있어요 — 테스트까지 했을 때만 완료 처리하세요.';
     if (!window.confirm((EN ? 'Move these ' + fin.length + ' finished session(s) to the done list?\n' : '끝난 방 ' + fin.length + '개를 완료 목록으로 옮길까요?\n') + names
       + (EN ? '\n\nNothing is deleted — «Done list» can bring them back. Sessions that start working again meanwhile are skipped.' : '\n\n지우는 게 아니라 «완료 목록» 에서 다시 꺼낼 수 있어요. 그사이 다시 일을 시작한 방은 건너뜁니다.') + ckMsg)) return;
     var body = { ids: fin.map(function (r) { return r.id; }) };
@@ -3054,7 +3155,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function roomRow(r) {
     var row = el('div', 'room' + (open[key(r)] ? ' open' : ''));
     if (r.id) row.setAttribute('data-id', r.id);
-    row.setAttribute('data-v', vsig(r));   // 방 내용이 같을 때만 화면 줄을 그대로 둔다(눌렀을 때 쓰는 값까지 같게)
+    row.setAttribute('data-v', vsig([r, r.sessionId ? browseInfo(r.sessionId) : null]));   // 🤖 확인 결과가 바뀌어도 다시 그림 · 방 내용이 같을 때만 화면 줄을 그대로 둔다(눌렀을 때 쓰는 값까지 같게)
     var btn = el('button');
     btn.setAttribute('aria-expanded', open[key(r)] ? 'true' : 'false');
     var rtop = el('span', 'rtop');
@@ -3098,6 +3199,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var lr = (r.lastReport || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean)[0];
       if (r.lastReport === null) btn.appendChild(el('span', 'rhint', K('기록 없음(30일 지나 지워짐) — 끝났는지 확인 필요', 'No record (deleted after 30 days) — check whether it finished')));
       else if (lr) { var lh = el('span', 'rmeta', K('마지막 보고: ', 'Last report: ') + lr.replace(/[*#`]/g, '').slice(0, 110)); lh.style.color = 'var(--text)'; btn.appendChild(lh); }
+      if (r.reviewed) { var rvb = el('span', 'rmeta', '👀 ' + K('검수함', 'Reviewed') + ' (' + (r.reviewed.by || '') + ' · ' + hm(Date.parse(r.reviewed.at)) + ') · ' + K('테스트 남음', 'test pending')); rvb.style.color = 'var(--link)'; btn.appendChild(rvb); }
     }
     btn.addEventListener('click', function () {
       open[key(r)] = !open[key(r)];
@@ -3155,7 +3257,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r.links && r.links.length) {
       var lh = el('h3', null, K('확인할 곳 (누르면 새 창으로 열림)', 'Where to check (opens in a new tab)')); d.appendChild(lh);
       d.appendChild(linkList(r.links));
-      if (r.kind === 'background' && r.sessionId) { var bx = browseBox(r.sessionId, { room: r.id, sessionId: r.sessionId }, r.status.code === 'done' || r.status.code === 'off', false); if (bx) d.appendChild(bx); }
+      if (r.kind === 'background' && r.sessionId) { var bx = browseBox(r.sessionId, { room: r.id, sessionId: r.sessionId }, false, false); if (bx) d.appendChild(bx); }   // 결과 줄만 — 단추는 «완료 처리» 앞(browseRoomBtn)
     }
     if (r.attach && !r.permission) d.appendChild(terminalSteps(r, false));
     if (r.kind === 'interactive') {
@@ -3169,7 +3271,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       }
     }
     // 🕓 나중에 할 일: 무엇을 언제 할지(보고 끝부분)를 초록 칸으로
-    if (r.status.code === 'later' && !r.status.deferred && r.lastReport) {
+    if (r.status.code === 'later' && !r.status.deferred && !r.status.todoWait && r.lastReport) {
       var lask = askPart(r.lastReport);
       if (lask) {
         d.appendChild(askBox('later:' + (r.id || r.sessionId), 'later', K('🕓 나중에 할 일 (보고 끝부분) — 때가 되면 «▶ 지금 하기 (우선 실행)» 을 누르면 이어서 합니다', '🕓 Later (end of the report) — when the time comes, press «▶ Do it now (run first)» to continue'), lask));
@@ -3210,6 +3312,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (!r.permission && r.project && r.project !== 'other') box.appendChild(attBox('reply:' + r.id, function () { return r.project; }, ta, box));   // 📎 다시 줄 파일
       var rowb = el('div', 'row fillrow');
       if (r.status.code === 'done') {
+        { var abt2 = browseRoomBtn(r); if (abt2) rowb.appendChild(abt2); }   // 🤖 AI 브라우저 확인 — 완료 처리 앞
         var okBtn = el('button', 'btn ok', K('✓ 확인 완료 (완료 목록으로)', '✓ Confirm done (to the done list)'));
         okBtn.addEventListener('click', function (ev) {
           ev.stopPropagation();
@@ -3217,6 +3320,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           confirmNow([r.id], '/api/rooms/' + r.id + '/confirm', {}, okBtn);
         });
         rowb.appendChild(okBtn);
+        var rvBtn = el('button', 'btn' + (r.reviewed ? '' : ' seen'), r.reviewed ? K('검수 표시 빼기', 'Remove review mark') : K('👀 봤어요 (검수)', '👀 Seen (review)'));
+        rvBtn.title = r.reviewed ? K('«검수함 · 테스트 남음» 표시를 뺍니다', 'Removes the «reviewed · test pending» mark') : K('보고를 읽고 빠뜨림·마음대로 한 것이 없다고 표시 — 방은 «끝남» 에 «테스트 남음» 으로 남아요', 'Marks the report as reviewed — the session stays in «Finished» as «test pending»');
+        rvBtn.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/rooms/' + r.id + '/review', { on: !r.reviewed }, rvBtn); });
+        rowb.appendChild(rvBtn);
       }
       {
         var busyRoom = r.alive && !r.permission && r.status.code !== 'waiting' && (r.status.code === 'working' || r.status.code === 'stuck' || !!r.turnOpen);
@@ -3873,7 +3980,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return row;
   }
   function todoList(items, rooms) {
-    var wrap = el('div', 'asks'); wrap.setAttribute('data-v', vsig(items));
+    var wrap = el('div', 'asks'); wrap.setAttribute('data-v', vsig([items, lastData && lastData.browse, lastData && lastData.mac]));
     items.forEach(function (a) {
       var r = a.room ? rooms.find(function (x) { return x.id === a.room; }) : null;
       var who = r ? r.name : a.roomName;
@@ -3887,6 +3994,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
               a.deferred ? K('🕓 미룸', '🕓 Postponed') + (a.deferred.note ? ' — ' + a.deferred.note : '') : '',
               // 지금은 못 하는 카드 — 날짜 전·앞 카드 먼저
               a.waiting ? '⏳ ' + a.waiting.label : '',
+              // 이 카드를 남긴 방은 끝난 게 아니라 이 일을 기다림 — «했어요» 뒤 그 방이 마무리
+              r && r.status && r.status.todoWait ? K('🔗 «' + r.name + '» 일 진행중 — 하고 나면 그 방이 이어서 마무리', '🔗 «' + r.name + '» in progress — the session finishes after you do this') : '',
               // 정기 점검 — 아직 맞는지 방이 대신 봄
               a.checking ? K('🔎 지금 점검 중', '🔎 being checked now')
                 : a.checkedAt ? K('🔎 ', '🔎 checked ') + fmt(Date.parse(a.checkedAt)) + K(' 점검', '') + (a.checkNote ? ' — ' + a.checkNote : '')
@@ -4228,16 +4337,25 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           it.appendChild(fb);
         }
       }
-      // 끝남 카드 — 보고 전문을 카드에 바로(첫 줄만 보여 «무슨 일이 끝났는지» 몰랐음 ·
+      // 끝남 카드 — 요약 먼저, 보고 전문은 «자세히 보기» 로 펼침
+      //   요약 = 한 일 몇 줄 · [최종 확인 필요] · 주의(⚠·확인 못 함) — 검수할 때 빠뜨림부터. 요약이 비면(짧은 보고) 전문을 그대로
       if (a.watch && a.report) {
         var rk = 'rep:' + (a.aid || a.room), rfull = !!askFull[rk], rtx = String(a.report).replace(/^#{1,6}\s*/gm, '').replace(/`/g, '');
-        var RCUT = 1200;
-        it.appendChild(el('div', 'ask-rep-lab', K('방 보고 전문', 'Full session report')));
-        it.appendChild(richText('div', 'ask-rep', rtx.length > RCUT && !rfull ? rtx.slice(0, RCUT) + '…' : rtx));
-        if (rtx.length > RCUT) {
-          var rb2 = el('button', 'more', rfull ? K('접기', 'Show less') : (EN ? 'Show the whole report (' + rtx.length + ' chars)' : '보고 전체 보기 (' + rtx.length + '자)'));
+        var sm = a.summary || {}, sItems = sm.items || [], sWarns = sm.warns || [], sMarks = sm.marks || [];
+        if (!sItems.length && !sWarns.length && !sMarks.length) {
+          it.appendChild(el('div', 'ask-rep-lab', K('최종 보고', 'Final report')));
+          it.appendChild(richText('div', 'ask-rep', rtx));
+        } else {
+          it.appendChild(el('div', 'ask-rep-lab', K('최종 보고 요약', 'Final report — summary')));
+          var sb = el('div', 'ask-sum');
+          if (sMarks.length) sMarks.forEach(function (x) { sb.appendChild(richText('div', 'ask-sum-mark', x)); });
+          if (sItems.length) { var sul = el('ul', ''); sItems.forEach(function (x) { sul.appendChild(richText('li', '', x)); }); sb.appendChild(sul); }
+          sWarns.forEach(function (x) { sb.appendChild(richText('div', 'ask-sum-warn', (/^⚠/.test(x) ? '' : '⚠ ') + x)); });
+          it.appendChild(sb);
+          var rb2 = el('button', 'more', rfull ? K('▴ 자세히 접기', '▴ Hide details') : (EN ? '▾ Details — whole report (' + rtx.length + ' chars)' : '▾ 자세히 보기 — 보고 전문 (' + rtx.length + '자)'));
           rb2.addEventListener('click', function (ev) { ev.stopPropagation(); askFull[rk] = !askFull[rk]; renderAgain(); });
           it.appendChild(rb2);
+          if (rfull) it.appendChild(richText('div', 'ask-rep', rtx));
         }
       }
       if (a.options && a.options.length) {
@@ -4272,19 +4390,21 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         });
         if (a.doneRoom) { var rl = el('a', 'btn', K('방 보고 보기', 'See the session report')); rl.href = '#room=' + a.doneRoom; bar.appendChild(rl); }
         if (a.watch) {
-          // «끝나도 알림» 방이 끝남 — 보고 괜찮으면 그 방 완료 처리까지 한 번에(카드도 같이 빠짐) · 아니면 카드만 닫기
-          var wk = el('button', 'btn ok', K('✓ 봤어요 — 완료 처리', '✓ Seen — mark done'));
-          wk.title = K('이 방을 완료 목록으로 옮깁니다 — 카드도 같이 빠져요', 'Moves the session to the done list — the card goes too');
+          // «끝나도 알림» 방이 끝남 — «봤어요(검수)» 와 «완료 처리(테스트까지)» 를 따로
+          //   봤어요 = 보고를 읽고 빠뜨림·마음대로 한 것이 없는지 본 것 → 카드 빠지고 방은 «끝남» 에 «검수함 · 테스트 남음» · 완료 처리 = 테스트까지 하고 완료 목록으로
+          var wv = el('button', 'btn seen', K('👀 봤어요 (검수)', '👀 Seen (review)'));
+          wv.title = K('보고를 읽고 빠뜨림·마음대로 한 것이 없다고 표시 — 카드가 빠지고 방은 «끝남» 에 «테스트 남음» 으로 남아요', 'Marks the report as reviewed — the card goes and the session stays in «Finished» as «test pending»');
+          wv.addEventListener('click', function () { act('/api/rooms/' + a.room + '/review', { on: true }, wv); });
+          var wk = el('button', 'btn ok', K('✓ 완료 처리', '✓ Mark done'));
+          wk.title = K('이 방을 완료 목록으로 옮깁니다(카드도 같이 빠짐)', 'Moves the session to the done list (the card goes too)');
           wk.addEventListener('click', function () { confirmNow([a.room], '/api/rooms/' + a.room + '/confirm', {}, wk); });
-          var wc = el('button', 'btn', K('카드만 닫기', 'Close card only'));
-          wc.title = K('방은 그대로 두고 이 카드만 뺍니다', 'Leaves the session as is and removes this card');
-          wc.addEventListener('click', function () { act('/api/need', { aid: a.aid, answer: 'ok' }, wc); });
           // 덧붙여 말하기 — 고칠 것·더 시킬 것을 그 방에 보내면 같은 대화로 이어서 함(카드는 빠지고, 다시 끝나면 새 카드)
           var wn = el('button', 'btn', K('💬 덧붙여 말하기', '💬 Add a note'));
           wn.title = K('이 방에 덧붙일 말을 보냅니다 — 방이 같은 대화로 이어서 하고, 끝나면 다시 알려요', 'Sends a note to this session — it continues in the same conversation and tells you again when done');
           wn.setAttribute('aria-expanded', askOpen[ak] ? 'true' : 'false');
           wn.addEventListener('click', function () { askOpen[ak] = !askOpen[ak]; renderAgain(); if (askOpen[ak]) focusAsk(ak); });
-          bar.appendChild(wk); bar.appendChild(wn); bar.appendChild(wc);
+          var wr = ((lastData && lastData.rooms) || []).filter(function (x) { return x.id === a.room; })[0], wab = browseRoomBtn(wr);
+          bar.appendChild(wv); if (wab) bar.appendChild(wab); bar.appendChild(wk); bar.appendChild(wn);
           it.appendChild(bar);
           if (askOpen[ak]) it.appendChild(askForm(a, r, ak, false));
           wrap.appendChild(it); return;
@@ -5098,6 +5218,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       it.style.cssText = 'padding:8px 0;border-bottom:1px dashed var(--line);';
       it.appendChild(el('div', 'rname', '✓ ' + c.name));
       it.appendChild(el('div', 'rmeta', K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.id ? K(' · 방 번호 ', ' · session id ') + c.id : '')));
+      if (c.reviewed) it.appendChild(el('span', 'rmeta', '👀 ' + K('검수 ', 'Reviewed ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
       var first = (c.report || '').split('\n').filter(function (x) { return x.trim(); })[0] || '';
       if (first) it.appendChild(el('div', 'rmeta', first.slice(0, 160)));
       if (c.links && c.links.length) { var cl = linkList(c.links, 8); cl.style.marginTop = '6px'; it.appendChild(cl); }
@@ -5342,13 +5463,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   // 결과 안내: 방 상태가 바뀌면 알려 준다
   var prevStatus = null, watchSince = {};
   function notifyChanges(data) {
-    var now = {}; data.rooms.forEach(function (r) { if (r.kind === 'background' && r.id) now[r.id] = { c: r.status.code, n: r.name, perm: r.permission }; });
+    var now = {}; data.rooms.forEach(function (r) { if (r.kind === 'background' && r.id) now[r.id] = { c: r.status.code, n: r.name, perm: r.permission, pr: !!r.pendingReply, tw: !!r.status.todoWait }; });
     if (prevStatus) {
       var msgs = [];
       Object.keys(now).forEach(function (id) {
         var a = prevStatus[id], b = now[id];
         if (!a || a.c === b.c) return;
         if (a.c === 'waiting' && b.c === 'working') msgs.push(EN ? '✓ Delivered — «' + b.n + '» working again' : '✓ 전달됐습니다 — «' + b.n + '» 다시 일하는 중');
+        else if (b.c === 'done' && b.pr) return;   // «다 했어요» 뒤 이어서 할 일이 차례를 기다림 — 아직 안 끝남 (Fable 완료 검증 3)
+        else if (b.c === 'later' && b.tw) msgs.push(EN ? '👉 «' + b.n + '» waits for your to-do' : '👉 «' + b.n + '» 직접 할 일 진행중 — __OWNER__ 님이 하면 마무리');
         else if (b.c === 'done') msgs.push(EN ? '✅ «' + b.n + '» finished — check the result' : '✅ «' + b.n + '» 끝났습니다 — 결과를 확인하세요');
         else if (b.c === 'waiting') msgs.push(EN ? '⏸ «' + b.n + '» needs an answer' : '⏸ «' + b.n + '» 답이 필요합니다');
         else if (b.c === 'blocked') msgs.push(EN ? '❌ «' + b.n + '» is blocked' : '❌ «' + b.n + '» 막혔습니다');
@@ -5534,6 +5657,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       row.title = isOpen ? K('접기', 'Collapse') : K('누르면 보고 글·확인할 곳·그 방 대화를 봅니다', 'Click for the report, links and the conversation');
       var nm = el('span', 'rname'); nm.appendChild(document.createTextNode((isOpen ? '▾ ' : '▸ ') + '✓ ' + (pn[c.project] || c.project || '') + ' · ')); srchMark(nm, c.name || '', words); row.appendChild(nm);
       row.appendChild(el('span', 'rmeta', (c.addedBy ? addedByText(c.addedBy) + ' · ' : '') + K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.startedAt ? K(' · 시작 ', ' · started ') + fmt(c.startedAt) : '') + (c.id ? K(' · 방 ', ' · session ') + c.id : '')));
+      if (c.reviewed) row.appendChild(el('span', 'rmeta', '👀 ' + K('검수 ', 'Reviewed ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
       var rep = c.report || '';
       var sn = el('span', 'rmeta srch-snip');
       if (words.length) srchMark(sn, srchSnip(rep || c.name || '', words), words);
@@ -6369,7 +6493,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     notifyChanges(data);
     var raw = data; data = doneView(data);
     // 바뀐 게 없으면 다시 그리지 않는다 — 읽던 대화 위치가 튀지 않게
-    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, noticeOff, data.asks || [], data.fableWait || [], data.audits || [], data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
+    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, noticeOff, data.asks || [], data.fableWait || [], data.audits || [], data.browse || {}, data.browseBulk || {}, data.mac || null, data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
     if (sig === lastSig) {
       document.getElementById('sub').textContent = EN ? 'Updated ' + fmt(data.generatedAt) + (live && live.ok ? ' · live' : ' · auto-refresh every 3 s') : '마지막 갱신 ' + fmt(data.generatedAt) + (live && live.ok ? ' · 바뀌면 바로' : ' · 3초마다 자동 갱신');
       return;
@@ -6532,7 +6656,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     //
     var rvw = data.todoReview || [], drp = data.todoDropped || [];
     if (mine.length || rvw.length || drp.length || (TODO_TEAM && nowTeam.length)) {
-      var mb = el('div', 'mine-box'); mb.setAttribute('data-v', vsig([mine, rvw, drp, TODO_TEAM ? todoViewOf() : '']));
+      var mb = el('div', 'mine-box'); mb.setAttribute('data-v', vsig([mine, rvw, drp, TODO_TEAM ? todoViewOf() : '', lastData && lastData.browse, lastData && lastData.mac]));
       var nMy = nowTeam.filter(function (a) { return !a.sent && todoMineCard(a); }).length, nAllT = nowTeam.filter(function (a) { return !a.sent; }).length;
       mb.appendChild(foldHead('mine', TODO_TEAM ? K('직접 할 일 ' + nAllT + '개 · 내 것 ' + nMy + ' · 다른 사람 ' + (nAllT - nMy), 'To-dos: ' + nAllT + ' · mine ' + nMy + ' · others ' + (nAllT - nMy))
         : EN ? 'For __OWNER__ to do: ' + nMine : '__OWNER__ 님이 직접 할 일 ' + nMine + '개', '',
@@ -6554,6 +6678,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         cl.appendChild(cb);
         mb.appendChild(cl);
       }
+      if (OWN_NOW && lastData && lastData.browseOn && lastData.mac && lastData.mac.on) mb.appendChild(macBox(lastData.mac));   // 💻 맥 크롬 실행기 — 직접 할 일 칸 안(외부 계정 일을 맥 크롬으로)
       if (TODO_TEAM) mb.appendChild(todoFilterBar(nowTeam));
       if (mine.length) mb.appendChild(todoList(mine, rooms));
       else if (TODO_TEAM) mb.appendChild(el('div', 'mine-sub', K('이 거르기에 맞는 할 일이 없어요', 'No to-dos for this filter')));
@@ -6600,10 +6725,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var fwSid = {}; fwAll.forEach(function (f) { if (f.sessionId) fwSid[f.sessionId] = true; });
     // 대기열에 올라간 Fable 다시 받기는 «▶ 진행 중» 의 «⏭ 다음 차례» 줄로 — 여기엔 아직 Fable 이 닫혀 기다리는 것만
     var fw = fwAll.filter(function (f) { return f.status === 'waiting'; });
-    var later = rooms.filter(function (r) { return r.status.code === 'later' && !askRoom[r.id] && !fwSid[r.sessionId]; });
+    var later = rooms.filter(function (r) { return r.status.code === 'later' && !r.status.todoWait && !askRoom[r.id] && !fwSid[r.sessionId]; });
     var nLaterMine = laterMine.filter(function (a) { return !a.sent; }).length;
     if (later.length || laterAsks.length || fw.length || laterMine.length) {
-      var lb = el('div', 'later-box'); lb.setAttribute('data-v', vsig([later, laterAsks, fw, laterMine]));
+      var lb = el('div', 'later-box'); lb.setAttribute('data-v', vsig([later, laterAsks, fw, laterMine, lastData && lastData.browse, lastData && lastData.mac]));
       // «나중에 할 일» 이란 칸은 없앴다 — 멈춘 일은 다음 차례(대기열)로 들어가 «▶ 진행 중» 에 «⏭ 다음 차례» 로 보이고,
       //   여기엔 시작할 수 없는 조건(Fable 한도·아직 안 된 운영 배포)이 걸린 것만 남는다. 조건이 되면 상황판이 저절로 차례에 넣는다
       //
@@ -7030,6 +7155,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         obb.addEventListener('click', function () { bulkConfirm(fin, obb, p.key); });
         ob.appendChild(obb); card.appendChild(ob);
       }
+      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }   // 🤖 솔루션 단위 — 모두 AI 확인 · 모두 AI 에게 · AI 통과 완료 처리
       grid.appendChild(card);
     });
     patchInto(statLive, stat); patchInto(todoLive, todo); patchInto(sideLive, side); patchInto(ptLive, pt); patchInto(gridLive, grid);

@@ -264,3 +264,23 @@ test('작업방 완료 처리: 주인이면 배포 확인 목록에서 빠짐 ·
   // 이미 확인된 일을 다시 완료 처리해도 기록이 겹치지 않음
   assert.deepEqual(await board.checkByConfirm(owner, [['demo', SID(1)]], false), []);
 });
+
+test('배포 전 확인 — 직접 할 일 기다리는 🕓 방은 목록에 · 그 밖의 🕓 방은 아님', async () => {
+  const at = Date.now() + 60000;
+  const room = (sid, tw) => ({ project: 'demo', kind: 'background', sessionId: sid, id: sid.slice(0, 8), name: 'w' + sid.slice(6, 7), lastReport: '🕓 나중에 — 직접 할 일 «앱 ID 등록» 기다림', lastReportAt: at, cwd: '/nowhere', status: tw ? { code: 'later', todoWait: [{ tid: 't' }] } : { code: 'later' } });
+  const unc = board.uncheckedWork({ rooms: [room(SID(7), true), room(SID(8), false)], completed: [] }, board.loadState(), 'demo');
+  assert.deepEqual(unc.map((x) => x.sid), [SID(7)]);
+  await settle();
+});
+
+test('👀 검수함 — 배포 전 확인 목록에 표시만(빠지지 않음) · 검수 뒤 또 보고했으면 지난 검수', async () => {
+  const at = Date.now() + 120000;
+  const room = (sid) => ({ project: 'demo', kind: 'background', sessionId: sid, id: sid.slice(0, 8), name: 'v' + sid.slice(6, 7), lastReport: '✅ 완료 — 됨', lastReportAt: at, cwd: '/nowhere', status: { code: 'done' } });
+  const st = board.loadState();
+  st.reviewed = { [SID(5)]: { by: '__OWNER__', at: new Date(at + 1000).toISOString() }, [SID(6)]: { by: '__OWNER__', at: new Date(at - 1000).toISOString() } };
+  const unc = board.uncheckedWork({ rooms: [room(SID(5)), room(SID(6))], completed: [] }, st, 'demo');
+  assert.deepEqual(unc.map((x) => x.sid).sort(), [SID(5), SID(6)].sort(), '검수만으로는 빠지지 않음');
+  assert.equal(unc.find((x) => x.sid === SID(5)).reviewed.by, '__OWNER__');
+  assert.equal(unc.find((x) => x.sid === SID(6)).reviewed, undefined, '검수 뒤 또 보고 — 지난 검수');
+  await settle();
+});
