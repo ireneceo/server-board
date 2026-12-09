@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.51]
+
+- **🤖 AI screen test runs the full headless Chrome** — `bin/browse` now launches the regular Chromium build in headless mode (closer to real Chrome than the lighter headless shell; falls back to the shell if it is missing). `--mobile` results carry a note that this is Chrome emulating an iPhone, not Safari, and the test sessions are told to say «not Safari» for phone lines. Tip: install a colour emoji font on the server (`sudo apt install -y fonts-noto-color-emoji`) or emoji show as boxes in screenshots.
+
 ## [0.6.50]
 
 - **About the 🤖 and 💻 items below** — they need tools that are not part of this package yet: `bin/browse` (server Chrome) for every «🤖 AI screen test» item, and `bin/mac-jobs` + `bin/dev-chrome` (+ `bin/dev-chrome.ps1` for Windows) for «💻 My computer Chrome». Without them the buttons stay hidden and nothing else changes.
