@@ -128,18 +128,25 @@ test('할 일 묶음 · 맥 크롬 일 — 만들기(주인·AI) · 받아 가�
     assert.match(qs.find((q) => q.project === 'demo').task, /\/api\/mac-jobs/);
     assert.equal((await req('/api/todo-try-all', {}, 'terminal')).code, 400, '다시 누르면 맡긴 카드는 빠짐');
     // 맥 일 — AI 방이 만듦
-    r = await req('/api/mac-jobs', { tid: 'todom1', plan: '1. 앱 만들기 화면' }, 'agent');
+    r = await req('/api/mac-jobs', { tid: 'todom1', plan: '1. 앱 만들기 화면', room: 'abcd1234' }, 'agent');
     assert.equal(r.code, 200, JSON.stringify(r.j));
     assert.equal((await req('/api/mac-jobs', { tid: 'todom1' }, 'agent')).code, 409, '같은 카드 두 번 안 됨');
     assert.equal((await req('/api/mac-jobs/next', {}, 'agent')).code, 403, 'AI 방은 받아 가지 못함');
     assert.equal((await req('/api/mac-jobs/next', {}, 'tunnel')).code === 200, false, '브라우저 통로도 안 됨');
     r = await req('/api/mac-jobs/next', {}, 'terminal');
     assert.equal(r.code, 200); assert.equal(r.j.job.sites[0], 'developers.facebook.com'); assert.match(r.j.job.prompt, /1\. 앱 만들기 화면/);
+    assert.equal(r.j.job.from, 'AI abcd1234', '승인 화면에 올린 곳 (Fable 꼭 고칠 것 ①)'); assert.equal(r.j.job.plan, '1. 앱 만들기 화면', '승인 화면에 순서 전문');
     assert.equal((await req('/api/mac-jobs/next', {}, 'terminal')).j.job, null, '하나씩');
     r = await req('/api/mac-jobs/done', { mid: r.j.job.mid, state: 'held', result: '⏸ 2단계 인증 필요\n키 sk_live_ABCDEFGH12345678' }, 'terminal');
     assert.equal(r.code, 200);
     const j = Object.values(board.loadState().macJobs)[0];
     assert.equal(j.state, 'held'); assert.doesNotMatch(j.result, /sk_live/);
+    // 팀원이 맡은 카드는 주인 컴퓨터 크롬으로 못 감 (Fable 꼭 고칠 것 ②)
+    board.setTeamForTest({ members: [{ user: 'mem', name: '팀원', role: 'member', projects: ['demo'] }] });
+    { const s2 = board.loadState(); s2.asks.todom3 = { aid: 'todom3', kind: 'todo', project: 'demo', title: '팀원 일', steps: ['x'], links: [], terminal: [], createdAt: new Date().toISOString() }; s2.todoAssign = { todom3: { user: 'mem', by: '주인', at: 'x' } }; board.saveState(s2); }
+    r = await req('/api/mac-jobs', { tid: 'todom3' }, 'terminal');
+    assert.equal(r.code, 400, JSON.stringify(r.j)); assert.match(r.j.message, /팀원 님이 맡은 카드/);
+    board.setTeamForTest({});
     assert.equal((await req('/api/mac-runner', { off: true }, 'agent')).code, 403);
     assert.equal((await req('/api/mac-runner', { off: true }, 'terminal')).code, 200);
     assert.equal((await req('/api/mac-jobs/set', { mid: j.mid, state: 'wait' }, 'terminal')).code, 200);

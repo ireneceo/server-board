@@ -237,8 +237,9 @@ test('받을 알림 — 정하지 않았으면 «내가 할 것만»(끝남 끔)
   assert.deepEqual(k, { ask: true, waiting: true, blocked: true, done: false });
   assert.equal(Object.values(k).every(Boolean), false);   // notifyAll 아님
   assert.equal(board.notifyWanted('done', 'r1', k, {}), false);
-  assert.equal(board.notifyWanted('done', 'r1', k, { r1: 'all' }), true);   // 이 일만 «끝나도 알림»
-  assert.equal(board.notifyWanted('ask', 'r1', k, { r1: 'off' }), false);
+  assert.equal(board.notifyWanted('done', 'r1', k, { r1: 'all' }), true);   // 이 일만 «끝나면 알리기»
+  assert.equal(board.notifyWanted('ask', 'r1', k, { r1: 'off' }), true);
+  assert.equal(board.notifyWanted('blocked', 'r1', { ...k, blocked: false }, { r1: 'all' }), false);   // «끝나면 알리기» 는 끝남만 더함
 });
 
 test('휴대폰 알림 받는 곳 — 마지막 기기를 휴대폰 회사가 버리면(410) «받는 곳 없음» 과 그때를 남김 · 다시 받으면 지움 (2026-12-07)', async () => {
@@ -281,6 +282,31 @@ test('끝남 카드 — 만들기 · 같은 방은 하나 · 다시 일하거나
   assert.equal(ok.ok, true); assert.equal(Object.keys(st.asks).length, 0);
 });
 
+test('끝남 카드 — AI 화면 테스트 중엔 목록에서 빠짐 · 문제면 결과 달고 다시 올라옴(알림) · 다 통과(AI 봤어요)면 카드 빠짐', () => {
+  const base = () => board.loadState();
+  const r = { kind: 'background', id: 'abcd5678', sessionId: 's-ai', name: 'AI 시험 방', project: 'server', status: { code: 'done' }, lastReport: '✅ 완료 — 끝\n- http://localhost:8800 — 카드', links: [] };
+  const chk = { kind: 'background', id: 'cc001122', sessionId: 's-chk', name: '🤖 브라우저 확인: AI 시험 방', project: 'server', status: { code: 'working' }, lastReport: '' };
+  const ids = (st, rooms) => board.collectAsks([], rooms, st).filter((a) => a.watch).map((a) => a.room);
+  for (const kind of ['problem', 'pass']) {
+    const st = base(); st.asks = {}; st.completed = {}; st.queue = []; st.reviewed = {};
+    const aid = board.doneWatchMake(st, r);
+    const at = new Date(Date.now() - 60000).toISOString();
+    st.browseJobs = { 's-ai': { kind: 'check', qid: 'q1', project: 'server', at, n: 1 } };
+    st.qStarted = { q1: { id: 'cc001122', at } };
+    assert.deepEqual(ids(st, [r, chk]), []);                       // 테스트 중 — 목록에서 빠짐
+    assert.ok(st.asks[aid].aiHold);
+    assert.deepEqual(ids(st, [r, { ...chk, status: { code: 'waiting' } }]), []);   // 확인 방이 묻는 중 — 아직 빠짐
+    st.browseJobs['s-ai'].result = kind === 'pass' ? { pass: 1, problem: 0, unseen: 0, of: 1, at: new Date().toISOString(), auto: true } : { pass: 0, problem: 1, unseen: 0, of: 1, at: new Date().toISOString() };
+    if (kind === 'pass') st.reviewed['s-ai'] = { ai: true, at: new Date().toISOString() };
+    const done = { ...chk, status: { code: 'done' }, lastReport: '✅ 완료' };
+    if (kind === 'pass') { assert.deepEqual(ids(st, [r, done]), []); assert.equal(st.asks[aid], undefined); }
+    else {
+      assert.deepEqual(ids(st, [r, done]), ['abcd5678']);
+      assert.equal(st.asks[aid].aiBack.problem, 1); assert.equal(st.asks[aid].aiNotify, true); assert.equal(st.asks[aid].aiHold, undefined);
+    }
+  }
+});
+
 test('끝남 카드 — 이 차례 보고 전문(본 보고 + 덧붙인 보고) · 링크는 본 보고에서도', () => {
   const cwd = '/tmp/donewatch-proj', sid = 'dw-sess-1';
   const file = board.transcriptPath(cwd, sid);
@@ -307,7 +333,7 @@ test('끝남 카드 — 이 차례 보고 전문(본 보고 + 덧붙인 보고) 
   assert.match(a.report, /왜\?/); assert.match(a.report, /덧붙임: ✅ 완료 — Fable 확인 장치/);   // 덧붙인 보고는 첫 줄만
   assert.doesNotMatch(a.report, /옛 차례/);
   assert.equal(a.links.length, 1); assert.match(a.links[0].url, /dev\.workapp\.kr/);
-  assert.match(a.recommend, /봤어요\(검수\)/); assert.match(a.recommend, /완료 처리/); assert.match(a.recommend, /덧붙여 말하기/);
+  assert.match(a.recommend, /«👀 봤어요»/); assert.doesNotMatch(a.recommend, /검수/); assert.match(a.recommend, /완료 처리/); assert.match(a.recommend, /덧붙여 말하기/);
   assert.equal(a.fillV, 4);
   assert.ok(a.summary && Array.isArray(a.summary.items));
 });

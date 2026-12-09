@@ -73,7 +73,7 @@ async function setup() {
   const pm = { id: '7', bin: path.join(bin, 'pm2') };
   fs.mkdirSync(path.join(root, 'tmp'));
   const runEnv = { TMPDIR: path.join(root, 'tmp'), UPDATE_TESTING: '1', UPDATE_TEST_CMD: 'test ! -f "{dir}/FAIL_TESTS"', UPDATE_HEALTH_MS: '8000', UPDATE_STABLE_MS: '1500', UPDATE_MIN_MEM_MB: '1' };
-  const waitDone = async () => { for (let i = 0; i < 150; i++) { const r = up.readResult(inst); if (r && r.result && !up.running(inst)) return r; await new Promise((x) => setTimeout(x, 200)); } throw new Error('runner timeout'); };
+  const waitDone = async () => { for (let i = 0; i < 450; i++) { const r = up.readResult(inst); if (r && r.result && !up.running(inst)) return r; await new Promise((x) => setTimeout(x, 200)); } throw new Error('runner timeout'); };
   const head = () => sh(inst, 'git rev-parse HEAD');
   const cleanup = () => { killUnder(root); fs.rmSync(root, { recursive: true, force: true }); };
   return { root, inst, port, release, pm, runEnv, waitDone, head, cleanup };

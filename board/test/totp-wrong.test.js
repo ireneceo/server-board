@@ -67,7 +67,7 @@ test('시계 5분 빠름 → 로그인 글은 일반 글과 똑같음(곧 맞을
     assert.equal(ui.totpFails, 0); assert.equal(ui.locked, false);
     assert.notEqual(secret2, secret);
     await new Promise((r) => setTimeout(r, 10));
-    const good = await login(auth.totpNow(secret2, Date.now() + 31e3));   // 등록에 쓴 칸 다음 칸
+    const good = await login(auth.totpNow(secret2, (Math.floor(Date.now() / 30e3) + 1) * 30e3 + 1000));   // 등록에 쓴 칸 다음 칸
     assert.equal(good.code, 200, JSON.stringify(good.j));
   } finally { board.server.close(); }
 });

@@ -83,3 +83,13 @@ test('묻기 → 답 → 이어서 → 마지막 보고로 셈', async () => {
     assert.deepEqual([res2.pass, res2.problem, res2.again], [1, 1, true]);
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); delete process.env.FAKE_AGENTS; board.resetAgentsCache(); }
 });
+
+test('보고 내용 대조 — 다름은 문제로 셈 · 최대 5개', () => {
+  const rep = '✅ 완료\n결과표:\n- 1 | 통과 | https://dev.demo.test/a | a.png\n- 2 | 통과 | https://dev.demo.test/b | b.png\n- 대조 | 맞음 | 목록 3개 보임 | a.png\n- 대조 | 다름 | 저장 누르면 알림 | b.png | 알림 없음\n- claim | can\'t tell | 메일 발송 | - | 발송 안 누름';
+  const t = board.browseTally(rep, 2);
+  assert.deepEqual(t.fact, { ok: 1, diff: 1, na: 1 });
+  assert.equal(t.pass, 2); assert.equal(t.problem, 1, '다름 1 → 문제 1');
+  const many = Array.from({ length: 8 }, () => '- 대조 | 맞음 | x | -').join('\n');
+  assert.equal(board.browseTally('- 1 | 통과 | u\n' + many, 1).fact.ok, 5, '최대 5개');
+  assert.equal(board.browseTally('- 1 | 통과 | u', 1).fact, undefined, '대조 줄 없으면 예전 모양');
+});
