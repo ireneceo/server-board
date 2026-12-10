@@ -34,19 +34,19 @@ test('묻기 → 답 → 이어서 → 마지막 보고로 셈', async () => {
   });
   try {
     await board.buildBoard();
-    // ① 주인이 «AI 브라우저 확인» → 일 글에 소통 규칙(묻는 주소·⏸·답 오면 결과표 전체로 다시)
+    // ① 주인이 «AI 테스트» → 일 글에 소통 규칙(묻는 주소·⏸·답 오면 결과표 전체로 다시)
     let r = await req('/api/browse-check', { room: 'cafe0001', sessionId: SO }, 'terminal');
     assert.equal(r.code, 200, JSON.stringify(r.j));
     let st = board.loadState();
     const q = st.queue.find((x) => x.ref === 'browsecheck:' + SO);
     assert.match(q.task, /\/api\/asks <<EOF/); assert.match(q.task, /"room":"\$\(basename "\$CLAUDE_JOB_DIR"\)"/);
-    assert.match(q.task, /⏸ 답 필요 — 브라우저 확인 중 질문/); assert.match(q.task, /결과표 전체로 다시 보고/);
+    assert.match(q.task, /⏸ 답 필요 — AI 테스트 중 질문/); assert.match(q.task, /결과표 전체로 다시 보고/);
     assert.doesNotMatch(q.task, /비밀번호·인증 코드를 묻/, '비밀번호는 묻지 않는다는 쪽만');
     // ② 확인 방 cafe0002 가 시작 → 한 줄은 보고 한 줄은 막혀 질문 올림(⏸)
     st.qStarted = st.qStarted || {}; st.qStarted[q.qid] = { id: 'cafe0002', at: new Date(Date.now() - 70000).toISOString() };
     st.queue = st.queue.filter((x) => x.qid !== q.qid); board.saveState(st);
-    turn(SC, [['u', q.task, 70000], ['a', '⏸ 답 필요 — 브라우저 확인 중 질문\n결과표:\n- 1 | 통과 | https://dev.demo.test/print | a.png\n- 2 | 못 봄 | https://dev.demo.test/print/log | - | 답 기다림\n\n**기록 화면은 어느 매장 데이터로 볼까요?**', 60000]]);
-    agents.push({ id: 'cafe0002', kind: 'background', sessionId: SC, cwd, name: '🤖 브라우저 확인: 프린터 상태 화면', status: 'idle', startedAt: 2 });
+    turn(SC, [['u', q.task, 70000], ['a', '⏸ 답 필요 — AI 테스트 중 질문\n결과표:\n- 1 | 통과 | https://dev.demo.test/print | a.png | 화면 보임\n- 2 | 못 봄 | https://dev.demo.test/print/log | - | 답 기다림\n\n**기록 화면은 어느 매장 데이터로 볼까요?**', 60000]]);
+    agents.push({ id: 'cafe0002', kind: 'background', sessionId: SC, cwd, name: '🤖 AI 테스트: 프린터 상태 화면', status: 'idle', startedAt: 2 });
     process.env.FAKE_AGENTS = JSON.stringify(agents); board.resetAgentsCache();
     r = await req('/api/asks', { room: 'cafe0002', title: '기록 화면 매장', question: '시험 매장이 둘이에요. **기록 화면은 어느 매장 데이터로 볼까요?**', recommend: '매장 2' }, 'agent');
     assert.equal(r.code, 200, '확인 방이 질문을 올림 ' + JSON.stringify(r.j));
@@ -66,8 +66,8 @@ test('묻기 → 답 → 이어서 → 마지막 보고로 셈', async () => {
     assert.ok(sent || log || /이어서 일합니다/.test(r.j.message), '답이 그 방으로 감(대기열 이어하기 또는 바로 전달) ' + JSON.stringify(r.j));
     assert.ok(!(st.queue || []).some((x) => x.resumeSessionId === SC && board.needsCheck(x)), '이어하기는 «시작 전 선검사» 를 안 거침');
     // ④ 그 방이 답을 받아 남은 줄 확인 → 결과표 전체로 마지막 보고(✅)
-    turn(SC, [['u', q.task, 70000], ['a', '⏸ 답 필요 — 브라우저 확인 중 질문\n- 1 | 통과 | u1 | a.png\n- 2 | 못 봄 | u2 | - | 답 기다림', 60000], ['u', '매장 2 로 봐 주세요', 30000],
-      ['a', '✅ 완료 — 브라우저 확인 통과 2/2\n결과표:\n- 1 | 통과 | https://dev.demo.test/print | a.png\n- 2 | 통과 | https://dev.demo.test/print/log | b.png', 10000]]);
+    turn(SC, [['u', q.task, 70000], ['a', '⏸ 답 필요 — AI 테스트 중 질문\n- 1 | 통과 | u1 | a.png | 화면 보임\n- 2 | 못 봄 | u2 | - | 답 기다림', 60000], ['u', '매장 2 로 봐 주세요', 30000],
+      ['a', '✅ 완료 — AI 테스트 통과 2/2\n결과표:\n- 1 | 통과 | https://dev.demo.test/print | a.png | 화면 보임\n- 2 | 통과 | https://dev.demo.test/print/log | b.png | 화면 보임', 10000]]);
     board.resetAgentsCache();
     d = await board.buildBoard();
     const res = board.loadState().browseJobs[SO].result;
@@ -76,7 +76,7 @@ test('묻기 → 답 → 이어서 → 마지막 보고로 셈', async () => {
     assert.ok(res.noAuto && res.noAuto.some((w) => /^shots/.test(w)), '사진이 없으면 AI 검수는 안 함');
     assert.match(d.browse[SO].state, /done|off/);
     // ⑤ 또 묻고 답받아 다시 보고하면 다시 셈(나중 보고가 이김)
-    turn(SC, [['u', q.task, 70000], ['a', '✅ 완료 — 2/2', 10000], ['u', '로그 화면 한 번 더', 5000], ['a', '✅ 완료 — 브라우저 확인\n- 1 | 통과 | u1 | a.png\n- 2 | 문제 | u2 | b.png | 날짜가 비어 있음', 1000]]);
+    turn(SC, [['u', q.task, 70000], ['a', '✅ 완료 — 2/2', 10000], ['u', '로그 화면 한 번 더', 5000], ['a', '✅ 완료 — AI 테스트\n- 1 | 통과 | u1 | a.png | 화면 보임\n- 2 | 문제 | u2 | b.png | 날짜가 비어 있음', 1000]]);
     board.resetAgentsCache();
     await board.buildBoard();
     const res2 = board.loadState().browseJobs[SO].result;
@@ -85,11 +85,11 @@ test('묻기 → 답 → 이어서 → 마지막 보고로 셈', async () => {
 });
 
 test('보고 내용 대조 — 다름은 문제로 셈 · 최대 5개', () => {
-  const rep = '✅ 완료\n결과표:\n- 1 | 통과 | https://dev.demo.test/a | a.png\n- 2 | 통과 | https://dev.demo.test/b | b.png\n- 대조 | 맞음 | 목록 3개 보임 | a.png\n- 대조 | 다름 | 저장 누르면 알림 | b.png | 알림 없음\n- claim | can\'t tell | 메일 발송 | - | 발송 안 누름';
+  const rep = '✅ 완료\n결과표:\n- 1 | 통과 | https://dev.demo.test/a | a.png | 화면 보임\n- 2 | 통과 | https://dev.demo.test/b | b.png | 화면 보임\n- 대조 | 맞음 | 목록 3개 보임 | a.png\n- 대조 | 다름 | 저장 누르면 알림 | b.png | 알림 없음\n- claim | can\'t tell | 메일 발송 | - | 발송 안 누름';
   const t = board.browseTally(rep, 2);
   assert.deepEqual(t.fact, { ok: 1, diff: 1, na: 1 });
   assert.equal(t.pass, 2); assert.equal(t.problem, 1, '다름 1 → 문제 1');
   const many = Array.from({ length: 8 }, () => '- 대조 | 맞음 | x | -').join('\n');
-  assert.equal(board.browseTally('- 1 | 통과 | u\n' + many, 1).fact.ok, 5, '최대 5개');
-  assert.equal(board.browseTally('- 1 | 통과 | u', 1).fact, undefined, '대조 줄 없으면 예전 모양');
+  assert.equal(board.browseTally('- 1 | 통과 | u | x.png | 화면 보임\n' + many, 1).fact.ok, 5, '최대 5개');
+  assert.equal(board.browseTally('- 1 | 통과 | u | x.png | 화면 보임', 1).fact, undefined, '대조 줄 없으면 예전 모양');
 });

@@ -20,7 +20,7 @@ const sid = (n) => 'bbbb' + String(n).padStart(4, '0') + '-0000-0000-0000-000000
 const rid = (n) => 'beef' + String(n).padStart(4, '0');
 
 test('항목 블록 자르기 · 묶음 자르기', () => {
-  const rep = '✅ 완료\n## 항목 1 | 방 x\n- 1 | 통과 | a\n## **항목 2** | 방 y\n- 1 | 문제 | b\n- 2 | 통과 | c\n## item 3\n- 1 | pass | d';
+  const rep = '✅ 완료\n## 항목 1 | 방 x\n- 1 | 통과 | a | x.png | 화면 보임\n## **항목 2** | 방 y\n- 1 | 문제 | b\n- 2 | 통과 | c | x.png | 화면 보임\n## item 3\n- 1 | pass | d | x.png | 화면 보임';
   assert.deepEqual(board.browseTally(board.browseBlock(rep, 1), 1), { pass: 1, problem: 0, unseen: 0, rows: 1 });
   assert.deepEqual(board.browseTally(board.browseBlock(rep, 2), 2), { pass: 1, problem: 1, unseen: 0, rows: 2 });
   assert.deepEqual(board.browseTally(board.browseBlock(rep, 3), 1), { pass: 1, problem: 0, unseen: 0, rows: 1 });
@@ -42,7 +42,7 @@ test('묶음 주소 — 주인만 · 솔루션마다 · 확인 방 자신은 뺌
   const cwd = path.join(sb.root, 'proj');
   const agents = [];
   for (let i = 1; i <= 6; i++) agents.push({ id: rid(i), kind: 'background', sessionId: sid(i), cwd, name: '일 ' + i, status: 'idle', startedAt: 1 });
-  agents.push({ id: rid(9), kind: 'background', sessionId: sid(9), cwd, name: '🤖 브라우저 확인: 옛것', status: 'idle', startedAt: 1 });
+  agents.push({ id: rid(9), kind: 'background', sessionId: sid(9), cwd, name: '🤖 AI 테스트: 옛것', status: 'idle', startedAt: 1 });
   process.env.FAKE_AGENTS = JSON.stringify(agents);
   // 방 보고(✅ + 확인할 곳) 를 대화 기록으로
   for (const a of agents) {
@@ -83,7 +83,7 @@ test('묶음 주소 — 주인만 · 솔루션마다 · 확인 방 자신은 뺌
     const shots = path.join(sb.home, '.claude', 'jobs', 'beef0100', 'shots'); fs.mkdirSync(shots, { recursive: true });
     for (let i = 0; i < 10; i++) fs.writeFileSync(path.join(shots, i + '.png'), 'x');
     const keys = Object.entries(st.browseJobs).filter(([, v]) => v.qid === qs[0].qid).sort((a, b) => a[1].b - b[1].b).map(([k]) => k);
-    const rep = '✅ 완료 — 묶음\n' + keys.map((k, i) => '## 항목 ' + (i + 1) + ' | 방 x\n- 1 | ' + (i === 1 ? '문제' : '통과') + ' | u | s.png').join('\n');
+    const rep = '✅ 완료 — 묶음\n' + keys.map((k, i) => '## 항목 ' + (i + 1) + ' | 방 x\n- 1 | ' + (i === 1 ? '문제' : '통과') + ' | u | s.png' + (i === 1 ? '' : ' | 화면 보임')).join('\n');
     const rooms = keys.map((k) => ({ sessionId: k, name: '일', lastReport: data.rooms.find((x) => x.sessionId === k).lastReport }))
       .concat([{ id: 'beef0100', status: { code: 'done' }, lastReport: rep, lastReportAt: Date.now() }]);
     const s2 = board.browseSettle(rooms);
@@ -93,6 +93,33 @@ test('묶음 주소 — 주인만 · 솔루션마다 · 확인 방 자신은 뺌
     assert.ok(!s2.reviewed[keys[1]], '문제 → 검수 안 함');
     assert.equal(board.browseSettle(rooms), null, '한 번만 셈');
     assert.equal(board.browseView(s2, rooms)[keys[0]].tally.auto, true);
+    assert.ok(!s2.browseJobs[keys[0]].result.doneWant, '설정 꺼짐 → 완료 처리 안 함');
+    assert.equal(await board.browseAutoDoneTick(), 0);
+    board.setTeamForTest({ browseAutoDone: true, deployConfirm: ['demo'] });
+    try {
+      const sa = board.loadState();
+      for (const k of [keys[0], keys[3]]) { delete sa.browseJobs[k].result; delete sa.reviewed[k]; }
+      delete sa.browseJobs[keys[1]].result;
+      sa.queue.push({ qid: 'resume1', project: 'demo', resumeSessionId: keys[3], task: '답 이어서', createdAt: new Date().toISOString() });   // keys[3] 은 이어서 할 답이 있음
+      board.saveState(sa);
+      const sb2 = board.browseSettle(rooms);
+      assert.ok(sb2.browseJobs[keys[0]].result.doneWant && sb2.browseJobs[keys[3]].result.doneWant, '다 통과 → 완료 처리 대상');
+      assert.ok(!sb2.browseJobs[keys[1]].result.doneWant, '문제 → 대상 아님');
+      board.resetAgentsCache();
+      assert.equal(await board.browseAutoDoneTick(), 1, '하나만 완료 처리');
+      const sc = board.loadState();
+      assert.ok(sc.completed[keys[0]] && sc.completed[keys[0]].autoDone, '완료 목록 + AI 표시');
+      assert.ok(sc.browseJobs[keys[0]].result.doneAt);
+      assert.ok(!sc.completed[keys[1]], '문제 난 일은 그대로');
+      assert.ok(!sc.completed[keys[3]] && !sc.browseJobs[keys[3]].result.doneSkip, '이어서 할 답이 있으면 기다림');
+      assert.ok(!(sc.deployChecked || {})[keys[0]], '배포 전 확인은 사람 몫 — 기록 안 함');
+      assert.equal(await board.browseAutoDoneTick(), 0, '두 번 하지 않음');
+      // 설정을 끄면 남은 것도 하지 않음
+      board.setTeamForTest({ browseAutoDone: false });
+      sc.queue = sc.queue.filter((q) => q.qid !== 'resume1'); board.saveState(sc);
+      assert.equal(await board.browseAutoDoneTick(), 0);
+      assert.equal(board.loadState().browseJobs[keys[3]].result.doneSkip, 'setting-off');
+    } finally { board.setTeamForTest({}); }
     // 원래 보고가 바뀌었으면 AI 검수 안 함
     const st3 = board.loadState(); const k5 = keys[2];
     delete st3.browseJobs[k5].result; delete st3.reviewed[k5]; board.saveState(st3);

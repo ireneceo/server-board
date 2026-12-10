@@ -282,10 +282,10 @@ test('끝남 카드 — 만들기 · 같은 방은 하나 · 다시 일하거나
   assert.equal(ok.ok, true); assert.equal(Object.keys(st.asks).length, 0);
 });
 
-test('끝남 카드 — AI 화면 테스트 중엔 목록에서 빠짐 · 문제면 결과 달고 다시 올라옴(알림) · 다 통과(AI 봤어요)면 카드 빠짐', () => {
+test('끝남 카드 — AI 테스트 중엔 목록에서 빠짐 · 문제면 결과 달고 다시 올라옴(알림) · 다 통과(AI 봤어요)면 카드 빠짐', () => {
   const base = () => board.loadState();
   const r = { kind: 'background', id: 'abcd5678', sessionId: 's-ai', name: 'AI 시험 방', project: 'server', status: { code: 'done' }, lastReport: '✅ 완료 — 끝\n- http://localhost:8800 — 카드', links: [] };
-  const chk = { kind: 'background', id: 'cc001122', sessionId: 's-chk', name: '🤖 브라우저 확인: AI 시험 방', project: 'server', status: { code: 'working' }, lastReport: '' };
+  const chk = { kind: 'background', id: 'cc001122', sessionId: 's-chk', name: '🤖 AI 테스트: AI 시험 방', project: 'server', status: { code: 'working' }, lastReport: '' };
   const ids = (st, rooms) => board.collectAsks([], rooms, st).filter((a) => a.watch).map((a) => a.room);
   for (const kind of ['problem', 'pass']) {
     const st = base(); st.asks = {}; st.completed = {}; st.queue = []; st.reviewed = {};

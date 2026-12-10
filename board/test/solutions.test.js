@@ -100,6 +100,15 @@ test('솔루션 넣기·검사·고치기·준비·빼기', async () => {
     assert.equal((await call('GET', '/api/solutions', 'terminal')).j.list.find((x) => x.key === 'shop').prodUrl, 'https://shop.example');
     r = await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', prodUrl: '' });
     assert.equal('prodUrl' in readPJ().find((p) => p.key === 'shop'), false, '비우면 칸 지움');
+    // 🤖 주요 화면 — 개발 주소 안만 · 5개까지 · 비우면 칸 지움 (BROWSE_PLAN 9절 A5)
+    assert.equal((await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', mainScreens: 'https://evil.example/x' })).code, 400, '다른 주소 거절');
+    assert.equal((await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', mainScreens: [1, 2, 3, 4, 5, 6].map((i) => 'https://dev.shop.example/' + i).join('\n') })).code, 400, '6개 거절');
+    r = await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', mainScreens: 'https://dev.shop.example/\nhttps://dev.shop.example/orders' });
+    assert.equal(r.code, 200, JSON.stringify(r.j));
+    assert.deepEqual(readPJ().find((p) => p.key === 'shop').mainScreens, ['https://dev.shop.example/', 'https://dev.shop.example/orders']);
+    assert.deepEqual((await call('GET', '/api/solutions', 'terminal')).j.list.find((x) => x.key === 'shop').mainScreens.length, 2);
+    await call('POST', '/api/solutions/edit', 'terminal', { key: 'shop', mainScreens: '' });
+    assert.equal('mainScreens' in readPJ().find((p) => p.key === 'shop'), false, '비우면 칸 지움');
 
     // 준비 — 폴더 허락 전엔 거절 · 허락 뒤 대기열(상황판 머리말 · 주인 값은 자료로)
     r = await call('POST', '/api/solutions/prep', 'terminal', { key: 'shop' });

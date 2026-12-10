@@ -88,5 +88,8 @@ test('넣은 일 — 계정별 «승인 없이 바로»·«승인 뒤» 가 팀 
     board.setTeamForTest({ approval: false, memberAnswers: 'own', members: [{ user: 'kim', name: '김', role: 'member', projects: ['demo'], approval: 'on' }] });
     const k2 = await as('kim', '/api/rooms', { project: 'demo', task: '김의 일 2', queue: true });
     assert.ok(k2[1].proposal, '팀 기본이 «바로» 여도 이 사람만 «승인 뒤» → 제안');
+    board.setTeamForTest({ approval: true, smallDirect: true, memberAnswers: 'own', members: [{ user: 'kim', name: '김', role: 'member', projects: ['demo'] }] });
+    const k3 = await as('kim', '/api/rooms', { project: 'demo', task: '김의 소규모 일', queue: true, small: true });
+    assert.equal(k3[0], 200, JSON.stringify(k3[1])); assert.ok(k3[1].proposal, 'small:true 여도 제안');
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); }
 });

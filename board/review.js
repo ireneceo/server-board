@@ -137,7 +137,26 @@ function grade(o) {
     }
     if (w && (code || ed.db || ed.opaque || ed.act || !ed.lines)) why.push('word:' + w[1]);
   }
-  return { need: why.length > 0, why: why.slice(0, 4) };
+  if (o.front) {
+    const fw = [];
+    if (!ed) fw.push('direct-unverified');
+    else {
+      const sc = require('./front-scope'), cfg = { dir: o.dir, paths: o.front.paths || [] };
+      for (const f of ed.files) {
+        if (/\/\.claude\/jobs\/[0-9a-f]{8}\/tmp\//.test(f)) continue;   // 방 자신의 임시 메모
+        const r = sc.check(cfg, f, o.dir);
+        if (!r.ok) { fw.push('out-of-scope:' + String(r.rel || f).slice(0, 80)); break; }
+      }
+      if (ed.db) fw.push('out-of-scope:db-command');
+      if (ed.lines) {
+        let hooked = false;
+        try { hooked = fs.readFileSync(o.front.hookLog, 'utf8').split('\n').some((l) => l && (!o.front.sid || l.includes('"sid":"' + o.front.sid))); } catch (_) { /* 기록 없음 */ }
+        if (!hooked) fw.push('direct-unverified');
+      }
+    }
+    why.unshift(...fw, 'direct');
+  }
+  return { need: why.length > 0, why: why.slice(0, 5) };
 }
 
 /** 대화 기록 파일 찾기 — 방 폴더 이름 규칙(transcriptPath) 먼저, 없으면 모든 프로젝트 폴더에서 같은 이름 */

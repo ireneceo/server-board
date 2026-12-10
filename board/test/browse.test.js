@@ -19,17 +19,17 @@ fs.writeFileSync(pj, JSON.stringify([
 ]));
 
 test('결과표 셈 — 줄 하나라도 못 봤으면 통과가 아님', () => {
-  const t = board.browseTally('✅ 완료\n결과표:\n- 1 | 통과 | https://a | d.png\n- **2** | 문제 | https://b\n- 3 | 못 봄 | https://c | - | 실기기\n- 4 | pass | x |');
+  const t = board.browseTally('✅ 완료\n결과표:\n- 1 | 통과 | https://a | d.png | 화면 보임\n- **2** | 문제 | https://b\n- 3 | 못 봄 | https://c | - | 실기기\n- 4 | pass | x | x.png | 화면 보임');
   assert.deepEqual(t, { pass: 2, problem: 1, unseen: 1, rows: 4 });
 });
 
 test('결과표 — 같은 번호 두 번은 한 줄 · 안 나온 번호는 못 봄 · 가장 나쁜 결과', () => {
-  assert.deepEqual(board.browseTally('- 1 | 통과 | a\n- 1 | 통과 | a 휴대폰\n- 2 | 통과 | b', 3), { pass: 2, problem: 0, unseen: 1, rows: 2 });
-  assert.deepEqual(board.browseTally('- 1 | 통과 | a\n- 1 | 문제 | a 휴대폰\n- 9 | 통과 | 범위 밖', 1), { pass: 0, problem: 1, unseen: 0, rows: 1 });
+  assert.deepEqual(board.browseTally('- 1 | 통과 | a | x.png | 화면 보임\n- 1 | 통과 | a 휴대폰 | x.png | 화면 보임\n- 2 | 통과 | b | x.png | 화면 보임', 3), { pass: 2, problem: 0, unseen: 1, rows: 2 });
+  assert.deepEqual(board.browseTally('- 1 | 통과 | a | x.png | 화면 보임\n- 1 | 문제 | a 휴대폰\n- 9 | 통과 | 범위 밖 | x.png | 화면 보임', 1), { pass: 0, problem: 1, unseen: 0, rows: 1 });
 });
 
 test('결과표 — 별표 섞인 줄도 읽음', () => {
-  const t = board.browseTally('- 1 | 통과 | a\n- 2 | **문제** | b\n- 3 | not seen | c');
+  const t = board.browseTally('- 1 | 통과 | a | x.png | 화면 보임\n- 2 | **문제** | b\n- 3 | not seen | c');
   assert.deepEqual(t, { pass: 1, problem: 1, unseen: 1, rows: 3 });
 });
 
@@ -104,7 +104,7 @@ test('주소·버튼', async () => {
     // 끝난 확인 방 → 셈이 붙음(일부만 봄)
     s2.qStarted = s2.qStarted || {}; s2.qStarted[v[S2] && s2.browseJobs[S2].qid] = { id: 'c0ffee03' };
     s2.queue = s2.queue.filter((x) => x.ref !== 'browsecheck:' + S2);
-    const v2 = board.browseView(s2, [{ id: 'c0ffee03', status: { code: 'done' }, lastReport: '✅ 완료 — 브라우저 확인\n- 1 | 통과 | a | x.png\n- 2 | 못 봄 | b | - | 로그인' }]);
+    const v2 = board.browseView(s2, [{ id: 'c0ffee03', status: { code: 'done' }, lastReport: '✅ 완료 — AI 테스트\n- 1 | 통과 | a | x.png | 화면 보임\n- 2 | 못 봄 | b | - | 로그인' }]);
     assert.deepEqual(v2[S2].tally, { pass: 1, problem: 0, unseen: 1, of: 2 });
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); delete process.env.FAKE_AGENTS; board.resetAgentsCache(); }
 });
@@ -130,4 +130,25 @@ test('부른 방 가리기 — 접속한 프로그램의 부모를 거슬러 «c
     board.resetAgentsCache();
     assert.equal((await post({ as: 'owner', next: '/' })).code, 403, '방 프로세스 아래가 아니면 닫힘');
   } finally { delete process.env.CLAUDE_CODE_SESSION_ID; board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); delete process.env.FAKE_AGENTS; board.resetAgentsCache(); }
+});
+
+test('결과표 — 사진·«본 것» 칸 없는 «통과» 는 사람 확인 필요로 셈 (BROWSE_PLAN 9절 A1)', () => {
+  const t = board.browseTally('- 1 | 통과 | a | a.png | 목록 3개 보임\n- 2 | 통과 | b | b.png\n- 3 | 통과 | c | - | 보임\n- 4 | 통과 | d', 4);
+  assert.equal(t.pass, 1); assert.equal(t.unseen, 3); assert.equal(t.noLook, 3);
+});
+
+test('2단계 — 방 하나는 깊게·묶음은 가볍게 · 주변 화면 줄 · [내 컴퓨터] 줄 (BROWSE_PLAN 9절)', () => {
+  const proj = { key: 'demo', name: 'Demo', devUrl: 'https://dev.demo.test', mainScreens: ['https://dev.demo.test/', 'https://dev.demo.test/orders'] };
+  const t = board.browseCheckTask(proj, { id: 'abcd1234', name: '일' }, [{ url: 'https://dev.demo.test/a', label: '' }]);
+  assert.match(t, /새로고침해서 남는지/); assert.match(t, /\[확인용-AI\]/); assert.match(t, /이번 테스트가 만든 것만 번호로 지운다/);
+  assert.match(t, /https:\/\/dev\.demo\.test\/orders/); assert.match(t, /\[내 컴퓨터\]/); assert.match(t, /사진은 하나하나 직접 열어/);
+  const bt = board.browseBulkTask(proj, [{ r: { id: 'abcd1234', name: '일' }, links: [{ url: 'https://dev.demo.test/a', label: '' }] }]);
+  assert.match(bt, /묶음이라 가볍게/); assert.doesNotMatch(bt, /새로고침해서 남는지/); assert.match(bt, /## 주변 화면/);
+  const rep = '- 1 | 통과 | a | a.png | 보임\n- 2 | 못 봄 | https://dev.demo.test/pay | - | [내 컴퓨터] 실제 결제 화면\n- 주변 | 괜찮음 | https://dev.demo.test/ | h.png\n- 주변 | 깨짐 | https://dev.demo.test/orders | o.png | 표가 넘침';
+  const c = board.browseTally(rep, 2);
+  assert.deepEqual([c.pass, c.unseen, c.problem], [1, 1, 0], '주변 줄은 그 일 셈에 안 들어감');
+  assert.equal(c.mine.length, 1); assert.equal(c.mine[0].k, 2); assert.match(c.mine[0].why, /실제 결제 화면/);
+  const ar = board.browseAround(rep); assert.equal(ar.ok, 1); assert.equal(ar.broken, 1); assert.match(ar.what[0], /표가 넘침/);
+  assert.equal(board.browseAround('- 1 | 통과 | a | a.png | 보임'), null);
+  assert.doesNotMatch(board.browseCheckTask({ key: 'x', name: 'X' }, { id: 'abcd1234', name: '일' }, []), /주변 화면/, '주요 화면이 없으면 줄도 없음');
 });
