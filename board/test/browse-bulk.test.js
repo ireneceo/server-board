@@ -147,7 +147,8 @@ test('할 일 묶음 · 맥 크롬 일 — 만들기(주인·AI) · 받아 가�
     assert.equal((await req('/api/mac-jobs', { tid: 'todom1' }, 'agent')).code, 400, '도구 없으면 안 만듦');
     assert.equal(Object.keys(board.loadState().macJobs || {}).length, 0);
     assert.doesNotMatch(board.browseTodoBulkTask({ key: 'demo', name: 'Demo' }, [st.asks.todom1]), /\/api\/mac-jobs/);
-    for (const n of ['mac-jobs', 'dev-chrome']) fs.writeFileSync(path.join(sb.root, 'bin', n), '#!/bin/sh\n', { mode: 0o755 });
+    fs.mkdirSync(path.join(sb.dir, 'runner'), { recursive: true });
+    for (const n of ['dev-chrome.sh', 'dev-chrome.ps1']) fs.writeFileSync(path.join(sb.dir, 'runner', n), '#\n');
     let r = await req('/api/todo-try-all', {}, 'terminal');
     assert.equal(r.code, 200, JSON.stringify(r.j));
     const qs = board.loadState().queue.filter((q) => /^browsetodo:all:/.test(q.ref));
@@ -172,7 +173,7 @@ test('할 일 묶음 · 맥 크롬 일 — 만들기(주인·AI) · 받아 가�
     board.setTeamForTest({ members: [{ user: 'mem', name: '팀원', role: 'member', projects: ['demo'] }] });
     { const s2 = board.loadState(); s2.asks.todom3 = { aid: 'todom3', kind: 'todo', project: 'demo', title: '팀원 일', steps: ['x'], links: [], terminal: [], createdAt: new Date().toISOString() }; s2.todoAssign = { todom3: { user: 'mem', by: '주인', at: 'x' } }; board.saveState(s2); }
     r = await req('/api/mac-jobs', { tid: 'todom3' }, 'terminal');
-    assert.equal(r.code, 400, JSON.stringify(r.j)); assert.match(r.j.message, /팀원 님이 맡은 카드/);
+    assert.equal(r.code, 400, JSON.stringify(r.j)); assert.match(r.j.message, /담당이 다른 카드/);
     board.setTeamForTest({});
     assert.equal((await req('/api/mac-runner', { off: true }, 'agent')).code, 403);
     assert.equal((await req('/api/mac-runner', { off: true }, 'terminal')).code, 200);

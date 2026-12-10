@@ -1,0 +1,167 @@
+// 💻 내 컴퓨터 크롬 — 모두(사람마다 자기 컴퓨터) · BROWSE_PLAN.md 10절 · Fable 설계 PASS-with-changes 검증 목록
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const { loadBoard } = require('./sandbox');
+
+const MEMBERS = [
+  { user: 'mem', name: '팀원', role: 'member', projects: ['demo'] },
+  { user: 'rev', name: '검토', role: 'reviewer', projects: ['demo'] },
+  { user: 'vw', name: '보기', role: 'viewer', projects: ['demo'] },
+];
+const { board, sb } = loadBoard({ projects: undefined, config: { team: { memberRunner: true, members: MEMBERS } } });
+test.after(() => sb.cleanup());
+fs.writeFileSync(path.join(sb.home, 'dev-server', 'projects.json'), JSON.stringify([
+  { key: 'demo', name: 'Demo', dir: path.join(sb.root, 'proj'), stateFile: 'session-state.md', devUrl: 'https://dev.demo.test' },
+]));
+fs.mkdirSync(path.join(sb.dir, 'runner'), { recursive: true });
+fs.writeFileSync(path.join(sb.dir, 'runner', 'dev-chrome.sh'), '#!/bin/bash\necho runner\n');
+fs.writeFileSync(path.join(sb.dir, 'runner', 'dev-chrome.ps1'), '# ps1\n');
+const keys = require(path.join(sb.dir, 'runner-keys.js'));   // 상황판과 같은 모듈(같은 연결 코드 표)
+const team = (on) => board.setTeamForTest({ memberRunner: on, members: MEMBERS });
+
+let port;
+const call = (method, p, body, headers) => new Promise((ok, no) => {
+  const data = body === undefined ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  const rq = http.request({ host: '127.0.0.1', port, path: p, method, agent: false, headers: Object.assign({ host: 'localhost:8800' }, data ? { 'content-type': 'application/json' } : {}, headers || {}) }, (r) => {
+    let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => ok({ code: r.statusCode, text: d, type: r.headers['content-type'] }));
+  });
+  rq.on('error', no); if (data) rq.end(data); else rq.end();
+});
+const run = (p, body, sock, key, extra) => call('POST', p, body || {}, Object.assign({ 'x-test-sock': sock }, /^\/api\/mac-jobs/.test(p) ? { origin: 'http://localhost:8800' } : {}, key ? { authorization: 'Bearer ' + key } : {}, extra || {}));
+const pair = async (user, sock) => { const c = keys.makePair(user).code; const r = await run('/api/runner/pair', { code: c, name: 'mac' }, sock); return { r, key: (r.text.match(/^KEY (\S+)/m) || [])[1] }; };
+const owner = { role: 'owner', user: 'owner', name: '__OWNER__', projects: ['*'], via: 'terminal' };
+
+test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async () => {
+  team(true);
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  port = board.server.address().port;
+  try {
+    // 실행기 파일 — 정해진 이름만 · text/plain
+    let r = await call('GET', '/runner/dev-chrome.sh', undefined, { 'x-test-sock': 'other:mem' });
+    assert.equal(r.code, 200); assert.match(r.type, /text\/plain/); assert.match(r.text, /runner/);
+    assert.equal((await call('GET', '/runner/../server.js', undefined, { 'x-test-sock': 'other:mem' })).code !== 200, true);
+    assert.equal((await call('GET', '/runner/x.sh', undefined, { 'x-test-sock': 'other:mem' })).code !== 200, true);
+
+    // 연결 — 그 사람 통로로만 · 코드 한 번
+    let c = keys.makePair('mem').code;
+    r = await run('/api/runner/pair', { code: c, name: 'x' }, 'other:rev');
+    assert.equal(r.code, 403, '남의 통로로는 연결 못 함');
+    r = await run('/api/runner/pair', { code: c, name: 'x' }, 'other:mem');
+    assert.equal(r.code, 403, '길이 틀려 태운 코드는 다시 못 씀');
+    c = keys.makePair('mem').code;
+    r = await run('/api/runner/pair', { code: c, name: 'x' }, 'agent');
+    assert.equal(r.code, 403, 'AI 방 길 거절');
+    const m1r = await run('/api/runner/pair', { code: c, name: 'mac' }, 'other:mem');   // AI 길에서 거절된 코드는 타지 않음 — 본인이 쓸 수 있음
+    const m1 = { r: m1r, key: (m1r.text.match(/^KEY (\S+)/m) || [])[1] };
+    assert.equal(m1.r.code, 200, m1.r.text); assert.ok(m1.key);
+    assert.equal((await run('/api/runner/pair', { code: c, name: 'x' }, 'other:mem')).code, 403, '코드 다시 쓰기');
+    // 사람당 3개
+    await pair('mem', 'other:mem'); await pair('mem', 'other:mem');
+    assert.equal((await pair('mem', 'other:mem')).r.code, 409, '4번째 기기 거절');
+    // 보기만은 연결 못 함
+    assert.equal((await pair('vw', 'other:vw')).r.code, 403);
+
+    // 브라우저 요청 거절 · JSON 만
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key, { origin: 'http://localhost:8800' })).code, 403);
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key, { cookie: 'x=1' })).code, 403);
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key, { 'sec-fetch-site': 'cross-site' })).code, 403);
+    assert.equal((await run('/api/runner/next', 'x', 'other:mem', m1.key, { 'content-type': 'text/plain' })).code, 415);
+
+    // 열쇠 + 길 둘 다
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key)).text, 'NONE\n');
+    assert.equal((await run('/api/runner/next', {}, 'tunnel', m1.key)).code, 403, '맞는 열쇠라도 주인 통로로는 안 됨');
+    assert.equal((await run('/api/runner/next', {}, 'other:rev', m1.key)).code, 403, '다른 계정 통로');
+    assert.equal((await run('/api/runner/next', {}, 'agent', m1.key)).code, 403, 'AI 방');
+
+    // 일 — 담당 따라 · 옛 SSH 실행기는 주인 일만
+    const st = board.loadState();
+    st.asks = Object.assign(st.asks || {}, {
+      todom1: { aid: 'todom1', kind: 'todo', project: 'demo', title: '팀원 카드', links: ['https://dashboard.stripe.com/'], steps: [] },
+      todoo1: { aid: 'todoo1', kind: 'todo', project: 'demo', title: '주인 카드', links: ['https://developer.apple.com/'], steps: [] },
+      todom2: { aid: 'todom2', kind: 'todo', project: 'demo', title: '링크 없는 팀원 카드', links: [], steps: [] },
+    });
+    st.todoAssign = { todom1: { user: 'mem', by: '__OWNER__', at: new Date().toISOString() }, todom2: { user: 'mem', by: '__OWNER__', at: new Date().toISOString() } };
+    board.saveState(st);
+    r = await run('/api/mac-jobs', { tid: 'todom1', plan: '1. 웹훅 화면', room: 'abcd1234' }, 'agent');
+    assert.equal(r.code, 200, r.text);
+    assert.equal((await run('/api/mac-jobs', { tid: 'todom2', room: 'abcd1234' }, 'agent')).code, 400, '링크 없는 카드는 팀원 컴퓨터로 안 감');
+    r = await run('/api/mac-jobs', { tid: 'todoo1' }, 'terminal');
+    assert.equal(r.code, 200, r.text);
+    assert.equal((await run('/api/mac-jobs', { tid: 'todom1' }, 'terminal')).code, 400, '주인도 팀원 담당 카드는 자기 컴퓨터로 못 보냄');
+    assert.equal((await run('/api/mac-jobs', { tid: 'todom1', room: 'abcd1234' }, 'agent')).code, 409, '이미 기다리는 카드');
+    const jobs = Object.values(board.loadState().macJobs);
+    assert.equal(jobs.find((j) => j.tid === 'todom1').user, 'mem');
+    assert.equal(jobs.find((j) => j.tid === 'todoo1').user, board.OWNER_ID);
+    // 옛 SSH 실행기 — 주인 일만
+    r = await run('/api/mac-jobs/next', {}, 'terminal');
+    const legacy = JSON.parse(r.text);
+    assert.equal(legacy.job.title, '주인 카드');
+    assert.equal(JSON.parse((await run('/api/mac-jobs/next', {}, 'terminal')).text).job, null, '팀원 일은 안 줌');
+    // 새 실행기 — 내 일만 · 이름은 일 주인
+    r = await run('/api/runner/next', {}, 'other:mem', m1.key);
+    assert.match(r.text, /^JOB mac/); assert.match(r.text, /TITLE 팀원 카드/); assert.match(r.text, /AI 작업방 abcd1234/); assert.match(r.text, /PLAN 1\. 웹훅 화면/);
+    assert.match(r.text, /팀원 가 이 컴퓨터에서 승인한/); assert.doesNotMatch(r.text, /__OWNER__/);
+    const mid = r.text.match(/^JOB (\S+)/)[1];
+    // 끝내기 — 같은 기기만
+    const other = keys.list('mem').find((d) => d.id !== keys.check(m1.key).id);
+    assert.ok(other);
+    const m2key = (await pair('rev', 'other:rev')).key;
+    assert.equal((await run('/api/runner/done', { mid, state: 'done', b64: '' }, 'other:rev', m2key)).code, 404, '남의 일');
+    assert.equal((await run('/api/runner/done', { mid, state: 'done', b64: Buffer.from('✅ 다 함 sk_live_ABCDEFGH12345678').toString('base64') }, 'other:mem', m1.key)).text, 'OK\n');
+    const done = board.loadState().macJobs[mid];
+    assert.equal(done.state, 'done'); assert.match(done.result, /‹가림›/);
+    // 담당이 바뀌면 받아 갈 때 취소
+    const st2 = board.loadState();
+    st2.asks.todom3 = { aid: 'todom3', kind: 'todo', project: 'demo', title: '바뀔 카드', links: ['https://x.test/'], steps: [] };
+    st2.todoAssign.todom3 = { user: 'mem', by: '__OWNER__', at: new Date().toISOString() };
+    board.saveState(st2);
+    assert.equal((await run('/api/mac-jobs', { tid: 'todom3', room: 'abcd1234' }, 'agent')).code, 200);
+    const st3 = board.loadState(); delete st3.todoAssign.todom3; board.saveState(st3);
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key)).text, 'NONE\n');
+    assert.match(Object.values(board.loadState().macJobs).find((j) => j.tid === 'todom3').result, /담당이 바뀌었어요/);
+
+    // 설정 끄면 OFF · 끊은 열쇠는 GONE
+    team(false);
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key)).text, 'OFF\n');
+    team(true);
+    keys.revokeUser('mem');
+    assert.equal((await run('/api/runner/next', {}, 'other:mem', m1.key)).text, 'GONE\n');
+
+    // 틀린 열쇠 11번 — 그 길만 잠시 막고 상황판 화면은 그대로
+    for (let i = 0; i < 11; i++) await run('/api/runner/next', {}, 'other:vw', 'rk_' + 'x'.repeat(43));
+    assert.equal((await run('/api/runner/next', {}, 'other:vw', 'rk_' + 'x'.repeat(43))).code, 429);
+    assert.equal((await call('GET', '/api/ping', undefined, { 'x-test-sock': 'tunnel' })).code, 200);
+    assert.equal((await run('/api/runner/next', {}, 'other:rev', m2key)).code, 200, '다른 사람 길은 그대로');
+
+    // 열쇠·코드가 기록·자료·state 에 없음
+    const blob = fs.readFileSync(path.join(sb.dir, 'state.json'), 'utf8') + (fs.existsSync(path.join(sb.dir, 'log')) ? fs.readdirSync(path.join(sb.dir, 'log')).map((f) => fs.readFileSync(path.join(sb.dir, 'log', f), 'utf8')).join('') : '');
+    assert.doesNotMatch(blob, /rk_[A-Za-z0-9_-]{30}/);
+    assert.doesNotMatch(blob, new RegExp(m2key.slice(3, 20)));
+    const kf = fs.readFileSync(keys.FILE, 'utf8');
+    assert.doesNotMatch(kf, new RegExp(m2key.slice(3, 20)), '열쇠 파일엔 해시만');
+    assert.equal(fs.statSync(keys.FILE).mode & 0o777, 0o600);
+  } finally { await new Promise((r) => board.server.close(r)); }
+});
+
+test('누가 무엇을 보나 — 팀원은 자기 일·자기 기기만 · 길 문지기', async () => {
+  team(true);
+  const mem = Object.assign(board.personOf('mem'), { via: 'tunnel' }), vw = Object.assign(board.personOf('vw'), { via: 'tunnel' });
+  const st = board.loadState();
+  const v = board.runnerView ? null : null; void v;
+  const out = board.scopeBoard({ mac: { on: true, jobs: [{ user: 'owner' }] }, rooms: [] }, mem);
+  assert.ok(out.mac && out.mac.on);
+  assert.ok(out.mac.jobs.every((j) => j.user === 'mem'), '자기 일만');
+  assert.ok(out.mac.devices.every((d) => d.user === 'mem'), '자기 기기만');
+  assert.equal(board.scopeBoard({ mac: { on: true }, rooms: [] }, vw).mac, null, '보기만');
+  assert.equal(await board.permit(mem, '/api/runner/code', {}), null);
+  assert.equal((await board.permit(vw, '/api/runner/code', {}))[0], 403);
+  assert.equal((await board.permit(mem, '/api/mac-jobs', { check: 'x' }))[0], 403, 'AI 테스트 줄 일은 주인만');
+  team(false);
+  assert.equal((await board.permit(mem, '/api/runner/code', {}))[0], 403, '설정 꺼짐');
+  assert.equal(board.scopeBoard({ mac: { on: true }, rooms: [] }, mem).mac, null);
+  void st; void owner;
+});

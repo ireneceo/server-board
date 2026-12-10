@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>try { if (localStorage.getItem('board.width') === 'full') document.documentElement.setAttribute('data-width', 'full'); } catch (e) {}</script>
+<script>/* 기본 «넓게» — «보통» 을 고른 브라우저만 가운데 1100px */ try { if (localStorage.getItem('board.width') !== 'normal') document.documentElement.setAttribute('data-width', 'full'); } catch (e) { document.documentElement.setAttribute('data-width', 'full'); }</script>
 <title>__SERVER_NAME__ · <!--ko-->Server 상황판<!--/ko--><!--en-->Server Board<!--/en--></title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%23635BFF'/><text x='32' y='44' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-size='36' font-weight='700' fill='white'>S</text></svg>">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -75,6 +75,8 @@
   .srv { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 0; margin: 0 0 16px; }
   .srv:has(.statline:empty) { display: none; }
   .statline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .statline:has(.st-mac) { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* 💻 내 컴퓨터 크롬 — AI 연결 옆 */
+  .statline #macbox { grid-column: 1 / -1; margin: 10px 0 0; }
   .statline:empty { display: none; }
   /* 칸 안에 또 칸을 두지 않음 — 세 항목은 가는 세로 줄로만 나누고, 노랑·빨강은 글자색으로 */
   .st { padding: 2px 16px; min-width: 0; }
@@ -114,7 +116,7 @@
   .statline .doc-ev li { margin-bottom: 6px; overflow-wrap: anywhere; }
   .statline .doc-ev .ok { color: var(--green, inherit); }
   .statline .doc-ev .bad { color: var(--red, inherit); }
-  @media (max-width: 760px) { .statline { grid-template-columns: repeat(2, minmax(0, 1fr)); } .statline .st-ai { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; } }
+  @media (max-width: 760px) { .statline, .statline:has(.st-mac) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .statline .st-ai, .statline .st-mac { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; } }
 
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
   .grid > .card.off { display: none; }
@@ -683,7 +685,7 @@
   .modal .opt span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
   .modal .opt.warn b { color: var(--red); }
   .pausebar { border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; background: var(--amber-bg); color: var(--amber); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; font-size: 14px; font-weight: 600; }
-  .ask.hit { animation: rcflash 2s ease-out; }
+  .ask.hit, #macbox.hit { animation: rcflash 2s ease-out; }
   @keyframes rcflash { from { background: var(--amber-bg); } to { background: transparent; } }
   /* 맨 위 도구 줄: 언어 · 다른 기기에서 열기·설치 안내 · 쓰는 법 */
   .tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
@@ -710,9 +712,30 @@
   .head .head-t { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .head .head-t h1 { flex: 1 1 auto; min-width: 0; }   /* 좁은 화면 — 서버 이름·새 판 배지가 오른쪽 버튼 밑으로 숨지 않고 줄을 바꿈 */
   .head .head-t #pauseslot { flex: 0 1 auto; }
+  .head .head-t { flex-wrap: wrap; row-gap: 8px; }
+  .head .head-t h1 { flex: 1 0 auto; white-space: nowrap !important; }
+  .head .head-t #pauseslot { margin-left: auto; }
+  @media (max-width: 360px) { .head .head-t h1 { white-space: normal !important; flex-shrink: 1; } }
   .head h1 { margin: 0; min-width: 0; white-space: nowrap; }
   .head .head-t h1 { white-space: normal; }   /* 서버 이름·배지는 각자 nowrap — 넘치면 그 덩어리째 다음 줄로 */
   .head .sub { margin: 2px 0 0; word-break: keep-all; }
+  /* 한꺼번에 처리 칸 — 줄마다 [단추] 무엇을·몇 개 */
+  .bulk { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 10px 14px; margin: 0 0 16px; }
+  .bulk .bk-h { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 6px; }
+  .bulk.bk-folded { padding: 8px 14px; }
+  .bulk.bk-folded .bk-h { margin: 0; }
+  .bulk .bk-h .fold-sum { font-size: 12px; }
+  /* 내용 왼쪽 · 실행 단추 오른쪽 끝 (단추 폭은 맞춰 세로 줄 정렬) */
+  .bulk .bk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .bulk .bk-h + .bk-row { border-top: 0; }
+  .bulk .bk-act { display: flex; justify-content: flex-end; }
+  .bulk .bk-act > .btn, .bulk .bk-act > .bk-nobtn { font-size: 13px; padding: 7px 14px; min-width: 9.5em; white-space: nowrap; text-align: center; font-weight: 600; }
+  .bulk .bk-nobtn { color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
+  .bulk .bk-d { font-size: 13px; line-height: 1.5; min-width: 0; overflow-wrap: anywhere; }
+  .bulk .bk-d small { display: block; color: var(--muted); font-size: 12px; }
+  .bulk .bk-d .linkbtn { font: inherit; font-size: 12px; border: 0; background: none; color: var(--link); cursor: pointer; padding: 0; text-decoration: underline; }
+  .bulk .browse-prog { margin-top: 6px; }
+  @media (max-width: 560px) { .bulk .bk-row { grid-template-columns: minmax(0, 1fr); } .bulk .bk-act { justify-content: flex-start; } }
   .head #pauseslot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .head #pauseslot .btn { font-size: 12px; padding: 5px 10px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
   @media (max-width: 760px) {
@@ -904,6 +927,8 @@
     <button type="button" id="t-help" aria-expanded="false" aria-controls="help"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> <!--ko-->쓰는 법<!--/ko--><!--en-->How to use<!--/en--></button>
   </div>
 
+  <div id="bulkslot"></div>
+
   <div class="langbox consultbox" id="consultbox" hidden>
     <div class="cs-top"><span class="cs-pick" id="cs-pick"></span><span class="cs-st" id="cs-st"></span><input type="search" class="cs-find" id="cs-find" enterkeyhint="search"></div>
     <div class="cs-found" id="cs-found" hidden></div>
@@ -946,6 +971,7 @@
       <small><!--ko-->계정마다 다르게 하려면 위 그 사람 카드의 «이 사람만» 줄에서 바꾸세요 — 처음엔 여기 값이 골라져 있고, 여기와 같은 값인 사람은 여기를 바꾸면 같이 바뀝니다.<!--/ko--><!--en-->To set it per person, change the «This person» line on their card above — it starts with the values here, and anyone matching these values follows when you change them.<!--/en--></small>
       <label class="tm-chk"><input type="checkbox" id="tm-approval"> <!--ko-->최종 컨펌자가 «하기 · 고쳐서 하기 · 안 하기» 를 정한 뒤 시작<!--/ko--><!--en-->Start only after the final approver chooses do / edit & do / don't<!--/en--></label>
       <label class="tm-chk"><input type="checkbox" id="tm-browse"> <!--ko-->팀원이 자기가 넣은 일은 «🤖 AI 테스트» 를 직접 누를 수 있음 (하루 5번 · 중간 컨펌자는 늘 맡은 솔루션)<!--/ko--><!--en-->Members can press «🤖 AI test» on tasks they added (5 a day · reviewers always can in their projects)<!--/en--></label>
+      <label class="tm-chk"><input type="checkbox" id="tm-runner"> <!--ko-->팀원도 «💻 내 컴퓨터 크롬» — 각자 자기 컴퓨터를 연결해 자기 담당 카드를 자기 로그인된 크롬으로 (보기만 계정 제외 · 일마다 그 컴퓨터에서 y)<!--/ko--><!--en-->Members can use «💻 My computer Chrome» — each connects their own computer for their own cards (not view-only · «y» per job)<!--/en--></label>
       <label><span><!--ko-->팀원이 답할 수 있는 방<!--/ko--><!--en-->Sessions a member can answer<!--/en--></span>
         <select id="tm-answers"><option value="own"></option><option value="project"></option><option value="none"></option></select></label>
       <small><!--ko-->이건 AI 작업방의 질문에 답하는 기본 범위예요. 이와 별개로 질문 하나·직접 할 일 하나를 카드의 «답할 사람»·«담당» 칸에서 팀원에게 맡길 수 있어요(명령·터미널 일·이 방 행동은 맡길 수 없음). 맡긴 카드는 그 사람 화면 «내 것» 에 보이고, 다른 사람 카드는 제목·담당만 보입니다.<!--/ko--><!--en-->This is the default range for answering AI sessions' questions. Separately, you can hand a single question or to-do to a member with «Who answers» / «Assignee» on its card (not commands, terminal work or session actions). Assigned cards show under «Mine» on that person's screen; other people's cards show title and assignee only.<!--/en--></small>
@@ -980,7 +1006,7 @@
     <label><span><!--ko-->화면 언어<!--/ko--><!--en-->Board language<!--/en--></span>
       <select id="l-lang"><option value="ko">한국어</option><option value="en">English</option></select></label>
     <label><span><!--ko-->화면 폭 — 이 기기만 · 고르면 바로 바뀜<!--/ko--><!--en-->Page width — this device only · changes right away<!--/en--></span>
-      <select id="l-width"><option value=""><!--ko-->보통 — 가운데 1100px<!--/ko--><!--en-->Normal — centered, 1100px<!--/en--></option><option value="full"><!--ko-->넓게 — 화면 가득<!--/ko--><!--en-->Wide — full screen<!--/en--></option></select>
+      <select id="l-width"><option value="full"><!--ko-->넓게 — 화면 가득 (기본)<!--/ko--><!--en-->Wide — full screen (default)<!--/en--></option><option value="normal"><!--ko-->보통 — 가운데 1100px<!--/ko--><!--en-->Normal — centered, 1100px<!--/en--></option></select>
       <small><!--ko-->넓게 고르면 솔루션 칸이 넓어지고, 큰 화면에선 한 줄에 더 많이 놓여요. 휴대폰은 어느 쪽이든 화면 가득.<!--/ko--><!--en-->Wide makes solution columns wider and fits more per row on big screens. Phones always use the full screen.<!--/en--></small></label>
     <label><span><!--ko-->작업방 보고·질문 언어<!--/ko--><!--en-->Language for session reports and questions<!--/en--></span>
       <select id="l-ai"></select>
@@ -1471,8 +1497,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function noticeHash(n) { return n.kind === 'test' ? '' : '#asks' + (n.room ? '=' + n.room : ''); }
   function openFromHash() {
     var h = location.hash;
-    if (!/^#(room=[0-9a-f]{8}|asks(=[0-9a-f]{8})?)$/.test(h)) return;
+    if (!/^#(room=[0-9a-f]{8}|asks(=[0-9a-f]{8})?|mac)$/.test(h)) return;
     if (!last) return;   // 첫 화면이 그려진 뒤 다시 불림
+    if (h === '#mac') {   // 💻 내 컴퓨터 크롬 칸으로 바로 — 맨 위 칸을 펴고 노랗게
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+      macOpen = true; renderAgain();
+      var mx = document.getElementById('macbox');
+      if (mx) { mx.scrollIntoView({ block: 'center' }); mx.classList.remove('hit'); void mx.offsetWidth; mx.classList.add('hit'); }
+      else toast(K('💻 칸이 안 보여요 — 최종 컨펌자 계정으로 컴퓨터에서 열어 주세요', 'The 💻 box is not shown for this account'));
+      return;
+    }
     try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
     var m = h.match(/^#room=([0-9a-f]{8})$/);
     var r = m && last.rooms.filter(function (x) { return x.id === m[1]; })[0];
@@ -2496,11 +2530,20 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function renderPause(data) {   // 새로 그린 뒤 바뀐 칸만 화면에 (patchInto)
     var pbLive = document.getElementById('pausebar'), slotLive = document.getElementById('pauseslot');
     var pb = pbLive.cloneNode(false), slot = slotLive.cloneNode(false); pb.className = '';
-    buildPause(data, pb, slot);
+    var bkLive = document.getElementById('bulkslot'), bk = bkLive.cloneNode(false); bk.className = '';
+    var rows = el('div'); rows._sum = [];
+    buildPause(data, pb, slot, rows);
+    // 접을 수 있게 — 접히면 제목 한 줄 + «무엇 몇 개» 요약만
+    if (rows.childNodes.length) {
+      bk.className = 'bulk' + (folded('bulk') ? ' bk-folded' : '');
+      bk.appendChild(foldHead('bulk', K('한꺼번에 처리', 'Bulk actions'), 'bk-h', rows._sum.join(' · ')));
+      if (!folded('bulk')) while (rows.firstChild) bk.appendChild(rows.firstChild);
+    }
     if (pbLive.className !== pb.className) pbLive.className = pb.className;
-    patchInto(pbLive, pb); patchInto(slotLive, slot);
+    if (bkLive.className !== bk.className) bkLive.className = bk.className;
+    patchInto(pbLive, pb); patchInto(slotLive, slot); patchInto(bkLive, bk);
   }
-  function buildPause(data, pb, slot) {
+  function buildPause(data, pb, slot, bulk) {
     var P = data.paused || {}; var keys = Object.keys(P);
     var parked = (data.parked || []).length;
     // 맨 위 «모든 작업 일시정지 / 다시 시작» 은 늘 보인다 — 솔루션 하나가 정기 점검·배포로 멈춰 있어도
@@ -2513,13 +2556,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     // 모든 솔루션의 끝난 방을 한 번에 완료 처리 — 카드마다 누르지 않게
     var finAll = finishedRooms(data.rooms || []);
     if (finAll.length) {
-      var narrow = window.innerWidth < 761;   // 휴대폰: 짧게 — 길면 제목이 두 줄로 꺾임
-      var fb = el('button', 'btn ok', narrow ? K('✓ 끝난 ' + finAll.length + '개 완료', '✓ ' + finAll.length + ' done') : EN ? '✓ Mark ' + finAll.length + ' finished done' : '✓ 끝난 방 ' + finAll.length + '개 모두 완료 처리');
+      var fb = el('button', 'btn ok', K('✓ 모두 완료 처리', '✓ Mark all done'));
       fb.title = K('모든 솔루션의 «끝남»·«지난 방» 을 완료 목록으로 옮깁니다(일하는 중·답 대기 방은 그대로)', 'Moves every «Done» / «Past» session in all projects to the done list (working or waiting sessions stay)');
       fb.addEventListener('click', function () { bulkConfirm(finAll, fb, null); });
-      slot.appendChild(fb);
+      bulkRow(bulk, fb, K('끝난 방 ' + finAll.length + '개', finAll.length + ' finished session(s)'), K('모든 솔루션의 «끝남»·«지난 방» 을 완료 목록으로 — 일하는 중·답 기다림 방은 그대로', 'Moves every «Done» / «Past» session to the done list — working or waiting sessions stay'), null, K('끝난 방 ' + finAll.length, finAll.length + ' finished'));
     }
-    browseBulkTop(data, slot);   // 🤖 서버 전체 — 모든 솔루션 AI 테스트 · 직접 할 일 모두 AI 에게
+    browseBulkTop(data, bulk);   // 🤖 서버 전체 — 모든 솔루션 AI 테스트 · 직접 할 일 모두 AI 에게
     slot.appendChild(b);
     if (!keys.length) return;
     pb.className = 'pausebar';
@@ -2928,6 +2970,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (t.pass >= t.of && !t.unseen) return '✅ ' + K('AI 테스트: 통과 ' + t.pass + '/' + t.of, 'AI test: passed ' + t.pass + '/' + t.of) + (t.auto ? K(' · 👀 AI 테스트로 충분', ' · 👀 AI test is enough') : sens ? K(' · 👤 사람 확인 필요(돈·로그인·권한 또는 «최종 확인 필요» 일)', ' · 👤 needs a person (money/login/permission or «final check needed»)') : '') + rm;
       return '👤 ' + K('AI 테스트: 사람 확인 필요 ' + t.unseen + '줄 · 통과 ' + t.pass + '/' + t.of + (t.noLook ? ' (사진 판단 없는 통과 ' + t.noLook + '줄 포함)' : ''), 'AI test: needs a person ' + t.unseen + ' · passed ' + t.pass + '/' + t.of + (t.noLook ? ' (incl. ' + t.noLook + ' «pass» without a screenshot judgement)' : '')) + rm;
     }
+    if (b.kind === 'todo' && b.verdict) {   // 카드마다 AI 가 가른 결과
+      var vt = { server: K('✅ AI 가 서버에서 함', '✅ AI did it on the server'), mac: K('💻 AI 가 해 봄 → 내 컴퓨터 크롬 차례', '💻 AI tried → your computer\'s Chrome'), person: K('👤 AI 가 해 봄 → 사람이 해야 함', '👤 AI tried → needs a person') }[b.verdict] || K('🤖 AI 가 해 봄', '🤖 AI tried');
+      return vt + (b.line ? ' — ' + b.line : '') + rm;
+    }
     return who + (b.kind === 'check' ? K(' — 결과표 없음', ' — no results table') : '') + rm + (b.first ? ' · ' + b.first : '');
   }
   // 🤖 AI 테스트를 누를 수 있나 — 최종 컨펌자 전부 · 중간 컨펌자 맡은 솔루션 · 팀원은 설정 켰을 때 자기가 넣은 일 (서버가 다시 가름 ·
@@ -2942,7 +2988,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var b = browseInfo(key);
     if (!(lastData && lastData.browseOn)) canStart = false;
     var startOk = isTodo ? (OWN_NOW && canStart) : !!canStart;   // 끝난 일 테스트는 부르는 쪽이 browseCanRoom 으로 가름 · 할 일 해 보기는 최종 컨펌자만
-    if (!b && !startOk && !(isTodo && macJobOf(key))) return null;
+    // 💻 이 카드를 내 컴퓨터 크롬으로 — 내 담당 카드만(담당 없음 = 최종 컨펌자) · 서버가 다시 가름 (BROWSE_PLAN 10절)
+    var card = isTodo ? ((lastData && lastData.asks) || []).filter(function (x) { return x.aid === key; })[0] : null;
+    var mjo = isTodo ? macJobOf(key) : null;
+    var macOk = isTodo && card && lastData.mac && lastData.mac.on && (OWN_NOW ? !card.assignee : !!(card.assignee && ME && card.assignee.user === ME.user)) && !(mjo && (mjo.state === 'wait' || mjo.state === 'taken'));
+    if (!b && !startOk && !(isTodo && macJobOf(key)) && !macOk) return null;
     var w = el('div', 'browse-box'); w.style.cssText = 'margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
     if (b) { var ln = el('div', null, browseText(b)); ln.style.cssText = 'font-size:12px;color:var(--muted);flex:1 1 220px;min-width:0;overflow-wrap:anywhere;'; w.appendChild(ln); }
     var mj = isTodo ? macJobOf(key) : null;
@@ -2960,7 +3010,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       });
       w.appendChild(bt);
     }
-    if (isTodo && OWN_NOW && lastData.mac && lastData.mac.on && !(mj && (mj.state === 'wait' || mj.state === 'taken'))) {
+    if (macOk) {
       var mb = el('button', 'btn', K('💻 내 컴퓨터 크롬으로 하기', '💻 Do it in my computer\'s Chrome')); mb.type = 'button'; mb.style.cssText = 'font-size:12px;padding:4px 10px;';
       mb.title = K('내 컴퓨터(맥·윈도우)의 크롬(로그인된 크롬 + Claude 확장)에서 하는 일로 올려요 — 컴퓨터의 «dev-chrome» 이 받아 «y» 승인하면 실행', 'Posts it as a job for the Chrome on your computer (Mac or Windows, logged in + Claude extension) — «dev-chrome» there runs it after you press «y»');
       mb.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs', body, mb); });
@@ -3009,7 +3059,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var d = el('details'); var sm = el('summary', null, K('결과 전체', 'Full result')); sm.style.cssText = 'cursor:pointer;'; d.appendChild(sm);
       var pre = el('div', null, j.result); pre.style.cssText = 'white-space:pre-wrap;margin-top:4px;'; d.appendChild(pre); w.appendChild(d);
     }
-    if (OWN_NOW && (j.state === 'done' || j.state === 'held' || j.state === 'fail' || j.state === 'wait')) {
+    if ((OWN_NOW || (lastData && lastData.mac && j.user === lastData.mac.me)) && (j.state === 'done' || j.state === 'held' || j.state === 'fail' || j.state === 'wait')) {
       var row = el('div'); row.style.cssText = 'display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;';
       if (j.state !== 'wait') { var ag = el('button', 'svc-link', K('↻ 다시 보내기', '↻ Send again')); ag.type = 'button'; ag.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'wait' }, ag); }); row.appendChild(ag); }
       var cx = el('button', 'svc-link', K('빼기', 'Remove')); cx.type = 'button'; cx.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'cancel' }, cx); }); row.appendChild(cx);
@@ -3017,25 +3067,65 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     return w;
   }
+  // 💻 내 컴퓨터 크롬 — 사람마다 자기 컴퓨터를 연결(연결 코드 10분·한 번) · 자기 담당 카드만 그 컴퓨터로 (BROWSE_PLAN 10절 ·
+  var runnerPair = null, macOpen = false;   // 방금 받은 연결 코드·붙여 넣을 줄 — 이 화면에만(서버 자료·기록엔 없음)
   function macBox(m) {
-    m = m || { jobs: [] };
-    var box = el('div', 'newtask'); box.style.cssText = 'font-size:12px;';
-    var waiting = (m.jobs || []).filter(function (j) { return j.state === 'wait' || j.state === 'taken'; }).length;
-    var seen = m.seenAt ? K('마지막 연결 ', 'last seen ') + fmt(Date.parse(m.seenAt)) : K('아직 한 번도 연결 안 함', 'never connected yet');
-    var line = el('div', null, '💻 ' + K('내 컴퓨터 크롬 연결', 'My computer Chrome') + ' · ' + (m.off ? K('꺼짐', 'off') : K('켜짐', 'on')) + ' · ' + seen + (waiting ? K(' · 기다리는 일 ' + waiting, ' · ' + waiting + ' waiting') : ''));
-    line.style.cssText = 'color:var(--muted);margin-bottom:4px;';
-    box.appendChild(line);
-    var tg = el('button', 'btn', m.off ? K('▶ 연결 켜기', '▶ Turn on') : K('⏸ 연결 끄기', '⏸ Turn off')); tg.type = 'button'; tg.style.cssText = 'font-size:12px;padding:4px 10px;';
-    tg.addEventListener('click', function () { act('/api/mac-runner', { off: !m.off }, tg); });
-    box.appendChild(tg);
-    (m.jobs || []).slice(0, 5).forEach(function (j) { var t = el('div', null, '· ' + j.title); t.style.cssText = 'margin-top:6px;overflow-wrap:anywhere;'; box.appendChild(t); box.appendChild(macJobLine(j)); });
-    var d = el('details'); d.style.cssText = 'margin-top:6px;';
-    d.appendChild(el('summary', null, K('내 컴퓨터에 까는 법 (한 번) — 맥 · 윈도우', 'Install on your computer (once) — Mac · Windows')));
-    // 맥만이 아니게 — 맥·리눅스 터미널 / 윈도우 PowerShell · 휴대폰은 못 돌림
-    var tail = K('\n\n일이 오면 제목·올린 곳·열 사이트·할 순서를 먼저 보여 주고 «y» 를 눌러야 실행해요. Ctrl+C 로 끝냄. 그 컴퓨터에 Claude Code 와 크롬 «Claude in Chrome» 확장이 깔려 있어야 해요.\n휴대폰에서는 안 돼요 — 결과 보기·질문 답하기만 돼요.', '\n\nEach job first shows its title, who posted it, sites and steps; it runs only after you press «y». Ctrl+C to stop. That computer needs Claude Code and the «Claude in Chrome» extension.\nPhones cannot run it — they can only see results and answer questions.');
-    var pre = el('div', null, K('맥 · 리눅스 — 터미널에 붙여 넣기 (크롬을 켠 채로):\n', 'Mac · Linux — paste in a terminal (with Chrome open):\n') + (m.cmd || '') + (m.win ? K('\n\n윈도우 — PowerShell 에 붙여 넣기 (크롬을 켠 채로 · 서버 접속 별명 «dev» 가 있어야 함):\n', '\n\nWindows — paste in PowerShell (with Chrome open · needs the «dev» ssh alias):\n') + m.win : '') + tail);
-    pre.style.cssText = 'white-space:pre-wrap;font-family:monospace;font-size:12px;margin-top:4px;overflow-wrap:anywhere;';
-    d.appendChild(pre); box.appendChild(d);
+    m = m || { jobs: [], devices: [] };
+    var box = el('div', 'newtask'); box.id = 'macbox'; box.style.cssText = 'font-size:12px;';
+    var devs = m.devices || [], mine = devs.filter(function (d) { return d.user === m.me; }), others = OWN_NOW ? devs.filter(function (d) { return d.user !== m.me; }) : [];
+    var myJobs = (m.jobs || []).filter(function (j) { return j.user === m.me; });
+    var waiting = myJobs.filter(function (j) { return j.state === 'wait' || j.state === 'taken'; }).length;
+    var head = '💻 ' + K('내 컴퓨터 크롬', 'My computer Chrome') + ' · ' + (mine.length ? K('내 기기 ' + mine.length + '개', mine.length + ' device(s)') + (m.seenAt ? K(' · 마지막 연결 ', ' · last seen ') + fmt(Date.parse(m.seenAt)) : K(' · 아직 실행기가 안 붙음', ' · runner not seen yet')) : K('아직 연결한 컴퓨터 없음', 'no computer connected yet'))
+      + (waiting ? K(' · 기다리는 내 일 ' + waiting, ' · ' + waiting + ' job(s) waiting') : '') + (m.off ? K(' · 꺼짐(최종 컨펌자)', ' · off (owner)') : '');
+    var line = el('div', null, head); line.style.cssText = 'margin-bottom:2px;'; box.appendChild(line);
+    var what = el('div', null, K('로그인이 필요한 직접 할 일을 내 컴퓨터의 로그인된 크롬에서 AI 가 해요(데스크탑 Claude 와 같은 방식). 일마다 그 컴퓨터에서 «y» 를 눌러야 시작 · 결제·약관 동의·계정 만들기·발송은 하지 않아요. 내 담당 카드만 내 컴퓨터로 가요.', 'AI does to-dos that need your logins in the logged-in Chrome on your own computer (like desktop Claude). Each job starts only after you press «y» there · no payments, terms, account creation or sending. Only your own cards go to your computer.'));
+    what.style.cssText = 'color:var(--muted);margin-bottom:6px;'; box.appendChild(what);
+    var devRow = function (d, showUser) {
+      var r = el('div'); r.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px;';
+      r.appendChild(el('span', null, '· ' + d.name + (showUser ? ' (' + d.userName + ')' : '') + ' — ' + (d.seenAt ? K('마지막 ', 'last ') + fmt(Date.parse(d.seenAt)) : K('연결함', 'paired'))));
+      var x = el('button', 'svc-link', K('끊기', 'Remove')); x.type = 'button';
+      x.addEventListener('click', function (ev) { ev.stopPropagation(); if (window.confirm(K('«' + d.name + '» 연결을 끊을까요? 그 컴퓨터는 다시 연결해야 일을 받아요', 'Disconnect «' + d.name + '»?'))) act('/api/runner/revoke', { id: d.id }, x); });
+      r.appendChild(x); return r;
+    };
+    mine.forEach(function (d) { box.appendChild(devRow(d, false)); });
+    if (others.length) { var oh = el('div', null, K('팀원 기기', 'Members\' devices')); oh.style.cssText = 'margin-top:6px;color:var(--muted);'; box.appendChild(oh); others.forEach(function (d) { box.appendChild(devRow(d, true)); }); }
+    var btns = el('div'); btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;';
+    if (mine.length < (m.maxDevices || 3)) {
+      var cn = el('button', 'btn', runnerPair && runnerPair.until > Date.now() ? K('새 연결 코드', 'New code') : K('🔗 이 컴퓨터 연결', '🔗 Connect this computer')); cn.type = 'button'; cn.style.cssText = 'font-size:12px;padding:4px 10px;';
+      cn.addEventListener('click', function () {
+        if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) { window.alert(K('휴대폰에서는 실행기를 돌릴 수 없어요 — 맥·윈도우·리눅스 컴퓨터에서 상황판을 열고 눌러 주세요', 'Phones cannot run the runner — open the board on a Mac, Windows or Linux computer')); return; }
+        act('/api/runner/code', {}, cn).then(function (j) { if (j && j.ok && j.code) { runnerPair = { code: j.code, sh: j.sh, ps: j.ps, until: Date.parse(j.until) }; if (lastData) render(lastData); } });
+      });
+      btns.appendChild(cn);
+    }
+    if (mine.length) {
+      var ts = el('button', 'btn', K('🧪 읽기만 시험 일 보내기', '🧪 Send a read-only test job')); ts.type = 'button'; ts.style.cssText = 'font-size:12px;padding:4px 10px;';
+      ts.title = K('개발 사이트를 열어 제목만 읽는 일 — 내 컴퓨터 실행기·크롬 확장이 실제로 도는지 봐요', 'Opens a dev site and only reads its title — checks the runner and the Chrome extension really work');
+      ts.addEventListener('click', function () { act('/api/mac-jobs', { test: true }, ts); });
+      btns.appendChild(ts);
+    }
+    if (OWN_NOW) { var tg = el('button', 'btn', m.off ? K('▶ 모두 켜기', '▶ Turn on for all') : K('⏸ 모두 끄기', '⏸ Turn off for all')); tg.type = 'button'; tg.style.cssText = 'font-size:12px;padding:4px 10px;'; tg.addEventListener('click', function () { act('/api/mac-runner', { off: !m.off }, tg); }); btns.appendChild(tg); }
+    box.appendChild(btns);
+    if (OWN_NOW && !m.memberRunner) { var mr = el('div', null, K('팀원도 쓰게 하려면: ⚙ 설정 «팀·권한» 의 «팀원도 내 컴퓨터 크롬»', 'To let members use it: ⚙ Settings «Team» → «Members can use computer Chrome»')); mr.style.cssText = 'color:var(--muted);margin-top:4px;'; box.appendChild(mr); }
+    if (runnerPair && runnerPair.until > Date.now()) {
+      var pp = el('div'); pp.style.cssText = 'margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;';
+      pp.appendChild(el('div', null, K('연결 코드 ', 'Pairing code ') + runnerPair.code + K(' — ' + Math.max(1, Math.round((runnerPair.until - Date.now()) / 60000)) + '분 안에 · 한 번만', ' — within ' + Math.max(1, Math.round((runnerPair.until - Date.now()) / 60000)) + ' min · once')));
+      var need = el('div', null, K('먼저 이 컴퓨터에: ① Claude Code 깔고 로그인 ② 크롬 «Claude in Chrome» 확장 로그인 ③ 상황판이 열리는 이 주소 그대로(통로 켜짐)', 'On this computer first: ① Claude Code installed and logged in ② Chrome «Claude in Chrome» extension logged in ③ this board address open (tunnel on)'));
+      need.style.cssText = 'color:var(--muted);margin:4px 0;'; pp.appendChild(need);
+      var cmdRow = function (label, cmd) {
+        var r = el('div'); r.style.cssText = 'margin-top:4px;';
+        r.appendChild(el('div', null, label));
+        var rr = el('div'); rr.style.cssText = 'display:flex;gap:6px;align-items:flex-start;';
+        var c = el('div', null, cmd); c.style.cssText = 'flex:1;min-width:0;font-family:monospace;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft, rgba(127,127,127,.08));padding:6px;border-radius:6px;';
+        rr.appendChild(c); rr.appendChild(copyBtn(K('복사', 'Copy'), cmd)); r.appendChild(rr); return r;
+      };
+      pp.appendChild(cmdRow(K('맥 · 리눅스 — «터미널» 에 붙여 넣기', 'Mac · Linux — paste into «Terminal»'), runnerPair.sh));
+      pp.appendChild(cmdRow(K('윈도우 — «PowerShell» 에 붙여 넣기 (윈도우는 아직 실제 PC 확인 전)', 'Windows — paste into «PowerShell» (not yet verified on a real PC)'), runnerPair.ps));
+      var after = el('div', null, K('«✅ 연결했어요» 가 나오면 그 창을 켜 둔 채로 두세요(Ctrl+C 로 끝). 다음부터는 같은 창에 «bash ~/dev-chrome» 만.', 'When it says «✅ connected», keep that window open (Ctrl+C ends). Next time just «bash ~/dev-chrome».'));
+      after.style.cssText = 'color:var(--muted);margin-top:4px;'; pp.appendChild(after);
+      box.appendChild(pp);
+    }
+    (m.jobs || []).slice(0, 5).forEach(function (j) { var t = el('div', null, '· ' + (OWN_NOW && j.user !== m.me ? '(' + j.userName + ') ' : '') + j.title); t.style.cssText = 'margin-top:6px;overflow-wrap:anywhere;'; box.appendChild(t); box.appendChild(macJobLine(j)); });
     return box;
   }
   // 🤖 솔루션 단위 묶음 줄
@@ -3123,7 +3213,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (c.pass) parts.push(K('✅ 통과 ' + c.pass, '✅ passed ' + c.pass));
     if (c.prob) parts.push(K('❌ 문제 ' + c.prob, '❌ problems ' + c.prob));
     if (c.human) parts.push(K('👤 사람 확인 ' + c.human, '👤 needs a person ' + c.human));
-    w.appendChild(el('b', null, K('🤖 AI 테스트', '🤖 AI test')));
+    w.appendChild(el('b', null, pk ? K('🤖 AI 테스트', '🤖 AI test') : K('진행', 'Progress')));
     w.appendChild(el('span', null, parts.join(' · ') || K('결과 기다림', 'waiting for results')));
     var ql = Object.keys(qids);
     if (ql.length && OWN_NOW) w.appendChild(browseDropBtn(ql));
@@ -3148,29 +3238,76 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var bb = (lastData.browseBulk || {})[pk] || {}, ps = OWN_NOW ? aiPassed(mine) : [];   // 중간 컨펌자: 맡은 솔루션의 «끝난 일 테스트» 만(서버가 숫자를 그것만 줌)
     if (!OWN_NOW) bb = { check: bb.check };
     var prog = browseProgress(pk);   // 누른 뒤 단추가 사라져도 그 자리에 진행 줄 (지금까지는 «안 본 일» 이 0 이 되면 줄째 사라졌음)
-    if (!bb.check && !bb.todo && !ps.length && !prog) return null;
+    if (!bb.check && !bb.todo && !ps.length && !prog && !(OWN_NOW && bb.cards)) return null;
     var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
     if (prog) w.appendChild(prog);
     var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:5px 10px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
     if (bb.check) mk(K('🤖 끝난 일 ' + bb.check + '개 AI 테스트', '🤖 AI test ' + bb.check + ' finished'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n' + (lastData.browseAutoDone ? '· 다 통과하면 완료 처리까지(설정 «AI 통과면 완료 처리») — 돈·로그인·권한·«최종 확인 필요» 일은 «👀 AI 테스트로 충분» 표시만' : '· 다 통과하면 «👀 AI 테스트로 충분» 표시까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접(설정 ⚙ 팀·권한 ③ 에서 «완료 처리까지» 를 켤 수 있어요)'), 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n' + (lastData.browseAutoDone ? '· All passed → marked done too (setting) — money/login/permission and «final check needed» work only get «👀 AI test is enough»' : '· All passed → «👀 AI test is enough» only — mark done yourself with «Mark AI-passed done» (turn on «mark done too» in ⚙ Team ③)')))) act('/api/browse-check-all', { project: pk }, b); });
-    if (bb.todo) mk(K('🤖 직접 할 일 ' + bb.todo + '개 AI 가 먼저 해 보기', '🤖 AI tries ' + bb.todo + ' to-dos first'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
+    var psum = OWN_NOW ? todoSplit(lastData, pk) : null;
+    if (bb.todo) mk(K('🤖 직접 할 일 ' + psum.all + '개 중 ' + bb.todo + '개 AI 에게 맡기기', '🤖 Hand ' + bb.todo + ' of ' + psum.all + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
+    if (psum && psum.all && psum.all !== (bb.todo || 0)) w.appendChild(todoSplitLine(psum, bb.todo || 0));
     if (ps.length) mk(K('✓ AI 테스트 통과 ' + ps.length + '개 완료 처리', '✓ Mark ' + ps.length + ' AI-test-passed done'), function (b) { bulkConfirm(ps, b, pk); }, 'btn ok');
     return w;
   }
-  function browseBulkTop(data, slot) {
+  function todoSplit(data, pk) {
+    var all = (data.asks || []).filter(function (a) { return isMine(a) && !a.deferred && !a.waiting && (!pk || a.project === pk); }).length;
+    var s = { all: all, cards: 0, mac: 0, busy: 0, tried: 0 };
+    Object.keys(data.browseBulk || {}).forEach(function (k) { if (pk && k !== pk) return; var v = data.browseBulk[k]; s.cards += v.cards || 0; s.mac += v.mac || 0; s.busy += v.busy || 0; s.tried += v.tried || 0; });
+    s.memo = Math.max(0, all - s.cards);
+    return s;
+  }
+  function todoSplitLine(s, n) {
+    var never = !(lastData && lastData.mac && lastData.mac.seenAt);
+    var parts = [];
+    if (s.tried) parts.push(K('AI 가 이미 해 봄 — 사람 몫 ' + s.tried, 'AI already tried — needs a person ' + s.tried));
+    if (s.mac) parts.push(K('💻 내 컴퓨터 크롬 차례 ' + s.mac + (never ? '(컴퓨터 아직 연결 안 됨)' : ''), '💻 waiting for your computer\'s Chrome ' + s.mac + (never ? ' (computer never connected)' : '')));
+    if (s.busy) parts.push(K('AI 가 하는 중 ' + s.busy, 'AI working ' + s.busy));
+    if (s.memo) parts.push(K('작업기록 메모 ' + s.memo + '(카드 아님)', 'work-log notes ' + s.memo + ' (not cards)'));
+    var d = el('div', null, K('직접 할 일 ' + s.all + '개 = AI 에게 새로 맡길 것 ' + n + (parts.length ? ' · ' + parts.join(' · ') : ''), s.all + ' to-dos = new for AI ' + n + (parts.length ? ' · ' + parts.join(' · ') : '')));
+    d.style.cssText = 'flex-basis:100%;font-size:12px;color:var(--muted);overflow-wrap:anywhere;';
+    return d;
+  }
+  // 한꺼번에 처리 칸 한 줄 — 왼쪽 굵은 «무엇 몇 개» + 작은 풀이 (+ 진행 줄) · 오른쪽 끝에 실행 단추
+  //   단추를 왼쪽 칸에 세로로 쌓으니 메뉴(탭)처럼 보여 «누르면 일어나는 단추» 같지 않았다 → 설정 목록처럼 내용 왼쪽·단추 오른쪽
+  //   short = 접혔을 때 제목 줄 요약에 들어갈 짧은 말
+  function bulkRow(box, btn, what, note, extra, short) {
+    var r = el('div', 'bk-row');
+    var d = el('div', 'bk-d'); d.appendChild(el('b', null, what));
+    if (note) { var sm = el('small'); if (typeof note === 'string') sm.textContent = note; else sm.appendChild(note); d.appendChild(sm); }
+    (extra || []).forEach(function (x) { if (x) d.appendChild(x); });
+    r.appendChild(d);
+    var a = el('div', 'bk-act'); a.appendChild(btn || el('span', 'bk-nobtn', K('지금 할 것 없음', 'Nothing to do now'))); r.appendChild(a);
+    box.appendChild(r); if (box._sum) box._sum.push(short || what); return r;
+  }
+  function browseBulkTop(data, box) {
     if (!OWN_NOW || !data.browseOn) return;
     var c = 0, t = 0; Object.keys(data.browseBulk || {}).forEach(function (k) { c += data.browseBulk[k].check || 0; t += data.browseBulk[k].todo || 0; });
-    var narrow = window.innerWidth < 761;
-    if (c) { var b1 = el('button', 'btn', narrow ? K('🤖 전체 AI 테스트 ' + c, '🤖 Test all ' + c) : K('🤖 서버 전체 끝난 일 ' + c + '개 AI 테스트', '🤖 AI test ' + c + ' finished (whole server)')); b1.type = 'button';
-      b1.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 끝난 일 ' + c + '개를 AI 가 서버 크롬으로 확인할까요?\n솔루션마다 5개씩 한 방 · 대기열 맨 뒤 · 다 통과하면 «👀 AI 테스트로 충분» 표시까지', 'AI-check ' + c + ' finished task(s) in all projects?\nFive per session per project · end of queue · all passed → «👀 AI test is enough» only'))) act('/api/browse-check-all', {}, b1); }); slot.appendChild(b1); }
-    if (t) { var b2 = el('button', 'btn', narrow ? K('🤖 할 일 AI ' + t, '🤖 To-dos ' + t) : K('🤖 서버 전체 직접 할 일 ' + t + '개 AI 가 먼저 해 보기', '🤖 AI tries all ' + t + ' to-dos first (whole server)')); b2.type = 'button';
-      b2.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 직접 할 일 ' + t + '개를 AI 에게 맡길까요?\n서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요', 'Hand all ' + t + ' to-dos to AI?\nServer-doable ones AI does; personal-login ones go to «💻 My computer Chrome»'))) act('/api/todo-try-all', {}, b2); }); slot.appendChild(b2); }
-    { var tp = browseProgress(null); if (tp) slot.appendChild(tp); }   // 서버 전체 진행 줄 — 누른 뒤에도 그 자리에
-    // 알게 하기 — «AI 테스트란?» 한 단추 + 처음 한 번 알림
-    var hb = el('button', 'btn', K('🤖 AI 테스트란?', '🤖 What is AI test?')); hb.type = 'button'; hb.style.cssText = 'font-size:12px;padding:4px 10px;';
+    var tp = browseProgress(null);   // 서버 전체 진행 줄 — 누른 뒤에도 그 자리에
+    var hb = el('button', 'linkbtn', K('AI 테스트란?', 'What is AI test?')); hb.type = 'button';
     hb.addEventListener('click', function () { window.alert(AI_TEST_HELP()); });
-    slot.appendChild(hb);
-    try { if (!localStorage.getItem('aiTestIntro2')) { localStorage.setItem('aiTestIntro2', '1'); setTimeout(function () { toast(K('🤖 새 기능 — AI 가 끝난 일을 화면으로 직접 열어 테스트하고 보고 내용이 맞는지 대조해요. 작업방 «✓ 완료 처리» 앞 · 솔루션 카드 · 맨 위(서버 전체). 자세히는 «🤖 AI 테스트란?»', '🤖 New — AI opens finished work in a browser, tests it and checks the report. Before «✓ Mark done» · project card · top (whole server). More: «🤖 What is AI test?»')); }, 800); } } catch (_) {}
+    if (c || tp) {
+      var b1 = null;
+      if (c) { b1 = el('button', 'btn', K('🤖 AI 테스트', '🤖 AI test')); b1.type = 'button';
+        b1.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 끝난 일 ' + c + '개를 AI 가 서버 크롬으로 확인할까요?\n솔루션마다 5개씩 한 방 · 대기열 맨 뒤 · 다 통과하면 «👀 AI 테스트로 충분» 표시까지', 'AI-check ' + c + ' finished task(s) in all projects?\nFive per session per project · end of queue · all passed → «👀 AI test is enough» only'))) act('/api/browse-check-all', {}, b1); }); }
+      var n1 = el('span'); n1.appendChild(document.createTextNode(K('AI 가 «확인할 곳» 을 화면으로 직접 열어 보고 보고와 맞는지 대조해요 · ', 'AI opens «Where to check» in a browser and checks the report · '))); n1.appendChild(hb);
+      bulkRow(box, b1, c ? K('서버 전체 끝난 일 ' + c + '개', c + ' finished task(s), whole server') : K('끝난 일 AI 테스트', 'AI test of finished work'), n1, [tp], c ? K('AI 테스트할 일 ' + c, 'AI test ' + c) : K('AI 테스트 진행 중', 'AI test running'));
+    }
+    var tsum = todoSplit(data, null);
+    if (t) {
+      var b2 = el('button', 'btn', K('🤖 AI 에게 맡기기', '🤖 Hand to AI')); b2.type = 'button';
+      b2.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 직접 할 일 ' + t + '개를 AI 에게 맡길까요?\n서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요', 'Hand all ' + t + ' to-dos to AI?\nServer-doable ones AI does; personal-login ones go to «💻 My computer Chrome»'))) act('/api/todo-try-all', {}, b2); });
+      bulkRow(box, b2, K('직접 할 일 ' + tsum.all + '개 중 ' + t + '개', t + ' of ' + tsum.all + ' to-dos'), tsum.all !== t ? todoSplitRest(tsum) : K('서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 내 컴퓨터 크롬으로 넘겨요', 'AI does server-doable ones; personal-login ones go to your computer\'s Chrome'), null, K('AI 에게 맡길 할 일 ' + t, t + ' to-dos for AI'));
+    }
+    try { if (!localStorage.getItem('aiTestIntro2')) { localStorage.setItem('aiTestIntro2', '1'); setTimeout(function () { toast(K('🤖 새 기능 — AI 가 끝난 일을 화면으로 직접 열어 테스트하고 보고 내용이 맞는지 대조해요. 작업방 «✓ 완료 처리» 앞 · 솔루션 카드 · 맨 위 «한꺼번에 처리». 자세히는 «AI 테스트란?»', '🤖 New — AI opens finished work in a browser, tests it and checks the report. Before «✓ Mark done» · project card · «Bulk actions» at the top. More: «What is AI test?»')); }, 800); } } catch (_) {}
+  }
+  // 맡길 것 말고 나머지가 무엇인지 — 한꺼번에 처리 칸 풀이 (todoSplitLine 의 짧은 판)
+  function todoSplitRest(s) {
+    var never = !(lastData && lastData.mac && lastData.mac.seenAt), parts = [];
+    if (s.tried) parts.push(K('AI 가 이미 해 봄(사람 몫) ' + s.tried, 'AI already tried (needs a person) ' + s.tried));
+    if (s.mac) parts.push(K('💻 내 컴퓨터 크롬 차례 ' + s.mac + (never ? '(컴퓨터 연결 전)' : ''), '💻 your computer\'s Chrome ' + s.mac + (never ? ' (not connected yet)' : '')));
+    if (s.busy) parts.push(K('AI 가 하는 중 ' + s.busy, 'AI working ' + s.busy));
+    if (s.memo) parts.push(K('작업기록 메모 ' + s.memo, 'work-log notes ' + s.memo));
+    return K('나머지: ', 'The rest: ') + parts.join(' · ');
   }
   function AI_TEST_HELP() {
     return K('🤖 AI 테스트\n\n'
@@ -5792,7 +5929,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   // 묶음 접기 상태(이 기기만) — 진행 중은 처음엔 접힘(보기만 하는 칸), 나머지는 펼침
   //   처음엔 빨간 «답할 것» 만 펼치고 진행 중·직접 할 일·조건 대기는 접힘 (빨간 칸은 접지 않음)
-  var foldSt = { going: true, mine: true, later: true }; try { var fs0 = JSON.parse(localStorage.getItem('board.fold2') || 'null'); if (fs0 && typeof fs0 === 'object') foldSt = Object.assign(foldSt, fs0); } catch (_) {}
+  var foldSt = { going: true, mine: true, later: true, bulk: true }; try { var fs0 = JSON.parse(localStorage.getItem('board.fold2') || 'null'); if (fs0 && typeof fs0 === 'object') foldSt = Object.assign(foldSt, fs0); } catch (_) {}
   function folded(k) { return !!foldSt[k]; }
   function setFold(k, v, quiet) {
     foldSt[k] = !!v;
@@ -6757,7 +6894,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     notifyChanges(data);
     var raw = data; data = doneView(data);
     // 바뀐 게 없으면 다시 그리지 않는다 — 읽던 대화 위치가 튀지 않게
-    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, JSON.stringify(data.notifyEach || null), noticeOff, data.asks || [], data.fableWait || [], data.audits || [], data.browse || {}, data.browseBulk || {}, data.mac || null, data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
+    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.aiAccounts || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, JSON.stringify(data.notifyEach || null), noticeOff, data.asks || [], data.fableWait || [], data.audits || [], data.browse || {}, data.browseBulk || {}, data.mac || null, data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
     if (sig === lastSig) {
       document.getElementById('sub').textContent = EN ? 'Updated ' + fmt(data.generatedAt) + (live && live.ok ? ' · live' : ' · auto-refresh every 3 s') : '마지막 갱신 ' + fmt(data.generatedAt) + (live && live.ok ? ' · 바뀌면 바로' : ' · 3초마다 자동 갱신');
       return;
@@ -6922,7 +7059,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     //
     var rvw = data.todoReview || [], drp = data.todoDropped || [];
     if (mine.length || rvw.length || drp.length || (TODO_TEAM && nowTeam.length)) {
-      var mb = el('div', 'mine-box'); mb.setAttribute('data-v', vsig([mine, rvw, drp, TODO_TEAM ? todoViewOf() : '', lastData && lastData.browse, lastData && lastData.mac]));
+      var mb = el('div', 'mine-box'); mb.setAttribute('data-v', vsig([mine, rvw, drp, TODO_TEAM ? todoViewOf() : '', lastData && lastData.browse, lastData && lastData.mac, runnerPair && runnerPair.code]));
       var nMy = nowTeam.filter(function (a) { return !a.sent && todoMineCard(a); }).length, nAllT = nowTeam.filter(function (a) { return !a.sent; }).length;
       mb.appendChild(foldHead('mine', TODO_TEAM ? K('직접 할 일 ' + nAllT + '개 · 내 것 ' + nMy + ' · 다른 사람 ' + (nAllT - nMy), 'To-dos: ' + nAllT + ' · mine ' + nMy + ' · others ' + (nAllT - nMy))
         : EN ? 'For __OWNER__ to do: ' + nMine : '__OWNER__ 님이 직접 할 일 ' + nMine + '개', '',
@@ -6944,7 +7081,6 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         cl.appendChild(cb);
         mb.appendChild(cl);
       }
-      if (OWN_NOW && lastData && lastData.browseOn && lastData.mac && lastData.mac.on) mb.appendChild(macBox(lastData.mac));   // 💻 맥 크롬 실행기 — 직접 할 일 칸 안(외부 계정 일을 맥 크롬으로)
       if (TODO_TEAM) mb.appendChild(todoFilterBar(nowTeam));
       if (mine.length) mb.appendChild(todoList(mine, rooms));
       else if (TODO_TEAM) mb.appendChild(el('div', 'mine-sub', K('이 거르기에 맞는 할 일이 없어요', 'No to-dos for this filter')));
@@ -7074,7 +7210,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       as.appendChild(el('div', 'k', K('AI 연결', 'AI connection')));
       as.appendChild(el('div', 'v', ai && ai.loggedIn ? '✔ ' + aiText(ai) : ai && ai.loggedIn === false ? K('끊김 — 로그인 필요', 'Disconnected — login needed') : K('확인 중', 'Checking')));
       var AA = data.aiAccounts;
-      if (AA && (AA.registered || AA.current !== 'login')) {
+      if (AA && (AA.registered || AA.current !== 'login' || (AA.tool && OWN_NOW && !AA.split))) {
         var ah = el('div', 'h', K('계정: ', 'Account: ') + AA.currentLabel);
         if (AA.list.some(function (x) { return x.expireSoon; })) ah.appendChild(el('span', null, K(' · ⚠ 만료 30일 안 계정 있음', ' · ⚠ an account key expires within 30 days')));
         as.appendChild(ah);
@@ -7088,8 +7224,67 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           };
           as.appendChild(swb);
         }
+        // ＋ 계정 추가 — 상황판에서 그 계정으로 로그인 → 코드 붙여 넣기
+        if (AA.tool && OWN_NOW && !AA.split && !AA.adding) {
+          var adb = el('button', 'lim-btn', K('＋ 계정 추가', '+ Add account'));
+          adb.title = K('다른 Claude 계정을 등록합니다(바로 바꾸지 않음). 본인 명의 유료 계정만', 'Registers another Claude account (does not switch). Paid accounts in your own name only');
+          adb.onclick = function () {
+            var nm = window.prompt(K('새 계정 이름(1~30자 · 예: 회사, 개인2)', 'Name for the account (1–30 chars, e.g. work)'), ''); if (nm == null || !nm.trim()) return;
+            adb.disabled = true; adb.textContent = K('주소 받는 중…', 'Getting the link…');
+            post('/api/ai-account/add/start', { label: nm.trim() }).then(function (j) {
+              if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); adb.disabled = false; adb.textContent = K('＋ 계정 추가', '+ Add account'); return; }
+              load();
+            }).catch(function () { adb.disabled = false; });
+          };
+          as.appendChild(adb);
+        }
       }
       stat.appendChild(as);
+      // 💻 내 컴퓨터 크롬 — AI 연결 옆 칸 · 누르면 바로 아래에 연결 칸
+      var MC = data.mac;
+      if (MC && MC.on) {
+        var myDev = (MC.devices || []).filter(function (d) { return d.user === MC.me; }).length;
+        var mcs = el('div', 'st st-mac' + (myDev && MC.seenAt && Date.now() - Date.parse(MC.seenAt) < 10 * 60000 ? ' ok' : ''));
+        mcs.appendChild(el('div', 'k', K('💻 내 컴퓨터 크롬', '💻 My computer Chrome')));
+        mcs.appendChild(el('div', 'v', myDev ? K('연결됨 ' + myDev + '대', myDev + ' connected') : K('연결 안 됨', 'Not connected')));
+        mcs.appendChild(el('div', 'h', MC.off ? K('꺼 둠', 'turned off') : myDev ? (MC.seenAt ? K('마지막 신호 ', 'last seen ') + fmt(Date.parse(MC.seenAt)) : K('실행기가 아직 안 붙음', 'runner not seen yet')) : K('로그인 필요한 직접 할 일을 내 크롬에서', 'Do logged-in to-dos in my Chrome')));
+        var mcb = el('button', 'lim-btn', macOpen ? K('접기', 'Close') : myDev ? K('기기·시험 보기', 'Devices · test') : K('🔗 이 컴퓨터 연결', '🔗 Connect this computer'));
+        mcb.onclick = function () {
+          var show = function () { renderAgain(); setTimeout(function () { var x = document.getElementById('macbox'); if (x) x.scrollIntoView({ block: 'nearest' }); }, 50); };
+          if (!myDev && !macOpen && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {   // 연결 안 됐으면 한 번에 연결 줄까지 (같은 이름 단추를 두 번 누르지 않게)
+            macOpen = true; act('/api/runner/code', {}, mcb).then(function (j) { if (j && j.ok && j.code) runnerPair = { code: j.code, sh: j.sh, ps: j.ps, until: Date.parse(j.until) }; show(); });
+            return;
+          }
+          macOpen = !macOpen; show();
+        };
+        mcs.appendChild(mcb);
+        stat.appendChild(mcs);
+      }
+      if (MC && MC.on && (macOpen || (runnerPair && runnerPair.until > Date.now()))) stat.appendChild(macBox(MC));
+      if (AA && AA.adding && OWN_NOW) {
+        var xb = el('div'); xb.style.cssText = 'grid-column:1 / -1;flex-basis:100%;width:100%;box-sizing:border-box;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);';
+        xb.appendChild(el('b', null, K('AI 계정 «' + AA.adding.label + '» 추가', 'Add AI account «' + AA.adding.label + '»')));
+        xb.appendChild(el('div', null, K('① «로그인 화면 열기» → 등록할 Claude 계정으로 로그인(지금 다른 계정이 로그인돼 있으면 claude.ai 에서 먼저 로그아웃) → 마지막 화면의 코드 복사', '① «Open sign-in page» → log in with the Claude account to add (log out of claude.ai first if another account is signed in) → copy the code on the last page')));
+        var xr = el('div', 'row'); xr.style.marginTop = '6px';
+        var xo = el('a', 'btn primary', K('로그인 화면 열기', 'Open sign-in page')); xo.href = AA.adding.url; xo.target = '_blank'; xo.rel = 'noopener'; xo.style.textDecoration = 'none';
+        xr.appendChild(xo); xr.appendChild(copyBtn(K('주소 복사(휴대폰에서 열기)', 'Copy link (open on phone)'), AA.adding.url)); xb.appendChild(xr);
+        var x2 = el('div', null, K('② 코드를 붙여 넣고 «등록» — 그 계정으로 짧게 시험한 뒤 등록해요(1~2분 · 바로 바꾸지는 않음)', '② Paste the code and press «Register» — the board tests the account, then registers it (1–2 min · does not switch)')); x2.style.marginTop = '8px'; xb.appendChild(x2);
+        var xr2 = el('div', 'row'); xr2.style.cssText = 'margin-top:6px;flex-wrap:wrap;';
+        var xi = el('input'); xi.type = 'text'; xi.id = 'acct-add-code'; xi.autocomplete = 'off'; xi.placeholder = K('코드 붙여 넣기', 'Paste code'); xi.style.cssText = 'flex:1 1 160px;min-width:140px;max-width:420px;';
+        var xk = el('button', 'btn primary', K('등록', 'Register'));
+        var xsend = function () {
+          var v = xi.value.trim(); if (!v) { xi.focus(); return; }
+          xk.disabled = true; xk.textContent = K('시험하고 등록 중…', 'Testing and registering…');
+          post('/api/ai-account/add/code', { code: v }).then(function (j) {
+            toast(j.ok ? K('계정을 등록했어요 — «계정 바꾸기» 로 바꿀 수 있어요', 'Account registered — switch with «Switch account»') + (j.message ? ' · ' + j.message : '') : (j.message || K('등록 못 함', 'Not registered')), 12000);
+            xi.value = ''; load();
+          }).catch(function () { xk.disabled = false; xk.textContent = K('등록', 'Register'); });
+        };
+        xk.onclick = xsend; xi.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); xsend(); } };
+        var xc = el('button', 'btn', K('취소', 'Cancel')); xc.onclick = function () { post('/api/ai-account/add/cancel', {}).then(function () { load(); }); };
+        xr2.appendChild(xi); xr2.appendChild(xk); xr2.appendChild(xc); xb.appendChild(xr2);
+        stat.appendChild(xb);
+      }
       // 처음 설정 — 끝났으면 한 줄(다시 펼치기). 이미 쓰던 상황판(existing)은 보이지 않음
       if (data.setup && data.setup.done && data.setup.doneBy !== 'existing') {
         // 네 번째 칸으로 두면 혼자 다음 줄에 떨어져 이름·시각·버튼이 세 줄로 쌓였다 → 아래 가로 한 줄(✔ 처음 설정 끝남 · 시각 ··· 버튼)
@@ -8026,12 +8221,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     sel.value = LANG; ai.value = AI_LANG;
     // 화면 폭 — 저장 단추 없이 바로 · 이 브라우저에만(서버에 안 감)
     var wSel = document.getElementById('l-width');
-    try { wSel.value = localStorage.getItem('board.width') === 'full' ? 'full' : ''; } catch (_) {}
+    wSel.value = 'full'; try { if (localStorage.getItem('board.width') === 'normal') wSel.value = 'normal'; } catch (_) {}
     wSel.addEventListener('change', function () {
-      try { if (wSel.value) localStorage.setItem('board.width', wSel.value); else localStorage.removeItem('board.width'); } catch (_) {}
+      try { if (wSel.value === 'normal') localStorage.setItem('board.width', 'normal'); else localStorage.removeItem('board.width'); } catch (_) {}
       if (wSel.value === 'full') document.documentElement.setAttribute('data-width', 'full'); else document.documentElement.removeAttribute('data-width');
       renderAgain();
-      toast(wSel.value ? K('화면 폭: 넓게', 'Page width: wide') : K('화면 폭: 보통', 'Page width: normal'));
+      toast(wSel.value === 'full' ? K('화면 폭: 넓게', 'Page width: wide') : K('화면 폭: 보통', 'Page width: normal'));
     });
     // 기본 정보(주인만) — 열 때 지금 값을 읽어 채움 · 브라우저 시간대를 한 번에 넣는 단추
     var bOwner = document.getElementById('l-owner'), bTz = document.getElementById('l-tz'), bSn = document.getElementById('l-sname'), bTzMe = document.getElementById('l-tz-me');
@@ -8629,7 +8824,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         ['tm-owner', 'tm-owner-en'].forEach(function (id) { var x = document.getElementById(id); if (x) x.textContent = j.ownerUser; });
         // 팀 값을 먼저 — 계정 카드가 처음 고를 값으로 씀
         document.getElementById('tm-approval').checked = j.team.approval;
-        document.getElementById('tm-browse').checked = !!j.team.memberBrowse; document.getElementById('tm-aidone').checked = !!j.team.browseAutoDone;
+        document.getElementById('tm-browse').checked = !!j.team.memberBrowse; document.getElementById('tm-runner').checked = !!j.team.memberRunner; document.getElementById('tm-aidone').checked = !!j.team.browseAutoDone;
         document.getElementById('tm-mtotp').checked = j.team.memberTotp !== false;
         document.getElementById('tm-answers').value = j.team.memberAnswers;
         rowsEl.textContent = ''; j.team.members.forEach(function (m) { row(m, false); });
@@ -8702,7 +8897,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           projects: role === 'owner' ? ['*'] : Array.prototype.filter.call(r.querySelectorAll('.tm-pj input'), function (c) { return c.checked; }).map(function (c) { return c.value; }) };
       }).filter(function (m) { return m.user || m.tailscale || m.name; });
       members.forEach(function (m) { m.user = m.user.trim().toLowerCase(); });
-      var team = { members: members, approval: document.getElementById('tm-approval').checked, memberBrowse: document.getElementById('tm-browse').checked, browseAutoDone: document.getElementById('tm-aidone').checked, memberTotp: document.getElementById('tm-mtotp').checked,
+      var team = { members: members, approval: document.getElementById('tm-approval').checked, memberBrowse: document.getElementById('tm-browse').checked, memberRunner: document.getElementById('tm-runner').checked, browseAutoDone: document.getElementById('tm-aidone').checked, memberTotp: document.getElementById('tm-mtotp').checked,
         memberAnswers: document.getElementById('tm-answers').value,
         deployConfirm: Array.prototype.filter.call(document.querySelectorAll('#tm-deploy input'), function (c) { return c.checked; }).map(function (c) { return c.value; }), review: {}, reviewPaths: {}, frontPaths: {} };
       Array.prototype.forEach.call(document.querySelectorAll('#tm-review .tm-rv'), function (line) {

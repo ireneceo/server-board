@@ -20,7 +20,8 @@ if (HAS_TOOL) fs.copyFileSync(path.join(SRC, '..', 'bin', 'ai-longkey'), path.jo
 else fs.writeFileSync(path.join(sb.home, 'dev-server', 'bin', 'ai-longkey'), '#!/bin/sh\nexit 1\n');
 fs.chmodSync(path.join(sb.home, 'dev-server', 'bin', 'ai-longkey'), 0o755);
 fs.renameSync(path.join(sb.bin, 'claude'), path.join(sb.bin, 'claude-real'));
-fs.writeFileSync(path.join(sb.bin, 'claude'), '#!/bin/bash\nif [ "$1" = "-p" ]; then case "${CLAUDE_CODE_OAUTH_TOKEN:-}" in *LIMIT*) echo "You\'ve hit your session limit · resets 3pm"; exit 1;; esac; echo OK; exit 0; fi\nexec "$(dirname "$0")/claude-real" "$@"\n', { mode: 0o755 });
+const KD = 'D'.repeat(60);
+fs.writeFileSync(path.join(sb.bin, 'claude'), '#!/bin/bash\nif [ "$1" = "setup-token" ]; then echo "Use the URL below"; echo "https://claude.ai/oauth/authorize?code=true&state=S1"; echo "Paste code here if prompted >"; read -r c; if [ "$c" = "GOOD#S1" ]; then echo "Your token:"; echo "' + 'sk-an' + 't-oat01-' + KD + '"; else echo "OAuth error: That code wasn\'t accepted."; fi; sleep 2; exit 0; fi\nif [ "$1" = "-p" ]; then case "${CLAUDE_CODE_OAUTH_TOKEN:-}" in *LIMIT*) echo "You\'ve hit your session limit · resets 3pm"; exit 1;; esac; echo OK; exit 0; fi\nexec "$(dirname "$0")/claude-real" "$@"\n', { mode: 0o755 });
 process.env.PATH = sb.bin + ':' + process.env.PATH;
 
 const KA = 'A'.repeat(50), KB = 'B'.repeat(46) + 'LIMIT';
@@ -149,4 +150,29 @@ test('같은 열쇠에 이름만 붙으면(등록 안 된 열쇠를 장부에 �
   assert.equal(board.acctData().roomAcct['44444444'], IC, '방 기록을 새 번호로');
   assert.equal(board.limitNowOf([{ id: '44444444', kind: 'background', limitInfo: lim(3) }], now).acct, IC, '한도가 그대로 지금 계정 것');
   fs.unlinkSync(LK);
+});
+
+test('상황판에서 계정 더하기 — 주소 받기 → 코드 → 시험·등록 · 틀린 코드는 등록 안 함', { skip: !HAS_TOOL && 'bin/ai-longkey 없음(공개판)' }, async () => {
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  port = board.server.address().port;
+  try {
+    let [c, j] = await call('/api/ai-account/add/start', { label: '개인2' });
+    assert.equal(j.ok, true, j.message); assert.match(j.url, /^https:\/\/claude\.ai\/oauth\/authorize/);
+    [c, j] = await call('/api/ai-account/add/code', { code: 'BAD#S1' });
+    assert.equal(j.ok, false); assert.equal(j.code, 'BAD_CODE');
+    [c, j] = await call('/api/ai-account/add/start', { label: '개인2' });
+    assert.equal(j.ok, true);
+    [c, j] = await call('/api/ai-account/add/code', { code: 'GOOD#S1' });
+    assert.equal(j.ok, true, j.message);
+    const led = JSON.parse(fs.readFileSync(path.join(ACC, 'accounts.json'), 'utf8')).list;
+    assert.ok(led.some((a) => a.label === '개인2'), '장부에 올라감');
+    [c, j] = await call('/api/ai-account/add/start', { label: '개인2' });
+    assert.equal(c, 400, '같은 이름은 거절');
+    [c] = await call('/api/ai-account/add/start', { label: 'a"b' });
+    assert.equal(c, 400);
+    const logDir = path.join(sb.dir, 'log');
+    const all = fs.readdirSync(logDir).map((n) => { try { return fs.readFileSync(path.join(logDir, n), 'utf8'); } catch (_) { return ''; } }).join('');
+    assert.ok(!all.includes(KD) && !all.includes('GOOD#S1'), '열쇠·코드 안 남김');
+    assert.equal((await board.permit({ role: 'agent' }, '/api/ai-account/add/start', { label: 'x' }) || [])[0], 403);
+  } finally { board.server.close(); }
 });
