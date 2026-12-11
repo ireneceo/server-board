@@ -32,7 +32,7 @@ const call = (method, p, body, headers) => new Promise((ok, no) => {
   rq.on('error', no); if (data) rq.end(data); else rq.end();
 });
 const run = (p, body, sock, key, extra) => call('POST', p, body || {}, Object.assign({ 'x-test-sock': sock }, /^\/api\/mac-jobs/.test(p) ? { origin: 'http://localhost:8800' } : {}, key ? { authorization: 'Bearer ' + key } : {}, extra || {}));
-const pair = async (user, sock) => { const c = keys.makePair(user).code; const r = await run('/api/runner/pair', { code: c, name: 'mac' }, sock); return { r, key: (r.text.match(/^KEY (\S+)/m) || [])[1] }; };
+const pair = async (user, sock, name) => { const c = keys.makePair(user).code; const r = await run('/api/runner/pair', { code: c, name: name || 'mac' + Math.random().toString(36).slice(2, 7) }, sock); return { r, key: (r.text.match(/^KEY (\S+)/m) || [])[1] }; };
 const owner = { role: 'owner', user: 'owner', name: '__OWNER__', projects: ['*'], via: 'terminal' };
 
 test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async () => {
@@ -62,6 +62,7 @@ test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async ()
     // 사람당 3개
     await pair('mem', 'other:mem'); await pair('mem', 'other:mem');
     assert.equal((await pair('mem', 'other:mem')).r.code, 409, '4번째 기기 거절');
+    { const n0 = keys.list('mem').length, nm = keys.list('mem').slice(-1)[0].name; assert.equal((await pair('mem', 'other:mem', nm)).r.code, 200, '같은 컴퓨터 다시 연결은 옛 열쇠를 바꿈'); assert.equal(keys.list('mem').length, n0); }
     // 보기만은 연결 못 함
     assert.equal((await pair('vw', 'other:vw')).r.code, 403);
 
@@ -95,7 +96,13 @@ test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async ()
     assert.equal((await run('/api/mac-jobs', { tid: 'todom1', room: 'abcd1234' }, 'agent')).code, 409, '이미 기다리는 카드');
     r = await run('/api/mac-jobs', { test: true }, 'terminal'); assert.equal(r.code, 200, r.text);
     r = await run('/api/mac-jobs', { test: true }, 'terminal'); assert.equal(r.code, 200, '시험 일 다시 누르면 바꿔 넣음 ' + r.text);
-    assert.match(JSON.parse(r.text).message, /한 번도/);
+    assert.match(JSON.parse(r.text).message, /아직 일을 받으러 오지 않았어요/);
+    // ✍ 직접 적은 일 — 사람만 · 자기 컴퓨터로 · 바로 허락(ok) · 주소는 http(s) 만
+    r = await run('/api/mac-jobs', { free: { text: '상품 이름·가격 모아 줘', url: 'https://dev.demo.test/list' } }, 'terminal'); assert.equal(r.code, 200, r.text);
+    { const fj = Object.values(board.loadState().macJobs).find((j) => /^free:/.test(j.tid)); assert.ok(fj); assert.equal(fj.ok, true); assert.equal(fj.user, board.OWNER_ID); assert.match(fj.card, /상품 이름/); assert.equal(board.runnerJobStill(board.loadState(), fj), ''); const s5 = board.loadState(); delete s5.macJobs[fj.mid]; board.saveState(s5); }
+    assert.equal((await run('/api/mac-jobs', { free: { text: 'x' } }, 'agent')).code, 403, 'AI 방은 직접 적은 일 못 만듦');
+    assert.equal((await run('/api/mac-jobs', { free: { text: 'x', url: 'javascript:alert(1)' } }, 'terminal')).code, 400);
+    assert.equal((await run('/api/mac-jobs', { free: { text: '  ' } }, 'terminal')).code, 400);
     { const s2 = board.loadState(); const tj = Object.entries(s2.macJobs).filter(([, j]) => j.tid === 'mactest'); assert.equal(tj.length, 1, '시험 일은 하나만'); for (const [k] of tj) delete s2.macJobs[k]; board.saveState(s2); }
     const jobs = Object.values(board.loadState().macJobs);
     assert.equal(jobs.find((j) => j.tid === 'todom1').user, 'mem');
@@ -185,7 +192,36 @@ test('실행기 단계 알림(hello) — 상황판 💻 칸이 연결됨·설치
     assert.equal(board.loadState().runnerStage[dev.id].stage, 'ready', '모르는 값은 ready');
     assert.equal((await run('/api/runner/hello', { stage: 'ready' }, 'agent', key)).code, 403, 'AI 방 길 거절');
     assert.equal((await run('/api/runner/hello', { stage: 'ready' }, 'other:rev', key, { origin: 'http://localhost:8800' })).code, 403);
+    assert.equal((await run('/api/runner/hello', { stage: 'ready' }, 'other:mem', key)).code, 403, '다른 사람 통로');
+    { const d0 = board.runnerView(board.loadState(), Object.assign(board.personOf('rev'), { via: 'tunnel' })).devices.find((d) => d.id === dev.id);
+      assert.equal(d0.refused && d0.refused.why, 'path:other', '거절 까닭이 그 기기 줄에'); }
+    await run('/api/runner/hello', { stage: 'ready', errs: '11:17 알림(paired) 실패: ERR boom|11:18 상황판에 닿지 않음||' }, 'other:rev', key);
+    assert.deepEqual(board.loadState().runnerStage[dev.id].errs, ['11:17 알림(paired) 실패: ERR boom', '11:18 상황판에 닿지 않음']);
+    await run('/api/runner/next', {}, 'other:rev', key);
+    assert.equal(board.loadState().runnerStage[dev.id].errs.length, 2, '일 받기 뒤에도 까닭은 1시간 남음');
     const v = board.scopeBoard({ mac: board.runnerView(board.loadState(), board.personOf('rev')), rooms: [] }, Object.assign(board.personOf('rev'), { via: 'tunnel' }));
     assert.equal(v.mac.devices.find((d) => d.id === dev.id).stage, 'ready');
+    await run('/api/runner/hello', { stage: 'need-login', url: 'https://evil.test/x' }, 'other:rev', key);
+    assert.equal(board.loadState().runnerStage[dev.id].url, null, '다른 주소는 버림');
+    await run('/api/runner/hello', { stage: 'need-login', url: 'https://claude.ai/oauth/authorize?z-ABC_1' }, 'other:rev', key);
+    assert.equal(board.loadState().runnerStage[dev.id].url, 'https://claude.ai/oauth/authorize?z-ABC_1');
+    const mine = board.runnerView(board.loadState(), Object.assign(board.personOf('rev'), { via: 'tunnel' }));
+    assert.equal(mine.devices.find((d) => d.id === dev.id).loginUrl, 'https://claude.ai/oauth/authorize?z-ABC_1', '기기 주인은 봄');
+    const own = board.runnerView(board.loadState(), { role: 'owner', user: 'owner', name: '__OWNER__', projects: ['*'], via: 'terminal' });
+    assert.equal(own.devices.find((d) => d.id === dev.id).loginUrl, null, '주인이라도 남의 기기 로그인 주소는 안 봄');
+    // 창 없이 도는 실행기(auto) — 허락된 일만 · AI 가 올린 일은 «▶ 실행 허락» 뒤
+    const st = board.loadState(); st.asks = st.asks || {}; st.todoAssign = st.todoAssign || {};
+    st.asks.todor1 = { aid: 'todor1', kind: 'todo', project: 'demo', title: '검토 카드', links: ['https://dev.demo.test/'], steps: [] };
+    st.todoAssign.todor1 = { user: 'rev', by: '__OWNER__', at: new Date().toISOString() };
+    board.saveState(st);
+    let r = await run('/api/mac-jobs', { tid: 'todor1', room: 'abcd1234' }, 'agent'); assert.equal(r.code, 200, r.text); assert.match(JSON.parse(r.text).message, /실행 허락/);
+    const mid = JSON.parse(r.text).mid;
+    assert.equal(board.loadState().macJobs[mid].ok, false, 'AI 가 올린 일은 허락 전');
+    assert.equal((await run('/api/runner/next', { auto: true }, 'other:rev', key)).text, 'NONE\n', '허락 전엔 서비스가 안 받아 감');
+    assert.equal(board.loadState().runnerStage[dev.id].svc, true);
+    r = await run('/api/mac-jobs/set', { mid, state: 'ok' }, 'terminal'); assert.equal(r.code, 403, '주인이라도 팀원 컴퓨터로 갈 일은 허락 못 함 (Fable ①)');
+    r = await run('/api/mac-jobs/set', { mid, state: 'ok' }, 'agent'); assert.notEqual(r.code, 200, 'AI 방은 허락 못 함');
+    { const s4 = board.loadState(); s4.macJobs[mid].ok = true; board.saveState(s4); }   // 팀원 본인이 허락한 것으로
+    r = await run('/api/runner/next', { auto: true }, 'other:rev', key); assert.match(r.text, /^JOB /, '허락 뒤 받아 감');
   } finally { await new Promise((r) => board.server.close(r)); }
 });

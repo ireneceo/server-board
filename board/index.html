@@ -2829,7 +2829,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function askCopyText(a, r) {
     var L = [];
     L.push('[' + (a.projectName || a.project || '') + '] ' + (a.title || ''));
-    if (r || a.roomName || a.room) L.push(K('올린 방: ', 'Posted by session: ') + (r ? r.name : a.roomName || '') + (a.room ? ' (' + a.room + ')' : ''));
+    if (r || a.roomName || a.room) L.push(K('올린 방: ', 'Posted by session: ') + (r ? r.name : a.roomName || '') + (a.room ? ' (' + a.room + ')' : '') + ((a.addedBy || (r && r.addedBy)) ? ' — ' + addedByText(a.addedBy || r.addedBy) : ''));
     var body = String(a.question || '').trim();
     if (body && body !== a.title) L.push('', body);
     if (a.watch && a.report) L.push('', String(a.report).trim());
@@ -3012,7 +3012,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     if (macOk) {
       var mb = el('button', 'btn', K('💻 내 컴퓨터 크롬으로 하기', '💻 Do it in my computer\'s Chrome')); mb.type = 'button'; mb.style.cssText = 'font-size:12px;padding:4px 10px;';
-      mb.title = K('내 컴퓨터(맥·윈도우)의 크롬(로그인된 크롬 + Claude 확장)에서 하는 일로 올려요 — 컴퓨터의 «dev-chrome» 이 받아 «y» 승인하면 실행', 'Posts it as a job for the Chrome on your computer (Mac or Windows, logged in + Claude extension) — «dev-chrome» there runs it after you press «y»');
+      mb.title = K('내 컴퓨터(맥·윈도우)의 크롬(로그인된 크롬 + Claude 확장)에서 하는 일로 올려요 — 누르면 그 컴퓨터가 1분 안에 받아 해요', 'Posts it as a job for the Chrome on your computer (Mac or Windows, logged in + Claude extension) — it picks it up within a minute');
       mb.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs', body, mb); });
       w.appendChild(mb);
     }
@@ -3052,7 +3052,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   // 💻 맥 크롬 일 — 카드 줄 · 서버 카드 실행기 상자 (BROWSE_PLAN.md 5절)
   function macJobOf(tid) { var m = lastData && lastData.mac; return m && tid ? (m.jobs || []).filter(function (j) { return j.tid === tid; })[0] || null : null; }
   function macJobLine(j) {
-    var S = { wait: K('내 컴퓨터가 받아 가기를 기다림', 'waiting for your computer'), taken: K('내 컴퓨터에서 하는 중', 'running on your computer'), done: K('끝남', 'done'), held: K('내 컴퓨터에서 미룸', 'held on the Mac'), fail: K('못 함', 'failed') };
+    var S = { wait: !j.ok ? K('허락 기다림', 'waiting for an OK') + (j.aiPosted ? K(' — AI 작업방이 올린 일', ' — posted by an AI session') : '') : K('내 컴퓨터가 받아 가기를 기다림', 'waiting for your computer'), taken: K('내 컴퓨터에서 하는 중', 'running on your computer'), done: K('끝남', 'done'), held: K('내 컴퓨터에서 미룸', 'held on the Mac'), fail: K('못 함', 'failed') };
     var w = el('div'); w.style.cssText = 'font-size:12px;color:var(--muted);flex:1 1 100%;min-width:0;overflow-wrap:anywhere;';
     w.appendChild(document.createTextNode('💻 ' + K('내 컴퓨터 크롬: ', 'My computer Chrome: ') + (S[j.state] || j.state) + (j.first ? ' — ' + j.first : '')));
     if (j.result && j.result.length > (j.first || '').length) {
@@ -3061,6 +3061,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     if ((OWN_NOW || (lastData && lastData.mac && j.user === lastData.mac.me)) && (j.state === 'done' || j.state === 'held' || j.state === 'fail' || j.state === 'wait')) {
       var row = el('div'); row.style.cssText = 'display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;';
+      if (j.state === 'wait' && !j.ok && lastData && lastData.mac && j.user === lastData.mac.me) {   // 내 컴퓨터로 올 일만 내가 허락 (Fable ①)   // AI 작업방이 올린 일 — 사람이 여기서 허락해야 컴퓨터가 받아 감(예전 «y»)
+        if (j.plan) { var pd = el('details'); pd.appendChild(el('summary', null, K('AI 가 할 순서 보기', 'See the AI plan'))); var pp2 = el('div', null, j.plan); pp2.style.cssText = 'white-space:pre-wrap;margin-top:4px;'; pd.appendChild(pp2); w.insertBefore(pd, w.lastChild && w.lastChild.tagName === 'DETAILS' ? w.lastChild : null); }
+        var okb = el('button', 'btn', K('▶ 실행 허락', '▶ Allow')); okb.type = 'button'; okb.style.cssText = 'font-size:12px;padding:3px 10px;';
+        okb.title = K((j.from || '') + ' — 누르면 내 컴퓨터가 1분 안에 받아 해요', (j.from || '') + ' — your computer picks it up within a minute');
+        okb.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'ok' }, okb); }); row.appendChild(okb);
+      }
       if (j.state !== 'wait') { var ag = el('button', 'svc-link', K('↻ 다시 보내기', '↻ Send again')); ag.type = 'button'; ag.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'wait' }, ag); }); row.appendChild(ag); }
       var cx = el('button', 'svc-link', K('빼기', 'Remove')); cx.type = 'button'; cx.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/mac-jobs/set', { mid: j.mid, state: 'cancel' }, cx); }); row.appendChild(cx);
       w.appendChild(row);
@@ -3071,6 +3077,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   var runnerPair = null, macOpen = false, macJustPaired = null;
   // 💻 내 컴퓨터 크롬 — 지금 상태 한 줄
   //   🟢 연결됨·일 기다리는 중(실행기 신호 3분 안) · 🟡 맥에서 설치/로그인 남음 · ⚪ 연결은 됐는데 실행기 꺼짐 · 연결 안 됨
+  var MAC_WHY = { 'old-key': K('맥이 옛 열쇠로 왔어요(다시 연결 전 실행기)', 'old key'), 'no-key': K('맥이 열쇠 없이 왔어요', 'no key'), limited: K('1분에 너무 많이 틀려 잠깐 막힘', 'rate-limited'),
+    'seen-as-agent': K('상황판이 맥 통로를 AI 접속으로 잘못 봤어요', 'tunnel seen as AI'), 'browser-headers': K('브라우저 머리글이 붙어 왔어요', 'browser headers'), 'not-json': K('보낸 형식이 달라요', 'not JSON'), 'runner-off': K('이 상황판에 실행기 파일이 없어요', 'runner files missing') };
+  function macWhy(d, m) {   // 까닭 한 줄 — 없으면 ''
+    var t = function (x) { return Date.parse(x || '') || 0; };
+    if (d.errs && d.errs.length) return K('맥이 전에 못 보낸 까닭: ', 'Reason from the Mac: ') + d.errs[d.errs.length - 1];
+    var r = d.refused || (m.refusedAny && t(m.refusedAny.at) > t(d.at) ? m.refusedAny : null);
+    if (r && Date.now() - t(r.at) < 60 * 60000) return K('상황판이 맥 신호를 돌려보냄(', 'The board refused the Mac (') + hm(t(r.at)) + '): ' + (MAC_WHY[r.why] || (/^path:/.test(r.why) ? K('맥이 들어온 길이 주인 통로가 아니에요(' + r.why.slice(5) + ')', 'not the owner\'s path (' + r.why.slice(5) + ')') : r.why));
+    return '';
+  }
   function macState(m) {
     var ds = (m.devices || []).filter(function (d) { return d.user === m.me; });
     if (m.off) return { cls: 'warn', v: K('⏸ 꺼 둠', '⏸ Off'), h: K('«모두 켜기» 로 다시 켜요', 'Turn on again from the box') };
@@ -3078,11 +3093,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var t = function (x) { return Date.parse(x || '') || 0; };
     ds.sort(function (a, b) { return Math.max(t(b.seenAt), t(b.stageAt)) - Math.max(t(a.seenAt), t(a.stageAt)); });
     var d = ds[0], fresh = Date.now() - Math.max(t(d.seenAt), t(d.stageAt)) < 3 * 60000;
-    if (fresh && d.stage === 'need-claude') return { cls: 'warn', v: K('🟡 연결됨 — 설치 남음', '🟡 Connected — install left'), h: K('«' + d.name + '» 터미널에서 Claude Code 설치를 마쳐 주세요', 'Finish installing Claude Code in the terminal on «' + d.name + '»') };
-    if (fresh && d.stage === 'need-login') return { cls: 'warn', v: K('🟡 연결됨 — 로그인 남음', '🟡 Connected — login left'), h: K('«' + d.name + '» 터미널에서 Claude 로그인을 마쳐 주세요', 'Finish the Claude login in the terminal on «' + d.name + '»') };
-    if (fresh && d.stage === 'paired') return { cls: 'warn', v: K('🟡 연결됨 — 준비 중', '🟡 Connected — getting ready'), h: K('«' + d.name + '» 터미널을 보세요', 'Check the terminal on «' + d.name + '»') };
+    if (d.stage === 'install-fail' && Date.now() - t(d.stageAt) < 30 * 60000) return { cls: 'bad', v: K('❌ Claude Code 설치 실패', '❌ Claude Code install failed'), h: (d.note || '') + K(' — 아래 «🔗 이 컴퓨터 연결» 로 한 번 더', ' — try «Reconnect this computer» once more') };
+    if (fresh && d.stage === 'need-claude') return { cls: 'warn', v: K('🟡 연결됨 — Claude Code 까는 중', '🟡 Connected — installing Claude Code'), h: K('«' + d.name + '» 에서 저절로 깔고 있어요(1~3분) · 할 것 없음', 'Installing on «' + d.name + '» by itself (1–3 min) · nothing to do') };
+    if (fresh && d.stage === 'need-login') return { cls: 'warn', v: K('🟡 연결됨 — Claude 로그인 남음', '🟡 Connected — Claude login left'), h: d.loginUrl ? K('아래 «Claude 로그인 열기» 를 «' + d.name + '» 에서 눌러 로그인하면 끝', 'Press «Open Claude login» below on «' + d.name + '» and sign in') : d.svc ? K('«' + d.name + '» 의 Claude 로그인이 풀렸어요 — 아래 «🔗 이 컴퓨터 연결» 로 한 번 다시 붙이면 로그인까지 이어져요', 'Claude on «' + d.name + '» is signed out — «Connect this computer» once more and it walks through the login') : K('«' + d.name + '» 에 열린 Claude 로그인 창에서 로그인해 주세요', 'Sign in in the Claude login window opened on «' + d.name + '»'), login: d.loginUrl || null };
+    if (fresh && d.stage === 'paired') return { cls: 'warn', v: K('🟡 연결됨 — 준비 중', '🟡 Connected — getting ready'), h: K('«' + d.name + '» 에서 저절로 준비하고 있어요 · 할 것 없음', 'Getting ready on «' + d.name + '» by itself · nothing to do') };
+    var why = macWhy(d, m);
+    if (!d.stage) return Date.now() - t(d.seenAt) < 3 * 60000 ? { cls: 'warn', v: K('🟡 연결됨 — 준비 중', '🟡 Connected — getting ready'), h: K('«' + d.name + '» 가 알아서 준비하고 있어요 · 할 것 없음', 'Getting ready on «' + d.name + '» by itself · nothing to do') }
+      : { cls: 'bad', v: K('⚪ 연결은 됐는데 맥 실행기가 상황판에 오지 않아요', '⚪ Paired, but the runner never came back'), h: why || K('아래 «🔗 이 컴퓨터 연결» 의 새 줄을 «' + d.name + '» 터미널에 한 번 붙여 넣어 주세요 — 이번 판은 못 오는 까닭을 이 칸에 보여 줘요', 'Paste the new line from «Reconnect this computer» below once on «' + d.name + '» — this version shows the reason here'), again: true };
     if (fresh && d.stage !== 'stopped') return { cls: 'ok', v: K('🟢 연결됨', '🟢 Connected'), h: K('«' + d.name + '» · 일 기다리는 중', '«' + d.name + '» · waiting for jobs') };
-    return { cls: 'bad', v: K('⚪ 실행기 꺼짐', '⚪ Runner off'), h: K('«' + d.name + '» 터미널에 bash ~/dev-chrome', 'Run bash ~/dev-chrome on «' + d.name + '»') };
+    if (why) return { cls: 'bad', v: K('⚪ 실행기가 상황판에 못 오는 중', '⚪ Runner cannot reach the board'), h: why, again: !d.svc };
+    return { cls: 'bad', v: K('⚪ 실행기 꺼짐', '⚪ Runner off'), h: d.svc ? K('«' + d.name + '» 가 꺼졌거나 잠자기 중 — 켜면 저절로 다시 와요', '«' + d.name + '» is off or asleep — it comes back by itself when it wakes') : K('아래 «🔗 이 컴퓨터 연결» 로 한 번만 다시 붙이면, 그다음부터는 맥이 켜질 때 저절로 켜져요', 'Reconnect once with «Reconnect this computer» below — after that it starts by itself whenever the Mac is on'), again: !d.svc };
   }   // 방금 받은 연결 코드·붙여 넣을 줄 — 이 화면에만(서버 자료·기록엔 없음)
   function macBox(m) {
     m = m || { jobs: [], devices: [] };
@@ -3095,8 +3115,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var big = el('div', null, ms.v + ' — ' + ms.h); big.style.cssText = 'font-size:14px;font-weight:700;padding:8px 10px;border-radius:8px;margin-bottom:6px;' + (ms.cls === 'ok' ? 'background:var(--green-bg, #e8f5e9);color:var(--green);' : ms.cls === 'warn' ? 'background:var(--amber-bg);color:var(--amber);' : ms.cls === 'bad' ? 'background:var(--red-bg, #fdecea);color:var(--red);' : 'background:var(--soft, rgba(127,127,127,.08));');
     if (macJustPaired) big.textContent = (ms.cls === 'ok' ? '' : '✅ «' + macJustPaired + '» ' + K('연결됐어요 · ', 'connected · ')) + big.textContent;
     box.appendChild(big);
+    if (ms.login) {   // 그 컴퓨터의 Claude 로그인 주소 — 그 기기 주인에게만 옴 · 그 컴퓨터에서 눌러야 로그인이 그 컴퓨터로 돌아감
+      var lg = el('a', 'btn', K('🔑 Claude 로그인 열기', '🔑 Open Claude login')); lg.href = ms.login; lg.target = '_blank'; lg.rel = 'noopener'; lg.style.cssText = 'display:inline-block;font-size:13px;padding:6px 12px;margin-bottom:6px;text-decoration:none;';
+      box.appendChild(lg);
+      var lgh = el('div', null, K('그 컴퓨터(맥)에서 누르세요 · 로그인하면 이 칸이 «🟢 연결됨» 으로 바뀌어요', 'Press it on that computer · after signing in this turns «🟢 Connected»')); lgh.style.cssText = 'color:var(--muted);margin-bottom:6px;'; box.appendChild(lgh);
+    }
     var line = el('div', null, head); line.style.cssText = 'margin-bottom:2px;color:var(--muted);'; box.appendChild(line);
-    var what = el('div', null, K('로그인이 필요한 직접 할 일을 내 컴퓨터의 로그인된 크롬에서 AI 가 해요(데스크탑 Claude 와 같은 방식). 일마다 그 컴퓨터에서 «y» 를 눌러야 시작 · 결제·약관 동의·계정 만들기·발송은 하지 않아요. 내 담당 카드만 내 컴퓨터로 가요.', 'AI does to-dos that need your logins in the logged-in Chrome on your own computer (like desktop Claude). Each job starts only after you press «y» there · no payments, terms, account creation or sending. Only your own cards go to your computer.'));
+    var what = el('div', null, K('로그인이 필요한 직접 할 일을 내 컴퓨터의 로그인된 크롬에서 AI 가 해요(데스크탑 Claude 와 같은 방식). 내가 상황판에서 보낸 일은 바로, AI 작업방이 올린 일은 여기서 «▶ 실행 허락» 을 눌러야 시작(리눅스·윈도우에서 창으로 도는 실행기는 그 창에서 y) · 결제·약관 동의·계정 만들기·발송은 하지 않아요. 내 담당 카드만 내 컴퓨터로 가요.', 'AI does to-dos that need your logins in the logged-in Chrome on your own computer (like desktop Claude). Jobs you send start right away; jobs posted by AI sessions start after you press «▶ Allow» here · no payments, terms, account creation or sending. Only your own cards go to your computer.'));
     what.style.cssText = 'color:var(--muted);margin-bottom:6px;'; box.appendChild(what);
     var devRow = function (d, showUser) {
       var r = el('div'); r.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px;';
@@ -3144,9 +3169,21 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var oth = el('details'); oth.style.cssText = 'margin-top:4px;color:var(--muted);';
       oth.appendChild(el('summary', null, isWin ? K('맥·리눅스 컴퓨터라면', 'On a Mac or Linux computer instead') : K('윈도우 PC 라면 (맥에서는 치지 마세요)', 'On a Windows PC instead (not on a Mac)')));
       oth.appendChild(isWin ? rowSh : rowPs); pp.appendChild(oth);
-      var after = el('div', null, K('«✅ 연결했어요» 가 나오면 그 창을 켜 둔 채로 두세요(Ctrl+C 로 끝). 다음부터는 같은 창에 «bash ~/dev-chrome» 만.', 'When it says «✅ connected», keep that window open (Ctrl+C ends). Next time just «bash ~/dev-chrome».'));
+      var after = el('div', null, K('붙여 넣은 뒤엔 이 칸만 보세요 — Claude Code 설치·로그인 단추·연결 상태가 여기 나와요. 끝나면 터미널 창은 닫아도 되고, 맥이 켜질 때마다 저절로 켜져요.', 'After pasting, just watch this box — install, the login button and the status show here. Then you can close the Terminal window; it starts by itself whenever the Mac is on.'));
       after.style.cssText = 'color:var(--muted);margin-top:4px;'; pp.appendChild(after);
       box.appendChild(pp);
+    }
+    if (mine.length && !m.off) {
+      var fw = el('div'); fw.style.cssText = 'margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:8px;';
+      fw.appendChild(el('div', null, K('✍ 내 크롬으로 시킬 일', '✍ Ask my Chrome to do something'))).style.cssText = 'font-weight:700;margin-bottom:4px;';
+      var fh = el('div', null, K('예) «이 페이지 상품 이름·가격을 표로 모아 줘» · 내 로그인된 크롬에서 AI 가 하고, 결과가 아래 목록에 붙어요(읽기·모으기 위주 · 결제·발송·지우기는 안 함)', 'e.g. «collect product names and prices on this page as a table» · AI does it in my logged-in Chrome; the result shows in the list below (reading and collecting · no payments, sending or deleting)'));
+      fh.style.cssText = 'color:var(--muted);margin-bottom:6px;'; fw.appendChild(fh);
+      var ft = el('textarea'); ft.rows = 3; ft.placeholder = K('무엇을 할지', 'What to do'); ft.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);';
+      var fu = el('input'); fu.type = 'url'; fu.placeholder = K('열 주소 (https://…) — 없으면 비워 두기', 'Address to open (https://…) — optional'); fu.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;padding:6px;margin-top:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);';
+      var fb = el('button', 'btn', K('💻 내 컴퓨터로 보내기', '💻 Send to my computer')); fb.type = 'button'; fb.style.cssText = 'font-size:12px;padding:4px 12px;margin-top:6px;';
+      fb.addEventListener('click', function () { if (!ft.value.trim()) { ft.focus(); return; } act('/api/mac-jobs', { free: { text: ft.value, url: fu.value } }, fb).then(function (j) { if (j && j.ok) { ft.value = ''; fu.value = ''; } }); });
+      [ft, fu].forEach(function (x) { x.addEventListener('click', function (ev) { ev.stopPropagation(); }); });
+      fw.appendChild(ft); fw.appendChild(fu); fw.appendChild(fb); box.appendChild(fw);
     }
     (m.jobs || []).slice(0, 5).forEach(function (j) { var t = el('div', null, '· ' + (OWN_NOW && j.user !== m.me ? '(' + j.userName + ') ' : '') + j.title); t.style.cssText = 'margin-top:6px;overflow-wrap:anywhere;'; box.appendChild(t); box.appendChild(macJobLine(j)); });
     return box;
@@ -3704,7 +3741,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           // 보낸 말은 바로 대화에 표시(답은 방이 쓰는 대로 뜸)
           var c1 = row.querySelector('.chat');
           var when = busyRoom ? (sendBtn._when || (nowMode ? 'now' : 'after')) : null;
-          var pend = (chatCache[r.id] || []).concat([{ who: 'owner', at: new Date().toISOString(), text: text + (ratts.length ? '\n📎 ' + attList('reply:' + r.id).filter(function (x) { return x.st === 'ok'; }).map(function (x) { return x.name; }).join(' · ') : '') }, { who: 'system', at: null, text: when === 'after' ? K('이 차례가 끝나면 전달합니다 — 하던 일은 그대로 계속', 'Delivered when this turn ends — the current work continues') : when === 'now' ? K('끼어드는 중 — 하던 명령을 멈추고 이 말을 전달(몇 초)…', 'Interrupting — stopping the running command and delivering this (a few seconds)…') : K('보냈습니다 — 방이 읽고 답을 쓰는 중…', 'Sent — the session is reading and replying…') }]);
+          var pend = (chatCache[r.id] || []).concat([{ who: 'owner', name: meName(), member: !OWN_NOW || undefined, at: new Date().toISOString(), text: text + (ratts.length ? '\n📎 ' + attList('reply:' + r.id).filter(function (x) { return x.st === 'ok'; }).map(function (x) { return x.name; }).join(' · ') : '') }, { who: 'system', at: null, text: when === 'after' ? K('이 차례가 끝나면 전달합니다 — 하던 일은 그대로 계속', 'Delivered when this turn ends — the current work continues') : when === 'now' ? K('끼어드는 중 — 하던 명령을 멈추고 이 말을 전달(몇 초)…', 'Interrupting — stopping the running command and delivering this (a few seconds)…') : K('보냈습니다 — 방이 읽고 답을 쓰는 중…', 'Sent — the session is reading and replying…') }]);
           if (c1) fillChat(c1, pend, r.id);
           delete drafts['reply:' + r.id]; ta.value = '';
           watchSince[r.id] = Date.now();
@@ -3849,7 +3886,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var isLastAsk = i === list.length - 1 && m.who === 'claude' && /^⏸/.test(m.text);
       var long = !isLastAsk && !expandAll[roomId] && (m.text.length > 600 || m.text.split('\n').length > 9);
       var b = el('div', 'msg ' + m.who + (long && !expanded[k] ? ' clamped' : ''));
-      var who = el('span', 'who', m.who === 'owner' ? '__OWNER__' : m.who === 'claude' ? 'Claude' : K('알림', 'Notice'));
+      var who = el('span', 'who', msgWhoText(m));
       if (m.at) who.appendChild(el('span', 'at', fmt(Date.parse(m.at))));
       b.appendChild(who);
       b.appendChild(el('div', 'body', m.text));
@@ -4030,8 +4067,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         qb.addEventListener('click', function () {
           var ans = window.prompt(clean(x.short) + K('\n\n답을 적어 주세요 — 이 답을 들고 방이 이어서 합니다', '\n\nWrite your answer — a session continues with it'), '');
           if (!ans || !ans.trim()) return;
-          var task = EN ? '__OWNER__ answered this question from the session log (' + p.name + ' «' + x.section + '»):\n\nQuestion: ' + x.text + '\n\n__OWNER__\'s answer: ' + ans.trim() +
-                     '\n\nProceed according to this answer and move that question to «(previous)» in the session log. Deploy to production, write to the production DB or send externally only if the answer says so.' : '작업기록(' + p.name + ' «' + x.section + '»)의 이 질문에 __OWNER__ 가 답했어:\n\n질문: ' + x.text + '\n\n__OWNER__ 답: ' + ans.trim() +
+          var task = EN ? meName() + ' answered this question from the session log (' + p.name + ' «' + x.section + '»):\n\nQuestion: ' + x.text + '\n\n' + meName() + '\'s answer: ' + ans.trim() +
+                     '\n\nProceed according to this answer and move that question to «(previous)» in the session log. Deploy to production, write to the production DB or send externally only if the answer says so.' : '작업기록(' + p.name + ' «' + x.section + '»)의 이 질문에 ' + meName() + ' 가 답했어:\n\n질문: ' + x.text + '\n\n' + meName() + ' 답: ' + ans.trim() +
                      '\n\n이 답대로 진행하고, 작업기록에서 그 질문은 «(이전)» 으로 옮긴다. 운영 배포·운영 DB 쓰기·외부 발송은 답에 그렇게 적혀 있을 때만 한다.';
           act('/api/rooms', { project: p.key, task: task, queue: true, fromPending: x.text, name: (K('답: ', 'Answer: ') + clean(x.short)).slice(0, 40) }, qb);
         });
@@ -4266,10 +4303,30 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (!b) return '';
     if (b.k === 'member') return K(b.name + ' 님 제안' + (b.approvedBy ? ' · ' + b.approvedBy + ' 승인' : ''), 'Proposed by ' + b.name + (b.approvedBy ? ' · approved by ' + b.approvedBy : ''));
     if (b.k === 'owner') return K(b.name + ' 님이 넣음', 'Added by ' + b.name);
-    if (b.k === 'agent') return K('AI 방이 넣음', 'Added by an AI session');
+    if (b.k === 'agent') return b.roomName || b.room ? K('«' + (b.roomName || b.room) + '» 방(AI)이 넣음', 'Added by AI session «' + (b.roomName || b.room) + '»') : K('AI 방이 넣음', 'Added by an AI session');
     if (b.k === 'todo') return K(b.name + ' 님이 처리한 할 일 카드에서 이어짐', 'Continued from a to-do card handled by ' + b.name);
+    if (b.k === 'reply') return K(b.name + ' 님이 보낸 답', 'Reply from ' + b.name);
+    if (b.k === 'scout') return K('상황판 정찰', 'Board scout') + (b.of ? ' · ' + addedByText(b.of) : '');
+    if (b.k === 'feedback') return K('상황판 정찰 — 고객 피드백 ' + (b.ref || ''), 'Board scout — customer feedback ' + (b.ref || ''));
     return K('상황판이 넣음', 'Added by the board');
   }
+  // 질문·할 일 카드의 «누가» — 올린 방 + 그 방을 넣은 사람
+  function askAuthorText(a, r, verb) {
+    var rn = r ? r.name : a.roomName;
+    var who = rn ? (EN ? (verb === 'todo' ? 'handed over by «' + rn + '»' : 'from session «' + rn + '»') : '«' + rn + '» 방이 ' + (verb === 'todo' ? '맡김' : '올림')) : '';
+    var by = a.addedBy || (r && r.addedBy);
+    return who + (who && by ? ' (' + addedByText(by) + ')' : '');
+  }
+  // 대화 말풍선 이름 — 사람은 실제 이름(팀원이면 팀원) · 처음 지시는 방을 넣은 사람
+  function msgWhoText(m) {
+    if (m.who === 'claude') return 'Claude';
+    if (m.who !== 'owner') return K('알림', 'Notice');
+    if (m.task && m.by && m.by.k === 'agent') return m.by.roomName ? K('«' + m.by.roomName + '» 방(AI)', 'AI «' + m.by.roomName + '»') : K('AI 방', 'AI session');
+    if (m.task && m.by && !m.name) return addedByText(m.by);
+    return (m.name || ownerName()) + (m.member ? K(' (팀원)', ' (member)') : '');
+  }
+  function ownerName() { return TODO_TEAM && TODO_TEAM.owner && TODO_TEAM.owner.name ? TODO_TEAM.owner.name : (ME && ME.role === 'owner' && ME.name ? ME.name : '__OWNER__'); }
+  function meName() { return ME && ME.name && ME.role !== 'agent' && ME.role !== 'system' ? ME.name : ownerName(); }
   function todoMineCard(a) {   // 지금 보는 사람의 카드인가 — 담당 없음 = 최종 컨펌자 것
     if (!TODO_TEAM) return true;
     if (a.kind !== 'todo' && !OWN_NOW && typeof a.mine === 'boolean') return a.mine;   // 질문 — 팀원은 맡겨졌거나 설정상 답할 수 있는 방이면 내 것(서버가 가름)
@@ -4349,7 +4406,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var steps = a.steps || [];
       var it = cardShell({
         tag: a.deferred || a.waiting ? K('나중에', 'Later') : K('직접', 'You'), tone: a.deferred || a.waiting ? 'later' : 'mine', pj: a.projectName, title: '',
-        src: [who ? (EN ? 'handed over by «' + who + '»' : '«' + who + '» 방이 맡김') : (a.from === 'state' ? K('작업기록 «', 'Session log «') + (a.section || '__OWNER__ 할 일') + '»' : ''),
+        src: [who ? askAuthorText(a, r, 'todo') : (a.from === 'state' ? K('작업기록 «', 'Session log «') + (a.section || '__OWNER__ 할 일') + '»' : ''),
               a.createdAt ? fmt(Date.parse(a.createdAt)) : '',
               // 얼마나 기다렸나 · 하루 안에 들어온 것은 «새로» (오래된 것부터 놓이므로 새 카드는 아래에 있음)
               todoAge(a),
@@ -4680,7 +4737,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var it = cardShell({
         tag: a.watch ? K('✅ 끝났어요 — 보세요', '✅ Finished — take a look') : a.seen ? K('확인', 'FYI') : a.act ? (r ? K('👉 할 일 · 이 방', '👉 To do · this session') : K('👉 할 일', '👉 To do')) : a.owner ? K('할 일', 'To do') : K('답', 'Answer'), tone: a.deferred || a.seen ? 'later' : '',   // 미룬 것은 초록(급하지 않음)
         pj: a.projectName, title: a.title,
-        src: [r || a.roomName ? (EN ? 'from session «' + (r ? r.name : a.roomName) + '»' : '«' + (r ? r.name : a.roomName) + '» 방이 올림') : '',
+        src: [r || a.roomName ? askAuthorText(a, r, 'ask') : '',
               a.deferred ? K('🕓 미룸', '🕓 Postponed') + (a.deferred.note ? ' — ' + a.deferred.note : '') + ' · ' + fmt(Date.parse(a.deferred.at)) : ''],
         copy: function () { return askCopyText(a, r); }
       });
@@ -4990,20 +5047,20 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     };
     if (r && a.watch) {
       var wh = String(a.question || '').replace(/\*\*/g, '').trim();
-      var wtext = EN ? '__OWNER__ read your finished report («' + wh + '») and adds: ' + ans + '\n\nContinue in this conversation accordingly and report again when done.'
-        : '끝난 보고(«' + wh + '»)를 보고 __OWNER__ 가 덧붙인 말: ' + ans + '\n\n이 말대로 같은 대화로 이어서 하고, 끝나면 다시 보고한다.';
+      var wtext = EN ? meName() + ' read your finished report («' + wh + '») and adds: ' + ans + '\n\nContinue in this conversation accordingly and report again when done.'
+        : '끝난 보고(«' + wh + '»)를 보고 ' + meName() + ' 가 덧붙인 말: ' + ans + '\n\n이 말대로 같은 대화로 이어서 하고, 끝나면 다시 보고한다.';
       return act('/api/rooms/' + r.id + '/reply', { text: wtext, atts: atts }, btn).then(done);
     }
     if (r && a.live) return act('/api/rooms/' + r.id + '/reply', { text: ans, deny: deny || undefined, atts: atts }, btn).then(function (j) { if (j && j.ok) { lastSig = ''; load(); } return j; });
     if (r) {
-      var text = EN ? (a.from === 'state' ? 'Session log («' + (a.section || 'Waiting for answer') + '») question: ' + (a.stateText || a.title) + '\n' + a.question + '\n\n__OWNER__\'s answer: ' + ans + '\n\nProceed according to this answer and move that question to «(previous)» in the session log.' : '__OWNER__\'s answer to the posted question (' + a.title + '): ' + ans) : (a.from === 'state' ? '작업기록(«' + (a.section || '답 기다림') + '»)의 이 질문: ' + (a.stateText || a.title) + '\n' + a.question + '\n\n' : '올린 질문(' + a.title + ')에 대한 ') + '__OWNER__ 답: ' + ans +
+      var text = EN ? (a.from === 'state' ? 'Session log («' + (a.section || 'Waiting for answer') + '») question: ' + (a.stateText || a.title) + '\n' + a.question + '\n\n' + meName() + '\'s answer: ' + ans + '\n\nProceed according to this answer and move that question to «(previous)» in the session log.' : meName() + '\'s answer to the posted question (' + a.title + '): ' + ans) : (a.from === 'state' ? '작업기록(«' + (a.section || '답 기다림') + '»)의 이 질문: ' + (a.stateText || a.title) + '\n' + a.question + '\n\n' : '올린 질문(' + a.title + ')에 대한 ') + meName() + ' 답: ' + ans +
                  (a.from === 'state' ? '\n\n이 답대로 진행하고, 작업기록에서 그 질문은 «(이전)» 으로 옮긴다.' : '');
       return act('/api/rooms/' + r.id + '/reply', { text: text, deny: deny || undefined, atts: atts }, btn).then(done);
     }
-    var task = EN ? '__OWNER__ answered this question from ' + a.projectName + ' ' + (a.from === 'state' ? 'session log («' + (a.section || 'Waiting for answer') + '»)' : 'session') + ':\n\nQuestion: ' + (a.from === 'state' ? (a.stateText || a.title) + '\n' : '') + a.question +
-               '\n\n__OWNER__\'s answer: ' + ans + '\n\nProceed according to this answer and move that question to «(previous)» in the session log. Deploy to production, write to the production DB or send externally only if the answer says so.'
-      : (a.projectName + ' ' + (a.from === 'state' ? '작업기록(«' + (a.section || '답 기다림') + '»)' : '작업방') + '의 이 질문에 __OWNER__ 가 답했어:\n\n질문: ' + (a.from === 'state' ? (a.stateText || a.title) + '\n' : '') + a.question +
-               ((a.terminal || []).length ? '\n\n안내한 명령(__OWNER__ 가 직접 실행):\n' + a.terminal.join('\n') : '') + '\n\n__OWNER__ 답: ' + ans + '\n\n이 답대로 진행하고(명령을 실행했다고 하면 먼저 됐는지 읽기로 확인), 작업기록에서 그 질문은 «(이전)» 으로 옮긴다. 운영 배포·운영 DB 쓰기·외부 발송은 답에 그렇게 적혀 있을 때만 한다.');
+    var task = EN ? meName() + ' answered this question from ' + a.projectName + ' ' + (a.from === 'state' ? 'session log («' + (a.section || 'Waiting for answer') + '»)' : 'session') + ':\n\nQuestion: ' + (a.from === 'state' ? (a.stateText || a.title) + '\n' : '') + a.question +
+               '\n\n' + meName() + '\'s answer: ' + ans + '\n\nProceed according to this answer and move that question to «(previous)» in the session log. Deploy to production, write to the production DB or send externally only if the answer says so.'
+      : (a.projectName + ' ' + (a.from === 'state' ? '작업기록(«' + (a.section || '답 기다림') + '»)' : '작업방') + '의 이 질문에 ' + meName() + ' 가 답했어:\n\n질문: ' + (a.from === 'state' ? (a.stateText || a.title) + '\n' : '') + a.question +
+               ((a.terminal || []).length ? '\n\n안내한 명령(' + meName() + ' 가 직접 실행):\n' + a.terminal.join('\n') : '') + '\n\n' + meName() + ' 답: ' + ans + '\n\n이 답대로 진행하고(명령을 실행했다고 하면 먼저 됐는지 읽기로 확인), 작업기록에서 그 질문은 «(이전)» 으로 옮긴다. 운영 배포·운영 DB 쓰기·외부 발송은 답에 그렇게 적혀 있을 때만 한다.');
     return act('/api/rooms', { project: a.project, task: task, queue: true, atts: atts, fromPending: a.from === 'state' ? (a.stateText || a.question) : undefined, name: (K('답: ', 'Answer: ') + a.title).slice(0, 40) }, btn).then(done);
   }
   // AI 다시 로그인 칸 — ① «다시 로그인» → 상황판이 claude auth login 을 띄워 주소를 받음 ② 그 주소를 아무 브라우저에서 열어 로그인 → 나온 코드 복사 ③ 칸에 붙여 넣고 «연결»
@@ -5550,7 +5607,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var top = el('div'); top.style.cssText = 'display:flex;flex-direction:column;gap:4px;padding:12px 16px 6px;';
       var qtop = el('span', 'rtop'); qtop.appendChild(el('span', 'badge ' + (x.gate ? 'b-waiting' : 'b-off'), x.gate ? (x.gate === 'deploy' ? K('배포 먼저', 'Deploy first') : K('개발완료 먼저', 'Dev-done first')) : K('대기', 'Queued')));
       if (x.size) qtop.appendChild(el('span', 'rmeta', x.size === 1 ? K('⚡ 금방', '⚡ quick') : x.size === 2 ? K('보통', 'medium') : K('큼', 'large')));
-      if (x.createdAt) qtop.appendChild(el('span', 'rmeta', EN ? 'added ' + fmt(Date.parse(x.createdAt)) : fmt(Date.parse(x.createdAt)) + ' 넣음'));
+      if (x.createdAt) qtop.appendChild(el('span', 'rmeta', (x.author ? addedByText(x.author) + ' · ' : '') + (EN ? 'added ' + fmt(Date.parse(x.createdAt)) : fmt(Date.parse(x.createdAt)) + ' 넣음')));
       top.appendChild(qtop);
       top.appendChild(el('span', 'rname', x.resumeSessionId ? (EN ? '↩ Continue in ' + (x.title || '').replace(/^(Reply|Continue|Resume|Note):\s*/, '') + ' (same session)' : '↩ ' + (x.title || '').replace(/^(답 )?이어서:\s*/, '') + ' 방에 이어서 (새 방 아님)') : (x.title || x.task.slice(0, 30))));
       var body = el('span', 'rmeta', x.gate ? K('지금 일하는 방이 끝나면 다른 대기 일보다 먼저 시작합니다', 'Starts before other queued work when the working session finishes') + (x.gate === 'deploy' ? K(' — 배포 방에서 안전 검사·확인 질문을 거칩니다', ' — the deploy session runs safety checks and asks for confirmation') : '') : x.fromPark ? K('일시정지·배포 전에 «저장하고 멈춘» 방 — 작업기록의 이어갈 지점부터 이어서 합니다', 'Session «saved and stopped» before a pause/deploy — continues from its resume point in the session log') : x.task.replace(/\s+/g, ' ').slice(0, 220) + (x.task.length > 220 ? '…' : ''));
@@ -6005,7 +6062,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     list.forEach(function (m) {
       var b = el('div', 'msg ' + m.who);
-      var who = el('span', 'who', m.who === 'owner' ? '__OWNER__' : m.who === 'claude' ? 'Claude' : K('알림', 'Notice'));
+      var who = el('span', 'who', msgWhoText(m));
       if (m.at) who.appendChild(el('span', 'at', fmt(Date.parse(m.at))));
       b.appendChild(who); b.appendChild(el('div', 'body', m.text));
       box.appendChild(b);

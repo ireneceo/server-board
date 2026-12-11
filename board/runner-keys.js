@@ -54,11 +54,13 @@ function usePair(code, name) {
   pairs.delete(h);   // 틀리든 맞든 한 번
   if (!p || p.exp < Date.now()) return { error: 'code' };
   const j = read(); live(j);
+  const nm = String(name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40) || 'computer';
+  j.keys = j.keys.filter((k) => !(k.user === p.user && k.name === nm));
   if (j.keys.filter((k) => k.user === p.user).length >= MAX_PER_USER) return { error: 'max' };
   const key = 'rk_' + crypto.randomBytes(32).toString('base64url');
   const id = 'dev' + crypto.randomBytes(4).toString('hex');
   const now = new Date().toISOString();
-  j.keys.push({ id, user: p.user, name: String(name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40) || 'computer', hash: sha(key), at: now, seenAt: now });
+  j.keys.push({ id, user: p.user, name: nm, hash: sha(key), at: now, seenAt: now });
   write(j);
   return { id, key, user: p.user };
 }

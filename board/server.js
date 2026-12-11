@@ -277,6 +277,7 @@ function loadState() {
   catch (_) { return { completed: {}, devDone: {}, queue: [], dismissed: {}, startedPending: {}, userStopped: {}, paused: {}, parked: {}, asks: {}, deferred: {}, answeredState: {}, fableWait: {}, schedules: {}, askTerm: {}, priorityRooms: {}, todoAsked: {}, programs: {}, setup: setupDefault(null) }; }
 }
 function saveState(st) {
+  if (st && Array.isArray(st.queue)) for (const q of st.queue) if (q && !q.by && !q.origin && !q.byName && !q.madeBy && Date.now() - Date.parse(q.createdAt) < 60e3) q.madeBy = queueStamp();   // 막 넣은 일만(옛 일에 엉뚱한 사람 도장 안 찍게)
   const tmp = STATE_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(st, null, 2));
   fs.renameSync(tmp, STATE_FILE);   // 쓰다 끊겨도 반쪽 파일이 안 남게
@@ -1741,6 +1742,52 @@ function msgScan(file, c, size) {
 }
 // 한 말풍선 글자 상한 — 넘으면 잘린 것을 알린다(말없이 잘리면 «다 안 나옴» 으로 보임)
 function msgCut(t, n) { return t.length > n ? t.slice(0, n) + K('\n\n…(글이 길어 여기까지만 보여요 — 전체는 터미널에서 이 방을 열면 보여요)', '\n\n…(long message, shown up to here — open this session in the terminal for the rest)') : t; }
+// 사람 말풍선의 «누가» — 머리글로 가른다
+//   처음 지시(상황판 머리글) = task:true → 방 «넣은 사람» 으로 채움(roomAuthor) · 팀원 머리글 = 그 팀원 · 나머지(답하기·터미널) = 주인
+const TASK_MSG_RE = /^\[(상황판에서 [^\]\n]{0,40}맡긴 일|Task from [^\]\n]{0,40}via the board)\]/;
+const MEMBER_MSG_RES = [/\[팀원 ([^\]\n]{1,40}?) 의 (?:말|답)/, /\[(?:From|Answer from) team member ([^\]\n]{1,40}?) —/, /\[이 일: 팀원 ([^\]\n(]{1,40}?)(?:\(| 제안)/, /\[This task: proposed by team member ([^\]\n(]{1,40}?)(?: \(| ·|\])/];
+function msgAuthor(t) {
+  const head = String(t || '').slice(0, 4000);
+  for (const re of MEMBER_MSG_RES) { const m = head.match(re); if (m) return { name: m[1].trim(), member: true, task: TASK_MSG_RE.test(head) || undefined }; }
+  if (TASK_MSG_RE.test(head)) return { task: true };
+  return { name: OWNER };
+}
+/** 사람이 한 요청이면 그 사람 이름(주인·팀원) — AI 방·상황판 자체는 없음 */
+function humanName(who) { return who && who.role !== 'agent' && who.role !== 'system' && who.role !== 'anon' ? String(who.name || who.user || '').slice(0, 40) || undefined : undefined; }
+/** 방 «넣은 사람» 기록 (500개까지) — 저장은 부른 쪽이 */
+function noteRoomOrigin(st, id, origin) {
+  st.roomOrigin = st.roomOrigin || {};
+  if (!st.roomOrigin[id]) st.roomOrigin[id] = { origin, at: new Date().toISOString() };
+  const old = Object.entries(st.roomOrigin).sort((x, y) => String(x[1].at).localeCompare(String(y[1].at)));
+  if (old.length > 500) for (const [k] of old.slice(0, old.length - 500)) delete st.roomOrigin[k];
+}
+/** 방을 넣은 사람 — 팀원(roomBy) · 주인·AI 방·상황판·직접 할 일·선검사(roomOrigin) · 기록 없으면 undefined(추측해 채우지 않음) */
+function roomAuthor(st, id) {
+  if (!id) return undefined;
+  const b = (st.roomBy || {})[id]; if (b && b.name) return { k: 'member', name: b.name, approvedBy: b.approvedBy || undefined };
+  const o = (st.roomOrigin || {})[id]; return o && o.origin ? o.origin : undefined;
+}
+function queueStamp() {
+  const w = (reqCtx.getStore() || {}).who;
+  if (w && w.role === 'agent') return { k: 'agent' };
+  const nm = humanName(w);
+  return nm ? (isWorker(w) ? { k: 'member', name: nm } : { k: 'owner', name: nm }) : { k: 'board' };
+}
+/** 대기 일의 넣은 사람 — 팀원 by · origin · 방에 줄 선 답(byName) */
+function queueAuthor(q) {
+  if (!q) return undefined;
+  if (q.by && isWorker(q.by) && q.by.name) return { k: 'member', name: q.by.name, approvedBy: q.approvedBy || undefined };
+  if (q.byName) return { k: q.resumeSessionId ? 'reply' : 'owner', name: q.byName };
+  if (q.origin && typeof q.origin === 'object') return q.origin;
+  if (q.madeBy && typeof q.madeBy === 'object' && !(q.resumeSessionId && q.madeBy.k === 'board')) return q.madeBy.k === 'owner' && q.resumeSessionId ? { k: 'reply', name: q.madeBy.name } : q.madeBy;   // 저장 때 찍은 도장(saveState)
+  return undefined;   // 도장 전 옛 일 — 추측하지 않음
+}
+/** 대화 말풍선에 넣은 사람 채우기 — 처음 지시(task)는 방 넣은 사람 · 캐시 글은 건드리지 않고 사본 */
+function withAuthors(msgs, id) {
+  if (!Array.isArray(msgs)) return msgs;
+  const au = roomAuthor(peekState(), id);
+  return msgs.map((m) => (m && m.task ? Object.assign({}, m, au ? { by: au, name: m.name || (au.k === 'owner' || au.k === 'member' ? au.name : undefined), member: m.member || (au.k === 'member' || undefined) } : {}) : m));
+}
 function msgLine(lineBuf, out) {
   if (lineBuf.length < 2) return;
   if (lineBuf.length > MSG_BIG_LINE && lineBuf.indexOf(TOOL_RESULT_MARK) >= 0) return;   // 큰 명령 결과 — 말풍선 아님
@@ -1754,13 +1801,14 @@ function msgLine(lineBuf, out) {
       let t = textOf(m).trim();
       // «/개발시작» 같은 명령은 펼쳐진 원문(수십 줄)이 들어온다 — 명령 이름만 남긴다
       const cmd = t.match(/<command-name>([^<]+)<\/command-name>/);
-      if (cmd) { out.push({ who: 'owner', at: o.timestamp || null, text: cmd[1].trim() + K('  (명령)', '  (command)') }); return; }
+      if (cmd) { out.push({ who: 'owner', name: OWNER, at: o.timestamp || null, text: cmd[1].trim() + K('  (명령)', '  (command)') }); return; }
       if (o.isMeta) return;                    // 명령이 펼친 안내문 등 — 사람이 쓴 글 아님
       const bin = t.match(/^<bash-input>([\s\S]*?)<\/bash-input>/);
-      if (bin) { out.push({ who: 'owner', bash: true, at: o.timestamp || null, text: '! ' + bin[1].trim().slice(0, 1500) }); return; }
+      if (bin) { out.push({ who: 'owner', name: OWNER, bash: true, at: o.timestamp || null, text: '! ' + bin[1].trim().slice(0, 1500) }); return; }
       if (!t || t.startsWith('<')) return;   // 시스템이 넣은 글·명령 결과는 뺀다
       const sys = /^(Another Claude session sent a message|\[SYSTEM|\[Subagent|\[상황판 |\[Board )/.test(t) || /<task-notification>|<agent-message/.test(t);
-      out.push({ who: sys ? 'system' : 'owner', at: o.timestamp || null, text: (sys ? K('(자동 알림) ', '(auto notice) ') : '') + msgCut(t, 6000) });
+      if (sys) { out.push({ who: 'system', at: o.timestamp || null, text: K('(자동 알림) ', '(auto notice) ') + msgCut(t, 6000) }); return; }
+      out.push(Object.assign({ who: 'owner', at: o.timestamp || null, text: msgCut(t, 6000) }, msgAuthor(t)));
     } else if (o.type === 'assistant' && m.role === 'assistant') {
       let t = textOf(m).trim();
       if (Array.isArray(m.content)) {
@@ -2559,7 +2607,7 @@ function macPrompt(j) {
 }
 function macJobView(st, user) {
   const jobs = Object.values(st.macJobs || {}).filter((j) => !user || runnerUserOf(j) === user).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40)
-    .map((j) => ({ mid: j.mid, tid: j.tid, project: j.project, title: j.title, sites: j.sites, state: j.state, at: j.at, takenAt: j.takenAt, doneAt: j.doneAt, user: runnerUserOf(j), userName: (personOf(runnerUserOf(j)) || {}).name || runnerUserOf(j), first: j.result ? firstLine(j.result).slice(0, 160) : '', result: j.result || '' }));
+    .map((j) => ({ mid: j.mid, tid: j.tid, project: j.project, title: j.title, sites: j.sites, state: j.state, at: j.at, takenAt: j.takenAt, doneAt: j.doneAt, user: runnerUserOf(j), userName: (personOf(runnerUserOf(j)) || {}).name || runnerUserOf(j), first: j.result ? firstLine(j.result).slice(0, 160) : '', result: j.result || '', ok: j.ok === true, aiPosted: j.by === 'agent', plan: j.plan || '', from: runnerFrom(j) }));
   const r = st.macRunner || {};
   return { off: !!r.off, seenAt: r.seenAt || null, jobs };
 }
@@ -2581,6 +2629,7 @@ function runnerJobStill(st, j) {
   if (!runnerMay(personOf(u))) return K('그 사람의 내 컴퓨터 크롬이 꺼졌거나 계정이 바뀌었어요', 'That person\'s computer Chrome was turned off or the account changed');
   if (/^chk:/.test(j.tid)) return u === OWNER_ID ? '' : K('AI 테스트 줄은 최종 컨펌자만', 'AI test lines are owner-only');
   if (j.tid === 'mactest' || j.tid === 'mactest:' + u) return '';
+  if (/^free:/.test(j.tid)) return '';   // ✍ 직접 적은 일 — 카드 없음(만든 사람 자기 컴퓨터로만)
   const t = (st.asks || {})[j.tid];
   if (!t || t.kind !== 'todo') return K('카드가 없어졌어요', 'The card is gone');
   const a = todoAssignee(st, t);
@@ -2591,8 +2640,8 @@ function macLeaseSweep(st) {
   for (const j of Object.values(st.macJobs || {})) if (j.state === 'taken' && now - Date.parse(j.takenAt) > MAC_LEASE_MS) { j.state = 'fail'; j.result = K('❌ 시간 넘김(컴퓨터에서 끝 소식이 안 옴)', '❌ Timed out (no result from the computer)'); j.doneAt = new Date().toISOString(); }
 }
 /** 받을 일 하나 — 그 사람 것 · 오래된 것부터 · 다시 가름에서 떨어진 일은 취소 */
-function runnerPick(st, user) {
-  for (const x of Object.values(st.macJobs || {}).filter((y) => y.state === 'wait' && runnerUserOf(y) === user).sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
+function runnerPick(st, user, auto) {
+  for (const x of Object.values(st.macJobs || {}).filter((y) => y.state === 'wait' && runnerUserOf(y) === user && (!auto || y.ok === true)).sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
     const why = runnerJobStill(st, x);
     if (!why) return x;
     Object.assign(x, { state: 'fail', result: '❌ ' + K('취소 — ', 'Cancelled — ') + why, doneAt: new Date().toISOString() });
@@ -2608,16 +2657,22 @@ function runnerJobText(j) {
     .concat(['---', macPrompt(j)]).join('\n') + '\n';
 }
 const RUNNER_AI_DAY = 10;   // AI 방이 팀원 한 사람 컴퓨터로 올리는 하루 상한 (Fable ⑦)
+const runnerNoted = new Map();
+const runnerRefusals = [];
+function runnerNote(why, url, via, dev) {
+  runnerRefusals.unshift({ why, url, via, dev: dev || null, at: new Date().toISOString() }); runnerRefusals.length = Math.min(runnerRefusals.length, 20);
+  const k = why + url + via, now = Date.now(); if ((runnerNoted.get(k) || 0) > now - 300e3) return; runnerNoted.set(k, now); writeLog({ action: 'runner-refused', why, url, via, dev: dev || undefined });
+}
 /** 컴퓨터 실행기 문 — 쿠키·브라우저 없이 열쇠로만 · 로그인 401·Origin 검사보다 앞 (Fable ⑥) */
 async function runnerMachine(req, res, url) {
   const txt = (code, s) => { res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); return res.end(s); };
-  if (req.method !== 'POST') return txt(405, 'ERR method');
-  if (req.headers.origin || req.headers['sec-fetch-site'] || req.headers.cookie) return txt(403, 'ERR browser requests are not accepted');
-  if (!/^application\/json\b/.test(String(req.headers['content-type'] || ''))) return txt(415, 'ERR json only');
-  if (!macOn()) return txt(404, 'ERR runner not installed on this board');
   const sock = req.socket._sock || sockOf(req), tsl = req.headers['tailscale-user-login'], sid = sock.kind + ':' + (sock.user || (sock.kind === 'tailscale' ? String(tsl || '').toLowerCase() : ''));   // Tailscale 은 계정별로 셈 (Fable 완료 검증 ③)
-  if (runnerLimited(sid)) return txt(429, K('ERR 1분에 너무 많이 틀렸어요 — 잠시 뒤 다시', 'ERR too many failures — retry in a minute'));
-  let body; try { body = await readBody(req); } catch (_) { return txt(400, 'ERR body'); }
+  if (req.method !== 'POST') { runnerNote('method', url, sock.kind); return txt(405, 'ERR method'); }
+  if (req.headers.origin || req.headers['sec-fetch-site'] || req.headers.cookie) { runnerNote('browser-headers', url, sock.kind); return txt(403, 'ERR browser requests are not accepted'); }
+  if (!/^application\/json\b/.test(String(req.headers['content-type'] || ''))) { runnerNote('not-json', url, sock.kind); return txt(415, 'ERR json only'); }
+  if (!macOn()) { runnerNote('runner-off', url, sock.kind); return txt(404, 'ERR runner not installed on this board'); }
+  if (runnerLimited(sid)) { runnerNote('limited', url, sock.kind); return txt(429, K('ERR 1분에 너무 많이 틀렸어요 — 잠시 뒤 다시', 'ERR too many failures — retry in a minute')); }
+  let body; try { body = await readBody(req); } catch (e) { runnerNote('body:' + String(e && e.message || e).slice(0, 40), url, sock.kind); return txt(400, 'ERR body'); }
   if (!body || typeof body !== 'object') body = {};
   if (url === '/api/runner/pair') {
     const pk = runnerKeys.peekPair(body.code), p = pk && personOf(pk.user);
@@ -2636,11 +2691,11 @@ async function runnerMachine(req, res, url) {
   }
   const m = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/);
   const rec = m && runnerKeys.check(m[1]);
-  if (!rec) { runnerFail(sid); return txt(401, m ? 'GONE\n' : 'ERR key'); }
-  if (runnerLimited(sid + ':' + rec.id)) return txt(429, K('ERR 1분에 너무 많이 틀렸어요 — 잠시 뒤 다시', 'ERR too many failures — retry in a minute'));
+  if (!rec) { runnerFail(sid); runnerNote(m ? 'old-key' : 'no-key', url, sock.kind); return txt(401, m ? 'GONE\n' : 'ERR key'); }
+  if (runnerLimited(sid + ':' + rec.id)) return runnerNote('limited', url, sock.kind, rec.id), txt(429, K('ERR 1분에 너무 많이 틀렸어요 — 잠시 뒤 다시', 'ERR too many failures — retry in a minute'));
   const p = personOf(rec.user);
   if (!p) { runnerKeys.revokeUser(rec.user); return txt(401, 'GONE\n'); }
-  if (!runnerPathOk(sock, p, tsl)) { runnerFail(sid + ':' + rec.id); writeLog({ action: 'runner-deny', dev: rec.id, via: sock.kind }); return txt(403, K('ERR 이 열쇠는 이 통로로 쓸 수 없어요', 'ERR this key cannot be used over this connection')); }
+  if (!runnerPathOk(sock, p, tsl)) { runnerFail(sid + ':' + rec.id); runnerNote('path:' + sock.kind, url, sock.kind, rec.id); return txt(403, K('ERR 이 열쇠는 이 통로로 쓸 수 없어요', 'ERR this key cannot be used over this connection')); }
   if (!runnerMay(p)) return txt(200, 'OFF\n');
   runnerKeys.touch(rec.id);
   const st = loadState(); st.macJobs = st.macJobs || {}; macLeaseSweep(st);
@@ -2649,17 +2704,23 @@ async function runnerMachine(req, res, url) {
   // 실행기가 지금 어느 단계인지 — 상황판 💻 칸이 «연결됨·일 기다림 / 맥에서 설치·로그인 남음» 을 또렷이
   st.runnerStage = st.runnerStage || {};
   if (url === '/api/runner/hello') {
-    const stage = ['paired', 'need-claude', 'need-login', 'ready', 'stopped'].includes(body.stage) ? body.stage : 'ready';
-    st.runnerStage[rec.id] = { stage, at: new Date().toISOString() };
+    const stage = ['paired', 'need-claude', 'need-login', 'ready', 'stopped', 'install-fail'].includes(body.stage) ? body.stage : 'ready';
+    // need-login 이면 그 컴퓨터의 Claude 로그인 주소 — 상황판 💻 칸 «Claude 로그인 열기» 단추(그 기기 주인에게만 보임) · claude.ai 로그인 주소만
+    const lu = stage === 'need-login' && /^https:\/\/claude\.ai\/oauth\/authorize\?[A-Za-z0-9_=&%.~+-]{1,1500}$/.test(String(body.url || '')) ? String(body.url) : null;
+    const prev = st.runnerStage[rec.id] || {};
+    // errs = 실행기가 그동안 못 보낸 까닭(그 컴퓨터에 모아 둔 몇 줄) — 💻 칸에 보임 · 기록에도
+    const errs = String(body.errs || '').replace(/[\u0000-\u001f]/g, ' ').split('|').map((x) => x.trim()).filter(Boolean).slice(-6).map((x) => x.slice(0, 160));
+    st.runnerStage[rec.id] = { stage, at: new Date().toISOString(), svc: body.svc === true, url: lu, note: stage === 'install-fail' ? String(body.note || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 300) : null,
+      errs: errs.length ? errs : (prev.errs && Date.now() - Date.parse(prev.errsAt || 0) < 3600e3 ? prev.errs : undefined), errsAt: errs.length ? new Date().toISOString() : prev.errsAt };
     if (stage !== 'ready') delete st.runnerSeen[rec.user];   // 실행기 «켜짐» 은 일을 받을 수 있을 때만
     saveState(st); cache.at = 0;
-    if (stage === 'ready' || stage === 'paired') writeLog({ action: 'runner-hello', dev: rec.id, stage });
+    if (stage !== prev.stage || stage === 'paired' || errs.length) writeLog({ action: 'runner-hello', dev: rec.id, stage, svc: body.svc === true, errs: errs.length ? errs : undefined });   // 단계가 바뀔 때마다(1분마다 같은 알림은 빼고)
     return txt(200, 'OK\n');
   }
-  if (url === '/api/runner/next') st.runnerStage[rec.id] = { stage: 'ready', at: new Date().toISOString() };
+  if (url === '/api/runner/next') { const pv = st.runnerStage[rec.id] || {}; st.runnerStage[rec.id] = { stage: 'ready', at: new Date().toISOString(), svc: body.auto === true, errs: pv.errs, errsAt: pv.errsAt }; }
   if (url === '/api/runner/next') {
     if ((st.macRunner || {}).off) { saveState(st); return txt(200, 'OFF\n'); }
-    const j = runnerPick(st, rec.user);
+    const j = runnerPick(st, rec.user, body.auto === true);
     if (!j) { saveState(st); return txt(200, 'NONE\n'); }
     Object.assign(j, { state: 'taken', takenAt: new Date().toISOString(), dev: rec.id });
     saveState(st); cache.at = 0;
@@ -2686,8 +2747,8 @@ function runnerView(st, who) {
   if (!macOn()) return { on: false };
   const own = isOwner(who);
   const v = macJobView(st, own ? null : who.user);
-  const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user, stage: ((st.runnerStage || {})[d.id] || {}).stage || null, stageAt: ((st.runnerStage || {})[d.id] || {}).at || null }));
-  return Object.assign(v, { on: true, me: who.user, devices: devs, seenAt: (st.runnerSeen || {})[who.user] || (own ? (st.macRunner || {}).seenAt || null : null), memberRunner: !!TEAM.memberRunner, maxDevices: runnerKeys.MAX_PER_USER });
+  const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user, stage: ((st.runnerStage || {})[d.id] || {}).stage || null, stageAt: ((st.runnerStage || {})[d.id] || {}).at || null, svc: !!((st.runnerStage || {})[d.id] || {}).svc, note: ((st.runnerStage || {})[d.id] || {}).note || null, errs: ((st.runnerStage || {})[d.id] || {}).errs || null, refused: (runnerRefusals.find((r) => r.dev === d.id) || null), loginUrl: d.user === who.user ? ((st.runnerStage || {})[d.id] || {}).url || null : null }));
+  return Object.assign(v, { on: true, me: who.user, devices: devs, refusedAny: own ? runnerRefusals.find((r) => !r.dev) || null : null, seenAt: (st.runnerSeen || {})[who.user] || (own ? (st.macRunner || {}).seenAt || null : null), memberRunner: !!TEAM.memberRunner, maxDevices: runnerKeys.MAX_PER_USER });
 }
 const macScrub = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').replace(/\b(sk|pk|rk|whsec|ghp|gho|xox[abp])[-_][A-Za-z0-9_\-]{8,}/g, '‹가림›').replace(/[A-Za-z0-9_\-+/=]{40,}/g, '‹가림›').slice(0, 4000);
 const AUDIT_KINDS = ['clean', 'code', 'server'];
@@ -4692,8 +4753,7 @@ async function buildBoard0(gen) {
     if (!r.alive || (r.idle && (r.status.code === 'waiting' || r.status.code === 'blocked' || r.status.code === 'later' || r.status.limit))) r.status = { code: 'off', label: turnKind === 'limit' ? K('한도 풀림 · 이어서 할 차례 대기', 'Limit lifted · waiting to continue') : turnKind === 'next' ? (pq.fableFid ? K('⏭ 다음 차례 — Fable 판정 다시 받기', '⏭ Next — get the Fable verdict again') : K('⏭ 다음 차례 — 멈춘 곳부터 이어서', '⏭ Next — continue where it stopped')) : K('답 받음 · 순서 대기', 'Answered · in queue'), hint: pq.priority && !pq.note ? K('⚡ 우선 진행 — 다른 방을 기다리지 않고 곧 바로 이어서 함', '⚡ Run first — continues right away without waiting') : holder ? '«' + holder + K('» 끝나면 이어서 함', '» finishes first, then this continues') : (isPaused(st, r.project) && !pq.gate ? K('일시정지 중 — «▶ 작업 다시 시작» 하면 이어서 함', 'Paused — continues after «▶ Restart work»') : K('곧 이어서 함', 'Continues shortly')) };
   }
   // 방 카드 «넣은 사람» — 기록 있는 방만(옛 방은 빈칸 · 추측해 채우지 않음)
-  const rbAll = st.roomBy || {}, roAll = st.roomOrigin || {};
-  const addedOf = (id) => { if (!id) return undefined; const b = rbAll[id]; if (b && b.name) return { k: 'member', name: b.name, approvedBy: b.approvedBy || undefined }; const o = roAll[id]; return o && o.origin ? o.origin : undefined; };
+  const addedOf = (id) => roomAuthor(st, id);
   for (const r of rooms) { const ab = addedOf(r.id); if (ab) r.addedBy = ab; }
   const visible = rooms.filter((r) => !(r.sessionId && st.completed[r.sessionId]) || r.pendingReply);
   const fbr = filesByRoom();
@@ -4714,7 +4774,7 @@ async function buildBoard0(gen) {
   const side = {};
   const data = {
     limit,
-    asks: collectAsks(projects, rooms, st, side).map((a) => { const as = a && a.aid ? (a.kind === 'todo' ? todoAssignee(st, a) : askAssignee(st, a)) : null; const ok = !!a && a.kind !== 'todo' && askAssignOk(a); return as ? Object.assign({}, a, { assignee: { user: as.user, name: as.name, by: as.by, at: as.at } }, ok ? { assignable: true } : {}) : ok ? Object.assign({}, a, { assignable: true }) : a; }),
+    asks: collectAsks(projects, rooms, st, side).map((a) => (a && a.room && !a.addedBy && roomAuthor(st, a.room) ? Object.assign({}, a, { addedBy: roomAuthor(st, a.room) }) : a)).map((a) => { const as = a && a.aid ? (a.kind === 'todo' ? todoAssignee(st, a) : askAssignee(st, a)) : null; const ok = !!a && a.kind !== 'todo' && askAssignOk(a); return as ? Object.assign({}, a, { assignee: { user: as.user, name: as.name, by: as.by, at: as.at } }, ok ? { assignable: true } : {}) : ok ? Object.assign({}, a, { assignable: true }) : a; }),
     todoTeam: todoTeamOn() ? { owner: { user: OWNER_ID, name: OWNER }, people: todoTeamPick() } : undefined,   // 직접 할 일 맡기기·거르기 — 팀원이 없으면 없음(화면 예전 그대로)
     todoReview: side.reviewing || [],
     todoDropped: (st.todoDropped || []).filter((x) => now - Date.parse(x.at) < 24 * 3600 * 1000).map((x) => ({ ...x, projectName: (projects.find((p) => p.key === x.project) || {}).name || x.project })),
@@ -4738,7 +4798,7 @@ async function buildBoard0(gen) {
     pageVer: pageVer(),   // 화면 파일 내용이 바뀌면 열린 탭이 새 화면으로(보는 중엔 안내만 — index.html)
     pageApi: pageApi(),   // 화면이 읽는 자료 모양 번호 — 다르면 옛 화면이 새 자료를 잘못 그리므로 보는 중이라도 바로 새로 고침
     completed,
-    queue: queueOrder(st.queue, projects, Date.now()).map((q) => (pinnedItem(q) ? q : { ...q, size: taskSize(projects.find((p) => p.key === q.project), q) })),   // 시작할 순서대로 · size = 금방/보통/큼
+    queue: queueOrder(st.queue, projects, Date.now()).map((q) => (pinnedItem(q) ? q : { ...q, size: taskSize(projects.find((p) => p.key === q.project), q) })).map((q) => { const au = queueAuthor(q); return au ? Object.assign({}, q, { author: au }) : q; }),   // 시작할 순서대로 · size = 금방/보통/큼
     agentsOk: agents.ok,
     agentsError: agents.ok ? null : agents.error,
     memory: memInfo(),
@@ -5945,14 +6005,14 @@ function queueRoomMessage(st, a, proj, text, opt) {
   const ex = st.queue.find((q) => q.resumeSessionId === a.sessionId && !q.gate);
   const at = new Date();
   if (ex) {
-    ex.task = ex.task + T(K('\n\n— 이어서 __OWNER__ 가 덧붙인 말 (', '\n\n— __OWNER__ added (')) + at.toTimeString().slice(0, 5) + ') —\n' + text;
+    ex.task = ex.task + T(K('\n\n— 이어서 ' + (opt.by || OWNER) + ' 가 덧붙인 말 (', '\n\n— ' + (opt.by || OWNER) + ' added (')) + at.toTimeString().slice(0, 5) + ') —\n' + text;
     if (opt.note && !BOARD_TAG_RE.test(ex.task)) ex.note = true;
     if (isPriorityRoom(st, a.id) && !ex.priority && !ex.note) { ex.priority = true; st.queue = [ex].concat(st.queue.filter((q) => q !== ex)); }
     delete ex.failedAt; delete ex.error;
     return ex;
   }
   const item = { qid: (opt.note ? 'note' : 'reply') + Date.now().toString(36), project: proj.key,
-    title: opt.title + String(a.name || '').slice(0, 30), resumeSessionId: a.sessionId, resumeCwd: a.cwd, createdAt: at.toISOString(), task: text };
+    title: opt.title + String(a.name || '').slice(0, 30), resumeSessionId: a.sessionId, resumeCwd: a.cwd, createdAt: at.toISOString(), task: text, byName: opt.by || undefined };
   if (opt.note) item.note = true;
   if (!opt.note && isPriorityRoom(st, a.id)) { item.priority = true; st.queue.unshift(item); return item; }   // 우선 진행 방 — 맨 앞·일하는 방이 있어도 바로 (남긴 말은 그 방 차례가 끝난 뒤라 그대로)
   // 대기열 맨 앞 — 단 배포·개발완료(gate)보다는 뒤
@@ -7634,6 +7694,13 @@ async function handleAction(req, res, url, who) {
       // 팀원 방에서 왔는데 그 사람이 꺼졌거나 보기만이 됨 — 보통 AI 일로 흘리지 않고 거절 (Fable 완료 검증 5)
       if (u && !roomWorker) return send(res, 403, { ok: false, message: K('이 방을 연 팀원(' + u + ')이 지금 일을 제안할 수 없는 상태라 넣지 않았습니다 — 최종 컨펌자에게 알려 주세요', 'The member who opened this session (' + u + ') cannot propose tasks now, so nothing was queued — tell the final approver') });
     }
+    let agentFrom = null;
+    if (who.role === 'agent' && body.queue === true && !fromQueue) {
+      try {
+        const rid = roomWorker && /^[0-9a-f]{8}$/.test(String(roomWorker.room)) ? roomWorker.room : await roomOfReq(req);
+        if (rid) { const la = await listAgents(); const ra = (la.list || []).find((x) => x.id === rid); agentFrom = { room: rid, roomName: ra && ra.name ? String(ra.name).slice(0, 60) : undefined }; }
+      } catch (_) { agentFrom = null; }
+    }
     // 누가 넣은 일인가 — 상황판 안에서 대신 넣는 것(상의 창 «일로 넘기기»·제안 승인)은 body.by 를 그대로
     const asker = roomWorker ? roomWorker : who.role === 'system' && body.by && typeof body.by === 'object' ? { role: String(body.by.role || 'owner'), job: TEAM_JOBS.includes(body.by.job) ? body.by.job : undefined, title: cleanTitle(body.by.title) || undefined, user: String(body.by.user || ''), name: String(body.by.name || body.by.user || '') } : { role: who.role, job: who.job || undefined, title: who.title || undefined, user: who.user, name: who.name };
     if (isWorker(asker)) { delete body.priority; delete body.front; }
@@ -7679,7 +7746,7 @@ async function handleAction(req, res, url, who) {
         ref: ref || undefined,
         by: asker.role === 'owner' && !body.by ? undefined : asker,   // 누가 넣었나 — 주인이 직접 넣은 것은 비움(예전과 같음)
         // 방 카드 «넣은 사람» — 주인(사람) · AI 방 · 상황판(안에서 대신 넣음 by 없음). 팀원은 by 로 따로
-        origin: isWorker(asker) ? undefined : who.role === 'agent' ? { k: 'agent' } : asker.role === 'owner' && (who.role !== 'system' || body.by) ? { k: 'owner', name: asker.name || OWNER } : { k: 'board' },
+        origin: isWorker(asker) ? undefined : who.role === 'agent' ? Object.assign({ k: 'agent' }, agentFrom || {}) : asker.role === 'owner' && (who.role !== 'system' || body.by) ? { k: 'owner', name: asker.name || OWNER } : { k: 'board' },
         approvedBy: who.role === 'system' && body.approvedBy ? String(body.approvedBy).slice(0, 40) : undefined,
         direct: frontOk ? { paths: TEAM.frontPaths[proj.key].slice() } : undefined,   // 바로 진행 — 이 범위는 대기열에 넣을 때 값으로 고정 (14절)
         sourceText: who.role === 'system' && body.sourceText ? String(body.sourceText).slice(0, 20000) : undefined };
@@ -8036,17 +8103,25 @@ async function handleAction(req, res, url, who) {
       const card = K('제목: AI 테스트 줄 ' + k + ' 보기 (읽기만)\n링크: ' + url + '\n왜: ' + why + '\n할 일: 이 화면을 열어 보이는지·설명대로 되는지 보고 통과/문제를 한 줄로. 입력·결제·발송·지우기는 하지 않는다.', 'Title: look at AI test line ' + k + ' (read only)\nLink: ' + url + '\nWhy: ' + why + '\nTask: open this screen, see whether it shows/works as described, and report pass/problem in one line. No input, payment, sending or deleting.');
       const mid = 'mac' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
       st.macJobs = st.macJobs || {};
-      st.macJobs[mid] = { mid, tid, project: v.project, title: K('💻 AI 테스트 줄 ', '💻 AI test line ') + k + (proj ? ' · ' + proj.name : ''), sites: macHosts(url ? [url] : []), card, plan: '', at: new Date().toISOString(), state: 'wait' };
+      st.macJobs[mid] = { mid, tid, project: v.project, title: K('💻 AI 테스트 줄 ', '💻 AI test line ') + k + (proj ? ' · ' + proj.name : ''), sites: macHosts(url ? [url] : []), card, plan: '', at: new Date().toISOString(), state: 'wait', ok: true };
       const ks = Object.keys(st.macJobs); if (ks.length > 100) for (const kk of ks.slice(0, ks.length - 100)) delete st.macJobs[kk];
       saveState(st); cache.at = 0;
       writeLog({ action: 'mac-job', mid, tid, project: v.project, by: who.role });
       return send(res, 200, { ok: true, mid, message: K('내 컴퓨터 크롬 일로 올렸어요 — 컴퓨터의 «dev-chrome» 이 받아 승인(y) 뒤 실행해요', 'Posted as a computer Chrome job — «dev-chrome» on your computer runs it after you approve (y)') });
     }
     const testTid = isOwner(who) || who.role === 'agent' ? 'mactest' : 'mactest:' + who.user;   // 시험 일 — 사람마다 자기 기기로
-    const t = body.test === true ? { aid: testTid, project: 'server', title: K('💻 맥 크롬 시험 — 개발 사이트 열어 제목 읽기(읽기만)', '💻 Mac Chrome test — open a dev site and read its title (read only)'), steps: [K('새 탭에서 ' + testUrl + ' 열기', 'Open ' + testUrl + ' in a new tab'), K('그 탭 제목과 첫 화면 큰 글자 한 줄 읽기 — 로그인·입력·누르기 하지 않음', 'Read the tab title and the main heading — no login, typing or clicks')], links: [testUrl], kind: 'todo' } : (st.asks || {})[String(body.tid || '')];
+    let free = null;
+    if (body.free) {
+      if (who.role === 'agent') return send(res, 403, { ok: false, message: K('AI 작업방은 할 일 카드로 올려요', 'AI sessions post via to-do cards') });
+      const text = String(body.free.text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, 1500), fu = String(body.free.url || '').trim();
+      if (!text) return send(res, 400, { ok: false, message: K('무엇을 할지 적어 주세요', 'Write what to do') });
+      if (fu && !/^https?:\/\/[^\s<>"]{1,500}$/.test(fu)) return send(res, 400, { ok: false, message: K('주소는 https:// 로 시작하게 적어 주세요', 'The address must start with https://') });
+      free = { aid: 'free:' + crypto.randomBytes(4).toString('hex'), project: 'server', title: '✍ ' + text.split('\n')[0].slice(0, 80), steps: [text], links: fu ? [fu] : [], kind: 'todo' };
+    }
+    const t = free ? free : body.test === true ? { aid: testTid, project: 'server', title: K('💻 맥 크롬 시험 — 개발 사이트 열어 제목 읽기(읽기만)', '💻 Mac Chrome test — open a dev site and read its title (read only)'), steps: [K('새 탭에서 ' + testUrl + ' 열기', 'Open ' + testUrl + ' in a new tab'), K('그 탭 제목과 첫 화면 큰 글자 한 줄 읽기 — 로그인·입력·누르기 하지 않음', 'Read the tab title and the main heading — no login, typing or clicks')], links: [testUrl], kind: 'todo' } : (st.asks || {})[String(body.tid || '')];
     if (!t || t.kind !== 'todo') return send(res, 404, { ok: false, message: K('그 할 일 카드를 찾지 못했어요', 'To-do card not found') });
     // 누구 컴퓨터로 가나 — 지금 담당(없으면 최종 컨펌자) · 만드는 사람은 그 담당 본인·최종 컨펌자(자기 카드만)·AI 방(담당 컴퓨터로 · 조건) (BROWSE_PLAN 10절 · Fable ⑦)
-    const target = body.test === true ? (testTid === 'mactest' ? OWNER_ID : who.user) : ((todoAssignee(st, t) || {}).user || OWNER_ID);
+    const target = free ? (isOwner(who) ? OWNER_ID : who.user) : body.test === true ? (testTid === 'mactest' ? OWNER_ID : who.user) : ((todoAssignee(st, t) || {}).user || OWNER_ID);
     if (who.role === 'agent' && target !== OWNER_ID) {
       const tp = personOf(target);
       if (!runnerMay(tp)) return send(res, 400, { ok: false, message: K('담당(' + target + ')의 내 컴퓨터 크롬이 꺼져 있어요 — 올리지 않았어요', 'The assignee\'s computer Chrome is off — not posted') });
@@ -8061,18 +8136,18 @@ async function handleAction(req, res, url, who) {
     const card = [K('제목: ', 'Title: ') + t.title, t.why ? K('왜: ', 'Why: ') + t.why : '', (t.steps || []).length ? K('순서: ', 'Steps: ') + t.steps.join(' / ') : '', (t.links || []).length ? K('링크: ', 'Links: ') + t.links.join(' · ') : ''].filter(Boolean).join('\n');
     const mid = 'mac' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
     st.macJobs = st.macJobs || {};
-    st.macJobs[mid] = { mid, tid: t.aid, project: t.project, title: String(t.title).replace(/[\u0000-\u001f]/g, ' ').slice(0, 120), sites: macHosts(t.links), card, plan: String(body.plan || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 1500), user: target, from: isOwner(who) ? 'owner' : who.role !== 'agent' ? 'member:' + who.user : ('AI' + (/^[0-9a-f]{8}$/.test(String(body.room || '')) ? ' ' + body.room : '')), state: 'wait', at: new Date().toISOString(), by: who.role, room: /^[0-9a-f]{8}$/.test(String(body.room || '')) ? String(body.room) : null };
+    st.macJobs[mid] = { mid, tid: t.aid, project: t.project, title: String(t.title).replace(/[\u0000-\u001f]/g, ' ').slice(0, 120), sites: macHosts(t.links), card, plan: String(body.plan || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 1500), user: target, from: isOwner(who) ? 'owner' : who.role !== 'agent' ? 'member:' + who.user : ('AI' + (/^[0-9a-f]{8}$/.test(String(body.room || '')) ? ' ' + body.room : '')), state: 'wait', ok: who.role !== 'agent', at: new Date().toISOString(), by: who.role, room: /^[0-9a-f]{8}$/.test(String(body.room || '')) ? String(body.room) : null };
     const ks = Object.keys(st.macJobs); if (ks.length > 100) for (const k of ks.slice(0, ks.length - 100)) delete st.macJobs[k];
     saveState(st); cache.at = 0;
     writeLog({ action: 'mac-job', mid, tid: t.aid, project: t.project, by: who.role, target });
     let alive = '';
     if (body.test === true) {
       const seen = Date.parse((st.runnerSeen || {})[target] || '') || 0, ago = Math.round((Date.now() - seen) / 60000);
-      alive = !seen ? K(' · ⚠ 그런데 이 컴퓨터 실행기가 연결 뒤 아직 한 번도 일을 받으러 오지 않았어요 — 그 컴퓨터 터미널에 «bash ~/dev-chrome» 을 쳐서 «내 일을 기다려요» 가 나오게 켜 두세요(나오지 않으면 그 화면 글을 보내 주세요)', ' · ⚠ but the runner on that computer has never come for jobs since pairing — run «bash ~/dev-chrome» in its terminal and keep it open')
-        : ago > 3 ? K(' · ⚠ 실행기가 마지막으로 온 게 ' + ago + '분 전이에요 — 그 컴퓨터 터미널 창이 꺼졌으면 «bash ~/dev-chrome» 을 다시 켜 주세요', ' · ⚠ the runner last came ' + ago + ' min ago — if its window is closed, run «bash ~/dev-chrome» again')
-        : K(' · 실행기가 1분 안에 받아 가요 — 그 컴퓨터 창에서 «y»', ' · the runner picks it up within a minute — press «y» in its window');
+      alive = !seen ? K(' · ⚠ 그런데 이 컴퓨터 실행기가 아직 일을 받으러 오지 않았어요 — 💻 칸 맨 위 상태 줄이 할 것을 알려 줘요(🟡 로그인 남음이면 «Claude 로그인 열기»)', ' · ⚠ but the runner on that computer has not come for jobs yet — the status line at the top of the 💻 box says what is left')
+        : ago > 3 ? K(' · ⚠ 실행기가 마지막으로 온 게 ' + ago + '분 전이에요 — 그 컴퓨터가 꺼졌거나 잠자기 중이면 켜는 대로 저절로 받아 가요', ' · ⚠ the runner last came ' + ago + ' min ago — if that computer is off or asleep it picks it up when it wakes')
+        : K(' · 1분 안에 내 컴퓨터가 받아 가요', ' · your computer picks it up within a minute');
     }
-    return send(res, 200, { ok: true, mid, message: K('내 컴퓨터 크롬 일로 올렸어요 — 컴퓨터의 실행기가 받아 «y» 승인 뒤 실행해요', 'Posted as a computer Chrome job — the runner on the computer runs it after «y»') + alive });
+    return send(res, 200, { ok: true, mid, message: (who.role === 'agent' ? K('내 컴퓨터 크롬 일로 올렸어요 — 사람이 상황판 💻 칸에서 «▶ 실행 허락» 을 눌러야 시작해요', 'Posted as a computer Chrome job — it starts after a person presses «▶ Allow» in the 💻 box') : K('내 컴퓨터 크롬 일로 올렸어요', 'Posted as a computer Chrome job')) + alive });
   }
   if (url === '/api/mac-jobs/next' || url === '/api/mac-jobs/done') {
     if (!(who.role === 'owner' && who.via === 'terminal')) return send(res, 403, { ok: false, message: K('맥 실행기(주인 SSH 터미널)만', 'Mac runner (owner SSH terminal) only') });
@@ -8130,11 +8205,12 @@ async function handleAction(req, res, url, who) {
     const j = st.macJobs[String(body.mid || '')];
     if (!j) return send(res, 404, { ok: false, message: K('그 맥 크롬 일이 없어요', 'No such job') });
     if (body.state === 'cancel') delete st.macJobs[j.mid];
-    else if (body.state === 'wait' && j.state !== 'taken') { if (macJobOpen(st, j.tid)) return send(res, 409, { ok: false, message: K('이미 기다리는 중이에요', 'Already waiting') }); Object.assign(j, { state: 'wait', at: new Date().toISOString(), takenAt: null, doneAt: null, result: '' }); delete j.dev; }
+    else if (body.state === 'ok' && j.state === 'wait') { if (runnerUserOf(j) !== who.user) return send(res, 403, { ok: false, message: K('그 컴퓨터 주인만 허락할 수 있어요', 'Only that computer\'s owner can allow it') }); j.ok = true; }   // 남의 컴퓨터로 갈 일은 그 사람만 (Fable 완료 검증 ①)   // ▶ 상황판에서 실행 허락 — 창 없이 도는 실행기는 허락된 일만 받아 감
+    else if (body.state === 'wait' && j.state !== 'taken') { if (macJobOpen(st, j.tid)) return send(res, 409, { ok: false, message: K('이미 기다리는 중이에요', 'Already waiting') }); Object.assign(j, { state: 'wait', ok: runnerUserOf(j) === who.user ? true : j.ok === true, at: new Date().toISOString(), takenAt: null, doneAt: null, result: '' }); delete j.dev; }
     else return send(res, 400, { ok: false, message: K('지금은 바꿀 수 없어요', 'Cannot change it now') });
     saveState(st); cache.at = 0;
     writeLog({ action: 'mac-job-set', mid: j.mid, state: body.state });
-    return send(res, 200, { ok: true, message: body.state === 'cancel' ? K('맥 크롬 일을 뺐어요', 'Job removed') : K('다시 맥으로 보낼게요', 'Sent to the Mac again') });
+    return send(res, 200, { ok: true, message: body.state === 'cancel' ? K('맥 크롬 일을 뺐어요', 'Job removed') : body.state === 'ok' ? K('허락했어요 — 내 컴퓨터가 1분 안에 받아 가요', 'Approved — your computer picks it up within a minute') : K('다시 맥으로 보낼게요', 'Sent to the Mac again') });
   }
   if (url === '/api/todos') {
     const projects = loadProjects();
@@ -8308,7 +8384,7 @@ async function handleAction(req, res, url, who) {
       const rid = t ? t.room : (body.room ? String(body.room).slice(0, 8) : null);
       const a = agents.list.find((x) => (t && t.sessionId && x.sessionId === t.sessionId) || (rid && x.id === rid));
       if (a && a.sessionId && !st.completed[a.sessionId]) {
-        queueRoomMessage(st, a, proj, text, { note: !!(a.pid && a.status === 'busy'), title: fail ? K('안 됐어요: ', 'Not OK: ') : K('할 일 끝남: ', 'Task done: ') });
+        queueRoomMessage(st, a, proj, text, { note: !!(a.pid && a.status === 'busy'), title: fail ? K('안 됐어요: ', 'Not OK: ') : K('할 일 끝남: ', 'Task done: '), by: humanName(who) });
         where = { room: a.id, name: a.name };
       } else if (!t && !fail) {
         where = null;
@@ -8443,7 +8519,7 @@ async function handleAction(req, res, url, who) {
     const a = agents.list.find((x) => (t && t.sessionId && x.sessionId === t.sessionId) || (rid && x.id === rid));
     let where;
     if (a && a.sessionId && !st.completed[a.sessionId]) {
-      const qi = queueRoomMessage(st, a, proj, text, { note: !!(a.pid && a.status === 'busy'), title: K('할 일 질문: ', 'To-do question: ') });
+      const qi = queueRoomMessage(st, a, proj, text, { note: !!(a.pid && a.status === 'busy'), title: K('할 일 질문: ', 'To-do question: '), by: humanName(who) });
       where = { room: a.id, name: a.name, sid: a.sessionId, qid: qi && qi.qid };
     } else if ((st.todoAsked[t ? t.aid : stateDeferKey(proj.key, stateText)] || []).some((x) => x.qid && st.queue.some((q) => q.qid === x.qid && q.todoAsk))) {
       // 같은 카드에 앞서 보낸 묻기가 아직 시작 전 — 새 일을 또 만들지 않고 그 일에 덧붙인다(방 하나가 두 말을 함께 봄)
@@ -9336,7 +9412,7 @@ async function handleAction(req, res, url, who) {
     const when = act === 'reply' && !deny ? (body.when === 'now' || body.when === 'after' ? body.when : sendModeOf(loadState())) : null;   // 보내기 기본(설정) — 끼어들기 버튼은 when:'now'
     if (when === 'after') {
       const st = loadState();
-      const item = queueRoomMessage(st, a, proj, text, { note: true, title: K('남긴 말: ', 'Note: ') });
+      const item = queueRoomMessage(st, a, proj, text, { note: true, title: K('남긴 말: ', 'Note: '), by: humanName(who) });
       saveState(st);
       writeLog({ action: 'note-queued', id, name: a.name, project: proj.key, text, qid: item.qid });
       cache.at = 0;
@@ -9376,7 +9452,7 @@ async function handleAction(req, res, url, who) {
       }
       const st = loadState();
       delete st.parked[a.sessionId];   // «사람이 멈춤» 표시는 실제로 이어서 시작할 때 지운다 — 줄 선 답을 취소하면 다시 «중지됨» 으로 남게
-      const qi = queueRoomMessage(st, a, proj, text, { title: act === 'resume' ? K('재개: ', 'Resume: ') : K('답 이어서: ', 'Reply: ') });
+      const qi = queueRoomMessage(st, a, proj, text, { title: act === 'resume' ? K('재개: ', 'Resume: ') : K('답 이어서: ', 'Reply: '), by: humanName(who) });
       if (body.priority === true && qi.priority && wq && wq.who && wq.who.role === 'owner') qi.hand = true;   // 답하기 칸 «⚡ 우선 실행» — 한도 중에도 바로
       saveState(st);
       writeLog({ action: 'reply-queued', id, name: a.name, project: proj.key, text, holder: others.map((r) => r.name) });
@@ -9758,7 +9834,7 @@ async function serveReq(req, res, who) {
       return await gate.handle(req, res, url, req.socket._sock || sockOf(req), gb);
     }
     // 💻 내 컴퓨터 실행기 — 쿠키 없이 기기 열쇠 + 들어온 길로 (로그인 401·Origin 검사 앞 · Fable ⑥)
-    if (url === '/api/runner/pair' || url === '/api/runner/next' || url === '/api/runner/done' || url === '/api/runner/hello') { if (who.role === 'agent' || who.role === 'system') { res.writeHead(403); return res.end('ERR'); } return await runnerMachine(req, res, url); }
+    if (url === '/api/runner/pair' || url === '/api/runner/next' || url === '/api/runner/done' || url === '/api/runner/hello') { if (who.role === 'agent' || who.role === 'system') { /* 기기 열쇠를 든 요청만 💻 칸에 — 작업방 AI 의 시험 호출이 «맥 까닭» 으로 보이지 않게 */ const bk = runnerKeys.check((String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/) || [])[1]); if (bk) runnerNote('seen-as-' + who.role, url, who.via, bk.id); else writeLog({ action: 'runner-refused', why: 'from-' + who.role, url }); res.writeHead(403); return res.end('ERR'); } return await runnerMachine(req, res, url); }
     { const rf = req.method === 'GET' && url.match(/^\/runner\/(dev-chrome\.(?:sh|ps1))$/); if (rf) return runnerFileServe(res, rf[1]); }
     if (url.startsWith('/api/auth/')) return await handleAuth(req, res, url, who);
     if (who.role === 'anon') {
@@ -9997,7 +10073,7 @@ async function serveReq(req, res, who) {
       const agents = await listAgents();
       const a = agents.list.find((x) => x.sessionId === ms[1]);
       if (!a || !projectOf(projects, a.cwd)) return send(res, 404, { ok: false, message: K('창을 찾을 수 없습니다', 'Window not found') });
-      return send(res, 200, { ok: true, messages: readMessages(transcriptPath(a.cwd, a.sessionId)) });
+      return send(res, 200, { ok: true, messages: withAuthors(readMessages(transcriptPath(a.cwd, a.sessionId)), a.id) });
     }
     if (url === '/api/consult') return send(res, 200, { ok: true, list: [...consults.values()].map(consultInfo), max: CONSULT_MAX, saved: Object.keys(peekState().consults || {}) });
     const mcs = url.match(/^\/api\/consult\/(c[0-9a-z]{4,20})\/stream$/);
@@ -10032,14 +10108,14 @@ async function serveReq(req, res, who) {
         try { const d = fs.readdirSync(base).find((n) => n.startsWith(pre) && fs.existsSync(path.join(base, n, c.sessionId + '.jsonl'))); file = d ? path.join(base, d, c.sessionId + '.jsonl') : null; } catch (_) { file = null; }
       }
       if (!file) return send(res, 200, { ok: true, messages: null });
-      return send(res, 200, { ok: true, messages: readMessages(file) });
+      return send(res, 200, { ok: true, messages: withAuthors(readMessages(file), c.id) });
     }
     const mg = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/messages$/);
     if (mg) {
       const found = await findRoom(mg[1]);
       if (found.error) return send(res, found.error[0], { ok: false, message: found.error[1] });
       const msgs = readMessages(transcriptPath(found.a.cwd, found.a.sessionId));
-      return send(res, 200, { ok: true, messages: msgs });
+      return send(res, 200, { ok: true, messages: withAuthors(msgs, mg[1]) });
     }
     res.writeHead(404); res.end('not found');
   } catch (e) {
@@ -10843,7 +10919,9 @@ async function scoutTick(board, projects) {
     const r = await runClaude(['--bg', '-n', (K('[정찰] ', '[Scout] ') + (q.title || fallbackTitle(q.task))).slice(0, 40), scoutText(proj, q)], proj.dir);
     const m = r.ok && r.out.match(/\b([0-9a-f]{8})\b/);
     const s2 = loadState(); const q2 = s2.queue.find((x) => x.qid === q.qid);
-    if (q2) { q2.scoutAt = new Date().toISOString(); q2.scoutRoom = m ? m[1] : null; saveState(s2); }
+    if (q2) { q2.scoutAt = new Date().toISOString(); q2.scoutRoom = m ? m[1] : null; }
+    if (m) noteRoomOrigin(s2, m[1], { k: 'scout', of: queueAuthor(q) || undefined, title: String(q.title || '').slice(0, 60) || undefined });   // [정찰] 방 «넣은 사람» — 그 일을 넣은 사람
+    if (q2 || m) saveState(s2);
     writeLog({ action: 'scout-start', project: proj.key, qid: q.qid, name: q.title, ok: !!m, id: m ? m[1] : null, err: r.err, mem: memAvailableMb(), load: os.loadavg()[0] });
     return;   // 한 번에 하나 — 다음 점검(10초)에서 부하를 다시 재고 연다
   }
@@ -11043,6 +11121,7 @@ async function fbtOpen(p, row, now) {
     status: m ? 'running' : 'retry', room: m ? m[1] : null, startedAt: new Date(now).toISOString(), at: new Date(now).toISOString(),
     tries: (prev.tries || 0) + 1, images, lastError: m ? undefined : 'open_failed' };
   if (!m && items[id].tries >= FBT_TRIES) { items[id].status = 'upload'; items[id].payload = fbtFailed(id, 'open_failed'); }
+  if (m) noteRoomOrigin(st, m[1], { k: 'feedback', ref: '#' + id });   // [정찰] 피드백 방 «넣은 사람» — 고객 피드백 번호
   saveState(st);
   writeLog({ action: 'fbtriage-open', project: p.key, id, room: m ? m[1] : null, ok: !!m, tries: items[id].tries, images: images.length, err: r.err });
 }
@@ -11220,10 +11299,8 @@ async function startQueuedNow(next, proj) {
   justWoke[proj.key] = m ? { at: justWoke[proj.key].at, id: m[1] } : undefined;   // 시작 못 했으면 잡지 않는다
   if (r.ok && m && !next.resumeSessionId && !(next.by && isWorker(next.by))) {   // 넣은 사람 — 주인·상황판·AI 방·직접 할 일에서 이어짐 (방 카드 한 줄 · user 없음 = 답하기 권한과 무관)
     // 팀원 기록(roomBy — 답하기·«자기 일» 권한)과 따로 둔다: 같은 500개 정리에 팀원 기록이 밀려 지워지지 않게 (Fable 완료 검증 ②)
-    const sb = loadState(); sb.roomOrigin = sb.roomOrigin || {};
-    if (!sb.roomOrigin[m[1]]) sb.roomOrigin[m[1]] = { origin: next.origin && typeof next.origin === 'object' ? next.origin : { k: 'board' }, at: new Date().toISOString() };
-    const old = Object.entries(sb.roomOrigin).sort((x, y) => String(x[1].at).localeCompare(String(y[1].at)));
-    if (old.length > 500) for (const [k] of old.slice(0, old.length - 500)) delete sb.roomOrigin[k];
+    const sb = loadState();
+    noteRoomOrigin(sb, m[1], next.origin && typeof next.origin === 'object' ? next.origin : (queueAuthor(next) || { k: 'board' }));
     saveState(sb);
   }
   if (r.ok && m && r.directToken && !next.resumeSessionId) {   // 바로 진행 방 기록 — 재개 때 훅·끝난 뒤 판정·«바로 진행» 목록 (14절)
@@ -12980,4 +13057,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, runnerView, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
