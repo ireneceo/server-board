@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.6.57] - 2026-12-11
+- «💻 My computer Chrome»: when the pasted window stops with an error, the board shows the error text and the last step reached, and the 💻 box says «❌ The Mac stopped right after pairing» instead of «getting ready». The runner no longer aborts on an unset value (macOS bash 3.2).
+
 ## [0.6.56] - 2026-12-11
 - «💻 My computer Chrome»: if the pairing reply is lost on the way to the computer, the runner asks again with the same code and the board hands back the same key (within 3 minutes) — before, the board showed «paired» while the computer had no key and gave up.
 - «💻 My computer Chrome»: the pasted line now reports each step back to the board with its pairing code (shown in the 💻 box as «What happened in the Mac window»), and the runner also sends its key in the request body, for Macs where the key header never arrives. The «paired but nothing since» state no longer tells you to paste again.
