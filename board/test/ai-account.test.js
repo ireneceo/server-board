@@ -21,7 +21,7 @@ else fs.writeFileSync(path.join(sb.home, 'dev-server', 'bin', 'ai-longkey'), '#!
 fs.chmodSync(path.join(sb.home, 'dev-server', 'bin', 'ai-longkey'), 0o755);
 fs.renameSync(path.join(sb.bin, 'claude'), path.join(sb.bin, 'claude-real'));
 const KD = 'D'.repeat(60);
-fs.writeFileSync(path.join(sb.bin, 'claude'), '#!/bin/bash\nif [ "$1" = "setup-token" ]; then echo "Use the URL below"; echo "https://claude.ai/oauth/authorize?code=true&state=S1"; echo "Paste code here if prompted >"; read -r c; if [ "$c" = "GOOD#S1" ]; then echo "Your token:"; echo "' + 'sk-an' + 't-oat01-' + KD + '"; else echo "OAuth error: That code wasn\'t accepted."; fi; sleep 2; exit 0; fi\nif [ "$1" = "-p" ]; then case "${CLAUDE_CODE_OAUTH_TOKEN:-}" in *LIMIT*) echo "You\'ve hit your session limit · resets 3pm"; exit 1;; esac; echo OK; exit 0; fi\nexec "$(dirname "$0")/claude-real" "$@"\n', { mode: 0o755 });
+fs.writeFileSync(path.join(sb.bin, 'claude'), '#!/bin/bash\nif [ "$1" = "setup-token" ]; then echo "Use the URL below"; echo "https://claude.ai/oauth/authorize?code=true&state=S1"; echo "Paste code here if prompted >"; read -r c; if [[ "$c" =~ ^GOO([D-F])#S1$ ]]; then L=${BASH_REMATCH[1]}; echo "Your token:"; echo "' + 'sk-an' + 't-oat01-$(printf "%0.s$L" {1..60})"; else echo "OAuth error: That code wasn\'t accepted."; fi; sleep 2; exit 0; fi\nif [ "$1" = "-p" ]; then case "${CLAUDE_CODE_OAUTH_TOKEN:-}" in *LIMIT*) echo "You\'ve hit your session limit · resets 3pm"; exit 1;; esac; echo OK; exit 0; fi\nexec "$(dirname "$0")/claude-real" "$@"\n', { mode: 0o755 });
 process.env.PATH = sb.bin + ':' + process.env.PATH;
 
 const KA = 'A'.repeat(50), KB = 'B'.repeat(46) + 'LIMIT';
@@ -174,5 +174,61 @@ test('상황판에서 계정 더하기 — 주소 받기 → 코드 → 시험·
     const all = fs.readdirSync(logDir).map((n) => { try { return fs.readFileSync(path.join(logDir, n), 'utf8'); } catch (_) { return ''; } }).join('');
     assert.ok(!all.includes(KD) && !all.includes('GOOD#S1'), '열쇠·코드 안 남김');
     assert.equal((await board.permit({ role: 'agent' }, '/api/ai-account/add/start', { label: 'x' }) || [])[0], 403);
+  } finally { board.server.close(); }
+});
+
+// 등록하고 바로 바꾸기 · 바로 바꾸고 하던 계정 빼기 · 계정 빼기
+test('추가하면서 바로 바꾸기 · 바꾸고 지금 계정 빼기 · 안 쓰는 계정 빼기(지금 계정은 거절)', { skip: !HAS_TOOL && 'bin/ai-longkey 없음(공개판)' }, async () => {
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  port = board.server.address().port;
+  const KE = 'sk-an' + 't-oat01-' + 'E'.repeat(60), KF = 'sk-an' + 't-oat01-' + 'F'.repeat(60);
+  const ledger = () => JSON.parse(fs.readFileSync(path.join(ACC, 'accounts.json'), 'utf8')).list;
+  try {
+    // 바로 바꾸기
+    let [c, j] = await call('/api/ai-account/add/start', { label: '개인3', mode: 'use' });
+    assert.equal(j.ok, true, j.message);
+    [c, j] = await call('/api/ai-account/add/code', { code: 'GOOE#S1' });
+    assert.equal(j.ok, true, j.message); assert.equal(j.switched, true, '바뀜');
+    assert.equal(fs.readFileSync(LK, 'utf8').trim(), KE, 'longkey = 새 열쇠');
+    const i3 = ledger().find((a) => a.label === '개인3').id;
+    assert.equal(board.acctNow(), i3);
+    // 바꾸고 지금 계정(개인3) 빼기
+    [c, j] = await call('/api/ai-account/add/start', { label: '개인4', mode: 'replace' });
+    assert.equal(j.ok, true, j.message);
+    [c, j] = await call('/api/ai-account/add/code', { code: 'GOOF#S1' });
+    assert.equal(j.ok, true, j.message); assert.equal(j.switched, true);
+    assert.equal(fs.readFileSync(LK, 'utf8').trim(), KF);
+    assert.ok(!ledger().some((a) => a.label === '개인3'), '하던 계정 장부에서 빠짐');
+    assert.ok(!fs.existsSync(path.join(ACC, i3 + '.key')), '하던 계정 열쇠 지움');
+    const i4 = ledger().find((a) => a.label === '개인4').id;
+    // 시험 실패(한도 계정 등)면 아무것도 안 바뀜 — 틀린 코드
+    [c, j] = await call('/api/ai-account/add/start', { label: '개인5', mode: 'replace' });
+    [c, j] = await call('/api/ai-account/add/code', { code: 'BAD#S1' });
+    assert.equal(j.ok, false); assert.equal(board.acctNow(), i4, '그대로');
+    // 계정 빼기 — 지금 계정은 거절 · 안 쓰는 계정은 빠짐
+    [c, j] = await call('/api/ai-account/remove', { id: i4 });
+    assert.equal(c, 409); assert.ok(ledger().some((a) => a.id === i4));
+    const i2 = ledger().find((a) => a.label === '개인2').id;
+    [c, j] = await call('/api/ai-account/remove', { id: i2 });
+    assert.equal(j.ok, true, j.message);
+    assert.ok(!ledger().some((a) => a.id === i2)); assert.ok(!fs.existsSync(path.join(ACC, i2 + '.key')));
+    [c] = await call('/api/ai-account/remove', { id: 'a0000000' });
+    assert.equal(c, 404);
+    assert.equal((await board.permit({ role: 'agent' }, '/api/ai-account/remove', { id: i4 }) || [])[0], 403);
+    assert.equal((await board.permit({ role: 'member', user: 'm' }, '/api/ai-account/remove', { id: i4 }) || [])[0], 403);
+    assert.ok(board.needsFresh({ role: 'owner', via: 'tunnel', fresh: false }, '/api/ai-account/remove'), '인증 앱 다시 확인 대상');
+    // 장부에 없던 열쇠를 쓰다가 «바꾸고 빼기» — 하나뿐인 사본은 «기본 1년 열쇠» 로 남김 (Fable 완료 검증 ①)
+    const KU = 'U'.repeat(55);
+    fs.writeFileSync(LK, KU, { mode: 0o600 });
+    assert.equal(board.acctNow(), 'unregistered');
+    [c, j] = await call('/api/ai-account/add/start', { label: '개인6', mode: 'replace' });
+    [c, j] = await call('/api/ai-account/add/code', { code: 'GOOE#S1' });
+    assert.equal(j.ok, true, j.message); assert.equal(j.switched, true);
+    const kept = ledger().find((a) => a.label === '기본 1년 열쇠' && a.fp === fp(KU));
+    const offKU = fs.existsSync(LK + '.off') && fs.readFileSync(LK + '.off', 'utf8').trim() === KU;   // «기본 1년 열쇠» 이름이 이미 있으면 장부 대신 옆(.off)으로
+    assert.ok((kept && fs.readFileSync(path.join(ACC, kept.id + '.key'), 'utf8').trim() === KU) || offKU, '하던 열쇠 남김');
+    const logDir = path.join(sb.dir, 'log');
+    const all = fs.readdirSync(logDir).map((n) => { try { return fs.readFileSync(path.join(logDir, n), 'utf8'); } catch (_) { return ''; } }).join('');
+    assert.ok(!all.includes('E'.repeat(60)) && !all.includes('F'.repeat(60)), '열쇠 안 남김');
   } finally { board.server.close(); }
 });

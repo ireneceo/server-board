@@ -121,17 +121,17 @@ function acctLabel(id, list) {
   const a = (list || acctLedger()).find((x) => x.id === id);
   return a ? a.label : id;
 }
-let acctAdd = null;   // { proc, url, label, at, out }
+let acctAdd = null;   // { proc, url, label, mode, at, out } — mode: keep(등록만) · use(바로 바꾸기) · replace(바로 바꾸고 하던 계정 빼기)
 function acctAddStop() { if (acctAdd && acctAdd.proc) { try { acctAdd.proc.kill(); } catch (_) {} } acctAdd = null; }
 const ANSI_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?>]*[a-zA-Z]|\x1b[78=>]/g;
-function acctAddStart(label) {
+function acctAddStart(label, mode) {
   acctAddStop();
   return new Promise((resolve) => {
     let p;
     const cmd = 'stty cols 400 rows 60 2>/dev/null; exec ' + JSON.stringify(claudeBin()) + ' setup-token';
     try { p = acct.spawn('self', '/usr/bin/script', ['-q', '-e', '-f', '-c', cmd, '/dev/null'], { stdio: ['pipe', 'pipe', 'pipe'], cwd: os.tmpdir(), env: (() => { const e = Object.assign({}, process.env, { BROWSER: 'true' }); delete e.CLAUDE_CODE_OAUTH_TOKEN; return e; })() }); }
     catch (e) { return resolve({ ok: false, message: String(e.message || e).slice(0, 200) }); }
-    const me = { proc: p, url: null, label, at: Date.now(), out: '' };
+    const me = { proc: p, url: null, label, mode: mode || 'keep', at: Date.now(), out: '' };
     acctAdd = me;
     let done = false; const finish = (r) => { if (!done) { done = true; resolve(r); } };
     const on = (d) => {
@@ -161,10 +161,10 @@ function acctAddCode(code) {
         clearInterval(t);
         let out = '';
         let c;
-        try { c = acct.spawn('self', path.join(WORK_DIR, 'bin', 'ai-longkey'), ['add-token', me.label], { stdio: ['pipe', 'pipe', 'pipe'], cwd: os.tmpdir() }); }
+        try { c = acct.spawn('self', path.join(WORK_DIR, 'bin', 'ai-longkey'), (me.mode === 'keep' ? ['add-token'] : ['add-token', '--' + me.mode]).concat([me.label]), { stdio: ['pipe', 'pipe', 'pipe'], cwd: os.tmpdir() }); }
         catch (e) { return finish({ ok: false, message: String(e.message || e).slice(0, 200) }); }
         c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
-        c.on('exit', (rc) => { const said = out.replace(/sk-[a]nt-[A-Za-z0-9_-]+/g, '[key]').split('\n').filter((x) => /✓|✗|시험 답/.test(x)).join(' ').slice(0, 300); finish({ ok: rc === 0, message: said || (rc === 0 ? K('등록됨', 'Registered') : K('등록 못 함', 'Not registered')) }); });
+        c.on('exit', (rc) => { const said = out.replace(/sk-[a]nt-[A-Za-z0-9_-]+/g, '[key]').split('\n').filter((x) => /✓|✗|시험 답|·/.test(x)).join(' ').slice(0, 400); finish({ ok: rc === 0, mode: me.mode, message: said || (rc === 0 ? K('등록됨', 'Registered') : K('등록 못 함', 'Not registered')) }); });
         setTimeout(() => { try { c.kill(); } catch (_) {} }, 150000);
         c.stdin.end(tok + '\n');
         return;
@@ -173,6 +173,17 @@ function acctAddCode(code) {
       if (Date.now() - t0 > 60000) finish({ ok: false, message: K('1분 안에 열쇠를 받지 못했어요 — 다시 해 주세요', 'No key within a minute — try again') });
     }, 500);
   });
+}
+/** 계정을 바꾼 뒤 정리 — «계정 바꾸기»·«추가하고 바로 바꾸기» 공통 */
+function acctAfterSwitch(before, id) {
+  const st = loadState();
+  st.acctLimited = st.acctLimited || {};
+  if (limitActive() && limitNow.acct === before) st.acctLimited[before] = limitNow.until;   // 옛 계정은 그때까지 막힘
+  if (st.lastLimit) delete st.lastLimit.tier;
+  for (const k of Object.keys(st.asks)) if (st.asks[k].kind === 'acct' || st.asks[k].kind === 'manual') delete st.asks[k];
+  if (st.acctAsked) st.acctAsked.answer = 'switch:' + id;
+  saveState(st); cache.at = 0;
+  setTimeout(() => limitTick(), 800);   // 옛 계정 한도로 멈춘 방 → 지금 계정으로 이어서(queueLimitRooms)
 }
 function acctToolOn() { try { fs.accessSync(path.join(WORK_DIR, 'bin', 'ai-longkey'), fs.constants.X_OK); return true; } catch (_) { return false; } }
 /** 화면용 — 열쇠·지문 없이 이름·한도·만료만 */
@@ -183,7 +194,7 @@ function acctView(st, now) {
     expireSoon: !!(a.expectExpire && Date.parse(a.expectExpire) - now < 30 * 86400e3) })))
     .map((a) => Object.assign(a, { current: a.id === cur, limitedUntil: lim[a.id] && lim[a.id] > now ? lim[a.id] : null, limitedText: lim[a.id] && lim[a.id] > now ? limitWhen(lim[a.id]) : null }));
   return { current: cur, currentLabel: acctLabel(cur, list), list: items, registered: acctToolOn() ? list.length : 0, split: !!acct.SPLIT, tool: acctToolOn(),
-    adding: acctAdd && acctAdd.url ? { label: acctAdd.label, url: acctAdd.url, at: acctAdd.at } : null,
+    adding: acctAdd && acctAdd.url ? { label: acctAdd.label, url: acctAdd.url, at: acctAdd.at, mode: acctAdd.mode } : null,
     cmdAdd: path.join(WORK_DIR, 'bin', 'ai-longkey') + ' add ' + K('이름', 'NAME') };
 }
 // 서버마다 다른 값은 board/config.json 한 곳에 — 없으면 아래 기본값.
@@ -2635,6 +2646,17 @@ async function runnerMachine(req, res, url) {
   const st = loadState(); st.macJobs = st.macJobs || {}; macLeaseSweep(st);
   st.runnerSeen = st.runnerSeen || {}; st.runnerSeen[rec.user] = new Date().toISOString();
   if (p.role === 'owner') { st.macRunner = st.macRunner || {}; st.macRunner.seenAt = st.runnerSeen[rec.user]; }
+  // 실행기가 지금 어느 단계인지 — 상황판 💻 칸이 «연결됨·일 기다림 / 맥에서 설치·로그인 남음» 을 또렷이
+  st.runnerStage = st.runnerStage || {};
+  if (url === '/api/runner/hello') {
+    const stage = ['paired', 'need-claude', 'need-login', 'ready', 'stopped'].includes(body.stage) ? body.stage : 'ready';
+    st.runnerStage[rec.id] = { stage, at: new Date().toISOString() };
+    if (stage !== 'ready') delete st.runnerSeen[rec.user];   // 실행기 «켜짐» 은 일을 받을 수 있을 때만
+    saveState(st); cache.at = 0;
+    if (stage === 'ready' || stage === 'paired') writeLog({ action: 'runner-hello', dev: rec.id, stage });
+    return txt(200, 'OK\n');
+  }
+  if (url === '/api/runner/next') st.runnerStage[rec.id] = { stage: 'ready', at: new Date().toISOString() };
   if (url === '/api/runner/next') {
     if ((st.macRunner || {}).off) { saveState(st); return txt(200, 'OFF\n'); }
     const j = runnerPick(st, rec.user);
@@ -2664,7 +2686,7 @@ function runnerView(st, who) {
   if (!macOn()) return { on: false };
   const own = isOwner(who);
   const v = macJobView(st, own ? null : who.user);
-  const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user }));
+  const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user, stage: ((st.runnerStage || {})[d.id] || {}).stage || null, stageAt: ((st.runnerStage || {})[d.id] || {}).at || null }));
   return Object.assign(v, { on: true, me: who.user, devices: devs, seenAt: (st.runnerSeen || {})[who.user] || (own ? (st.macRunner || {}).seenAt || null : null), memberRunner: !!TEAM.memberRunner, maxDevices: runnerKeys.MAX_PER_USER });
 }
 const macScrub = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').replace(/\b(sk|pk|rk|whsec|ghp|gho|xox[abp])[-_][A-Za-z0-9_\-]{8,}/g, '‹가림›').replace(/[A-Za-z0-9_\-+/=]{40,}/g, '‹가림›').slice(0, 4000);
@@ -7444,20 +7466,43 @@ async function handleAction(req, res, url, who) {
     if (!acctToolOn()) return send(res, 409, { ok: false, message: K('이 서버엔 계정 도구(bin/ai-longkey)가 없어요', 'This server has no account tool (bin/ai-longkey)') });
     if (acct.SPLIT) return send(res, 409, { ok: false, message: K('상황판과 AI 가 다른 계정이라 서버 창(AI 계정)에서: ' + path.join(WORK_DIR, 'bin', 'ai-longkey') + ' add ' + label, 'Board and AI run as different accounts — in the server window (AI account): ' + path.join(WORK_DIR, 'bin', 'ai-longkey') + ' add NAME') });
     if (acctLedger().some((a) => a.label === label)) return send(res, 400, { ok: false, message: K('«' + label + '» 이름이 이미 있어요', '«' + label + '» already exists') });
-    const r = await acctAddStart(label);
-    writeLog({ action: 'acct-add-start', label, ok: r.ok });
+    const mode = ['use', 'replace'].includes(body.mode) ? body.mode : 'keep';
+    const r = await acctAddStart(label, mode);
+    writeLog({ action: 'acct-add-start', label, mode, ok: r.ok });
     cache.at = 0;
     return send(res, r.ok ? 200 : 500, r);
   }
   if (url === '/api/ai-account/add/code') {
     const code = String(body.code || '').trim();
     if (!code || code.length > 2000 || /\s/.test(code)) return send(res, 400, { ok: false, message: K('코드를 붙여 넣어 주세요', 'Paste the code first') });
-    const label = acctAdd ? acctAdd.label : null;
+    const label = acctAdd ? acctAdd.label : null, before = acctNow();
     const r = await acctAddCode(code);
     writeLog({ action: 'acct-add', label, ok: r.ok, code: r.code || undefined, said: r.ok ? undefined : String(r.message || '').slice(0, 200) });   // 코드·열쇠는 남기지 않음
-    if (r.ok) { const st = loadState(); for (const k of Object.keys(st.asks)) if (st.asks[k].kind === 'acct' && !(st.asks[k].accts || []).length) delete st.asks[k]; saveState(st); setTimeout(() => limitTick(), 800); }
+    if (r.ok && r.mode !== 'keep') {   // 등록하고 바로 바꿈(ai-longkey add-token --use|--replace) — 바꾼 뒤 정리는 «계정 바꾸기» 와 같게
+      longKeyAt = Date.now(); longKeySync();
+      const after = acctNow(), want = (acctLedger().find((a) => a.label === label) || {}).id;
+      r.switched = !!want && after === want && after !== before;   // 새 계정 번호와 맞을 때만 «바뀜» (Fable 완료 검증 ③)
+      writeLog({ action: 'acct-switch', from: before, to: after, ok: r.switched, via: 'add-' + r.mode });
+      if (r.switched) acctAfterSwitch(before, after);
+      if (r.switched && r.mode === 'replace' && !acctLedger().some((a) => a.id === before)) { const st = loadState(); if (st.acctLimited) { delete st.acctLimited[before]; saveState(st); } }   // 뺀 계정의 한도 기록 정리
+    } else if (r.ok) { const st = loadState(); for (const k of Object.keys(st.asks)) if (st.asks[k].kind === 'acct' && !(st.asks[k].accts || []).length) delete st.asks[k]; saveState(st); setTimeout(() => limitTick(), 800); }
     cache.at = 0;
     return send(res, 200, r);
+  }
+  // 계정 빼기 — 장부에서 지우고 열쇠 파일 지움 · 지금 쓰는 계정은 ai-longkey 가 거절(먼저 바꾸기)
+  if (url === '/api/ai-account/remove') {
+    const id = String(body.id || '');
+    if (!/^a[0-9a-f]{7}$/.test(id) || !acctLedger().some((a) => a.id === id)) return send(res, 404, { ok: false, message: K('장부에 없는 계정이에요', 'Not a registered account') });
+    if (acct.SPLIT) return send(res, 409, { ok: false, message: K('상황판과 AI 가 다른 계정이라 서버 창(AI 계정)에서: ' + path.join(WORK_DIR, 'bin', 'ai-longkey') + ' remove ' + id, 'In the server window (AI account): ' + path.join(WORK_DIR, 'bin', 'ai-longkey') + ' remove ' + id) });
+    if (acctNow() === id) return send(res, 409, { ok: false, message: K('지금 쓰는 계정은 뺄 수 없어요 — 먼저 다른 계정으로 바꾸거나 «＋ 계정 추가» 에서 «바로 바꾸고 지금 계정 빼기»', 'Cannot remove the account in use — switch first, or use «+ Add account» → «switch now and remove the current one»') });
+    const label = acctLabel(id);
+    const r = await new Promise((resolve) => execFileAs('self', path.join(WORK_DIR, 'bin', 'ai-longkey'), ['remove', id], { timeout: 30000, maxBuffer: 64 * 1024, env: Object.assign({}, process.env, { LANG: 'C.UTF-8' }) },
+      (err, out, errOut) => resolve({ ok: !err, text: (String(out || '') + String(errOut || '')).trim().slice(-300) })));
+    const ok = r.ok && !acctLedger().some((a) => a.id === id);
+    writeLog({ action: 'acct-remove', id, ok });
+    if (ok) { const st = loadState(); if (st.acctLimited) delete st.acctLimited[id]; saveState(st); }
+    cache.at = 0;
+    return send(res, 200, { ok, message: ok ? K('«' + label + '» 을 뺐어요(열쇠 지움)', 'Removed «' + label + '» (key deleted)') : K('빼지 못했어요 — ', 'Not removed — ') + r.text });
   }
   if (url === '/api/ai-account/add/cancel') { acctAddStop(); cache.at = 0; return send(res, 200, { ok: true }); }
   if (url === '/api/ai-account') {
@@ -7484,14 +7529,7 @@ async function handleAction(req, res, url, who) {
     const ok = r.ok && after === id;
     writeLog({ action: 'acct-switch', from: before, to: id, ok, aid: aid || undefined, said: ok ? undefined : r.text.slice(-200) });
     if (!ok) return send(res, 200, { ok: false, message: K('바꾸지 못했어요 — 그대로 둠. ', 'Not switched — nothing changed. ') + (r.text.split('\n').filter((x) => /✗|시험 답|limit|expired/i.test(x)).join(' ') || r.text.slice(-200)) });
-    const st = loadState();
-    st.acctLimited = st.acctLimited || {};
-    if (limitActive() && limitNow.acct === before) st.acctLimited[before] = limitNow.until;   // 옛 계정은 그때까지 막힘
-    if (st.lastLimit) delete st.lastLimit.tier;
-    for (const k of Object.keys(st.asks)) if (st.asks[k].kind === 'acct' || st.asks[k].kind === 'manual') delete st.asks[k];
-    if (st.acctAsked) st.acctAsked.answer = 'switch:' + id;
-    saveState(st); cache.at = 0;
-    setTimeout(() => limitTick(), 800);   // 옛 계정 한도로 멈춘 방 → 지금 계정으로 이어서(queueLimitRooms)
+    acctAfterSwitch(before, id);
     return send(res, 200, { ok: true, message: K('«' + acctLabel(id) + '» 로 바꿨어요(시험 통과) — 한도로 멈췄던 방은 이 계정으로 하나씩 이어서 해요. 지금 한 마디를 하던 방은 그 마디까지 옛 계정', 'Switched to «' + acctLabel(id) + '» (test passed) — sessions stopped by the limit continue on it one by one. A session mid-turn finishes that turn on the old account') });
   }
   if (url === '/api/manual') {
@@ -8018,7 +8056,8 @@ async function handleAction(req, res, url, who) {
       st.runnerDay.n[target] = (st.runnerDay.n[target] || 0) + 1;
     }
     if (who.role !== 'agent' && target !== (isOwner(who) ? OWNER_ID : who.user)) return send(res, 400, { ok: false, message: K('담당이 다른 카드예요 — 내 컴퓨터 크롬 일은 자기 담당 카드만(그 담당이 자기 컴퓨터로 해요)', 'Not your card — computer Chrome jobs are only for your own cards') });
-    if (macJobOpen(st, t.aid)) return send(res, 409, { ok: false, message: K('이 카드는 이미 맥 크롬 일로 기다리는 중이에요', 'This card is already waiting as a Mac Chrome job') });
+    if (body.test === true) for (const [k, j] of Object.entries(st.macJobs || {})) if (j.tid === t.aid && j.state === 'wait') delete st.macJobs[k];
+    if (macJobOpen(st, t.aid)) return send(res, 409, { ok: false, message: body.test === true ? K('컴퓨터가 시험 일을 지금 하는 중이에요 — 컴퓨터 창에서 y/n 을 물었는지 보세요', 'Your computer is running the test job now — check its window for the y/n prompt') : K('이 카드는 이미 맥 크롬 일로 기다리는 중이에요', 'This card is already waiting as a Mac Chrome job') });
     const card = [K('제목: ', 'Title: ') + t.title, t.why ? K('왜: ', 'Why: ') + t.why : '', (t.steps || []).length ? K('순서: ', 'Steps: ') + t.steps.join(' / ') : '', (t.links || []).length ? K('링크: ', 'Links: ') + t.links.join(' · ') : ''].filter(Boolean).join('\n');
     const mid = 'mac' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
     st.macJobs = st.macJobs || {};
@@ -8026,7 +8065,14 @@ async function handleAction(req, res, url, who) {
     const ks = Object.keys(st.macJobs); if (ks.length > 100) for (const k of ks.slice(0, ks.length - 100)) delete st.macJobs[k];
     saveState(st); cache.at = 0;
     writeLog({ action: 'mac-job', mid, tid: t.aid, project: t.project, by: who.role, target });
-    return send(res, 200, { ok: true, mid, message: K('내 컴퓨터 크롬 일로 올렸어요 — 컴퓨터의 실행기가 받아 «y» 승인 뒤 실행해요', 'Posted as a computer Chrome job — the runner on the computer runs it after «y»') });
+    let alive = '';
+    if (body.test === true) {
+      const seen = Date.parse((st.runnerSeen || {})[target] || '') || 0, ago = Math.round((Date.now() - seen) / 60000);
+      alive = !seen ? K(' · ⚠ 그런데 이 컴퓨터 실행기가 연결 뒤 아직 한 번도 일을 받으러 오지 않았어요 — 그 컴퓨터 터미널에 «bash ~/dev-chrome» 을 쳐서 «내 일을 기다려요» 가 나오게 켜 두세요(나오지 않으면 그 화면 글을 보내 주세요)', ' · ⚠ but the runner on that computer has never come for jobs since pairing — run «bash ~/dev-chrome» in its terminal and keep it open')
+        : ago > 3 ? K(' · ⚠ 실행기가 마지막으로 온 게 ' + ago + '분 전이에요 — 그 컴퓨터 터미널 창이 꺼졌으면 «bash ~/dev-chrome» 을 다시 켜 주세요', ' · ⚠ the runner last came ' + ago + ' min ago — if its window is closed, run «bash ~/dev-chrome» again')
+        : K(' · 실행기가 1분 안에 받아 가요 — 그 컴퓨터 창에서 «y»', ' · the runner picks it up within a minute — press «y» in its window');
+    }
+    return send(res, 200, { ok: true, mid, message: K('내 컴퓨터 크롬 일로 올렸어요 — 컴퓨터의 실행기가 받아 «y» 승인 뒤 실행해요', 'Posted as a computer Chrome job — the runner on the computer runs it after «y»') + alive });
   }
   if (url === '/api/mac-jobs/next' || url === '/api/mac-jobs/done') {
     if (!(who.role === 'owner' && who.via === 'terminal')) return send(res, 403, { ok: false, message: K('맥 실행기(주인 SSH 터미널)만', 'Mac runner (owner SSH terminal) only') });
@@ -9355,7 +9401,7 @@ const AUTH_ISSUER = 'Server Board';
 const setupPending = new Map();   // nonce → { id, secret, exp } — 인증 앱 등록 중(15분)
 const SENSITIVE_POST = [/^\/api\/runner\/code$/, /^\/api\/team$/, /^\/api\/browse-auto-done$/, /^\/api\/team\/keygen$/, /^\/api\/gate$/, /^\/api\/settings$/, /^\/api\/projects\/[a-z0-9_-]+\/(deploy|devdone|deploy-(approve|dry|ack|unhold|baseline|setup)|backup-(setup|approve|run|restore|create|download)|git-(key|connect))$/, /^\/api\/deploy-check$/,
   /^\/api\/schedules/, /^\/api\/rooms\/[0-9a-f]{8}\/delete$/, /^\/api\/queue\/[0-9a-z]+\/delete$/, /^\/api\/asks\/[0-9a-z]+\/delete$/, /^\/api\/fable-wait\/fw[0-9a-z]+\/delete$/,
-  /^\/api\/ai-login\//, /^\/api\/ai-account(\/add\/(start|code|cancel))?$/, /^\/api\/setup\/(start|reopen|done)$/, /^\/api\/solutions\/(add|edit|remove|prep|trust)$/, /^\/api\/update\/(apply|revert)$/, /^\/api\/auth\/(invite|kick|remove)$/, /^\/api\/inquiries\/auto$/];
+  /^\/api\/ai-login\//, /^\/api\/ai-account(\/add\/(start|code|cancel)|\/remove)?$/, /^\/api\/setup\/(start|reopen|done)$/, /^\/api\/solutions\/(add|edit|remove|prep|trust)$/, /^\/api\/update\/(apply|revert)$/, /^\/api\/auth\/(invite|kick|remove)$/, /^\/api\/inquiries\/auto$/];
 const needsFresh = (who, url) => (who.role === 'owner' ? who.via !== 'terminal' && SENSITIVE_POST.some((re) => re.test(url)) : url === '/api/runner/code' && who.role !== 'agent' && needTotpFor(who)) && !who.fresh;   // 💻 기기 열쇠 만들기는 인증 앱을 쓰는 팀원도 다시 확인
 function setCookie(req, res, token, maxAgeSec) {
   const https = !!tsHost && String(req.headers.host || '').toLowerCase() === tsHost;
@@ -9712,7 +9758,7 @@ async function serveReq(req, res, who) {
       return await gate.handle(req, res, url, req.socket._sock || sockOf(req), gb);
     }
     // 💻 내 컴퓨터 실행기 — 쿠키 없이 기기 열쇠 + 들어온 길로 (로그인 401·Origin 검사 앞 · Fable ⑥)
-    if (url === '/api/runner/pair' || url === '/api/runner/next' || url === '/api/runner/done') { if (who.role === 'agent' || who.role === 'system') { res.writeHead(403); return res.end('ERR'); } return await runnerMachine(req, res, url); }
+    if (url === '/api/runner/pair' || url === '/api/runner/next' || url === '/api/runner/done' || url === '/api/runner/hello') { if (who.role === 'agent' || who.role === 'system') { res.writeHead(403); return res.end('ERR'); } return await runnerMachine(req, res, url); }
     { const rf = req.method === 'GET' && url.match(/^\/runner\/(dev-chrome\.(?:sh|ps1))$/); if (rf) return runnerFileServe(res, rf[1]); }
     if (url.startsWith('/api/auth/')) return await handleAuth(req, res, url, who);
     if (who.role === 'anon') {
@@ -12934,4 +12980,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, runnerView, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

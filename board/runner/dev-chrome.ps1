@@ -18,12 +18,6 @@ $Dir = Join-Path $Root (($Url -replace '^[a-z]+://', '') -replace '[^A-Za-z0-9.-
 $Log = Join-Path $Dir 'dev-chrome.log'
 function Log($m) { Add-Content -Path $Log -Encoding UTF8 -Value ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) }
 function Lock($f) { try { $acl = Get-Acl $f; $acl.SetAccessRuleProtection($true, $false); $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRule($_) }; $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name; $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'Allow'))); Set-Acl $f $acl } catch {} }
-if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-  Write-Host '이 PC 에 Claude Code(claude 명령)가 없어요. 먼저 PowerShell 에:'
-  Write-Host '  irm https://claude.ai/install.ps1 | iex'
-  Write-Host '그 뒤 새 창에서 claude 를 한 번 열어 로그인하고 다시 실행'
-  exit 1
-}
 function PingName { try { (Invoke-RestMethod -Uri "$Url/api/ping" -TimeoutSec 15).serverName } catch { '' } }
 $authF = Join-Path $Dir 'auth'
 function Post([string]$p, $obj) {
@@ -43,9 +37,39 @@ if ($Pair) {
   [IO.File]::WriteAllText((Join-Path $Dir 'server'), $name, $utf8); [IO.File]::WriteAllText($defF, $Url, $utf8)
   Write-Host "✅ 이 PC 를 상황판 «$name» 에 연결했어요"; Log "paired $Url"
 }
+function Hello($st) { if (Test-Path $authF) { Post '/api/runner/hello' @{ stage = $st } | Out-Null } }   # 상황판 💻 칸에 지금 단계를 알림
+if ($Pair) { Hello 'paired' }
 if (-not (Test-Path $authF)) { Write-Host '이 PC 가 아직 연결 안 됐어요 — 상황판 💻 칸 «이 컴퓨터 연결» 의 줄을 붙여 넣어 주세요'; exit 2 }
+# Claude Code 준비 — 연결(코드는 10분·한 번)을 먼저 끝낸 뒤라, 깔고 로그인하는 데 시간이 걸려도 코드가 버려지지 않음
+$lb = Join-Path $HOME '.local\bin'
+function AddLb { if ((Test-Path (Join-Path $lb 'claude.exe')) -and ($env:Path -notlike "*$lb*")) { $env:Path = "$lb;$env:Path" } }
+AddLb
+if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+  Hello 'need-claude'
+  Write-Host ''; Write-Host '이 PC 에 Claude Code(claude 명령)가 아직 없어요 — 크롬 일을 하려면 필요해요.'
+  $yn = Read-Host '   지금 깔까요? (공식 설치 줄: irm https://claude.ai/install.ps1 | iex) [Y/n]'
+  if ($yn -eq 'n' -or $yn -eq 'N') { Write-Host '   나중에 깔고 다시 같은 줄로 실행'; exit 1 }
+  try { Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression } catch { Write-Host "❌ 설치가 안 됐어요: $($_.Exception.Message)"; exit 1 }
+  AddLb
+  if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { Write-Host '❌ 깔았는데 claude 명령을 못 찾아요 — 새 PowerShell 창에서 다시 실행'; exit 1 }
+  Write-Host '✅ Claude Code 를 깔았어요'
+}
+function LoggedIn { try { ((& claude auth status 2>$null) -join "`n") -match '"loggedIn":\s*true' } catch { $false } }
+if (-not (LoggedIn)) {
+  Hello 'need-login'
+  Write-Host ''; Write-Host 'Claude Code 로그인이 필요해요 — 브라우저가 열리면 Claude 계정으로 로그인해 주세요(크롬 확장과 같은 계정).'
+  & claude auth login
+  if (-not (LoggedIn)) { Write-Host '❌ 로그인이 안 됐어요 — 다시 실행해 주세요'; exit 1 }
+  Write-Host '✅ 로그인했어요'
+}
 $Want = (Get-Content (Join-Path $Dir 'server') -Raw).Trim()
-Write-Host "💻 내 컴퓨터 크롬 실행기 — 상황판 «$Want» 의 내 일을 기다려요 (크롬은 켜 두세요 · Ctrl+C 로 끝)"
+Hello 'ready'
+Write-Host ''; Write-Host '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+Write-Host " ✅ 연결 완료 — 상황판 «$Want» 맨 위 «내 컴퓨터 크롬» 칸이"
+Write-Host '    «🟢 연결됨 · 일 기다리는 중» 으로 바뀌어요'
+Write-Host ' • 이 창은 닫지 마세요 (닫으면 일을 못 받아요 · 끄기: Ctrl+C)'
+Write-Host ' • 크롬은 켜 두세요 · 일이 오면 여기서 y 를 눌러야 시작해요'
+Write-Host '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
 Log "runner start $Url"
 while ($true) {
   $now = PingName

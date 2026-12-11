@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.54] - 2026-12-11
+- «My computer Chrome» shows a clear state: 🟢 connected and waiting, 🟡 connected but install/login left on that computer, ⚪ runner off. A green notice appears the moment a new computer connects, and the runner prints a «connected» box and reports its stage (`/api/runner/hello`).
+- **«💻 My computer Chrome» connects on a computer without Claude Code** — the runner now pairs first (so the 10-minute code is not wasted), then offers to install Claude Code with the official installer and runs the login if needed, instead of stopping. The pairing box shows only the line for the computer you opened it on (Mac/Linux or Windows); the other line is folded away, so Mac users no longer paste the PowerShell line.
+- **Switch AI accounts in one go** — «+ Add account» now asks what to do after registering: register and switch right away (recommended), register only, or switch right away and remove the current account. The new account is still tested first; nothing changes if the test fails. A new «Remove account» button deletes a registered account that is not in use (`ai-longkey add --use|--replace`, `remove`).
+- «💻 My computer Chrome» test job: pressing «Send a test job» again replaces the test job still waiting instead of failing silently (409), and the reply says whether the runner on that computer is actually coming for jobs (never came since pairing / last came n min ago → run `bash ~/dev-chrome` again).
+
 ## [0.6.53] - 2026-12-10
 - **«Bulk actions» box folds** — folded by default to one line with a short summary («3 finished · AI test running · 2 to-dos for AI»); click the title to open (remembered per browser). Each row now reads like a settings list: what and how many on the left, the action button on the right (below on phones), so the buttons no longer look like a menu.
 - **Top of the board tidied** — the bulk buttons (mark all finished done · whole-server AI test with its progress and «mark done when all pass» · hand to-dos to AI with the number breakdown) no longer pile up next to the title. They sit in one «Bulk actions» box under the menu, one row each: button on the left, what and how many on the right. The title line keeps only «Pause all work».

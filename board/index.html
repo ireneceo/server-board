@@ -3068,16 +3068,34 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return w;
   }
   // 💻 내 컴퓨터 크롬 — 사람마다 자기 컴퓨터를 연결(연결 코드 10분·한 번) · 자기 담당 카드만 그 컴퓨터로 (BROWSE_PLAN 10절 ·
-  var runnerPair = null, macOpen = false;   // 방금 받은 연결 코드·붙여 넣을 줄 — 이 화면에만(서버 자료·기록엔 없음)
+  var runnerPair = null, macOpen = false, macJustPaired = null;
+  // 💻 내 컴퓨터 크롬 — 지금 상태 한 줄
+  //   🟢 연결됨·일 기다리는 중(실행기 신호 3분 안) · 🟡 맥에서 설치/로그인 남음 · ⚪ 연결은 됐는데 실행기 꺼짐 · 연결 안 됨
+  function macState(m) {
+    var ds = (m.devices || []).filter(function (d) { return d.user === m.me; });
+    if (m.off) return { cls: 'warn', v: K('⏸ 꺼 둠', '⏸ Off'), h: K('«모두 켜기» 로 다시 켜요', 'Turn on again from the box') };
+    if (!ds.length) return { cls: '', v: K('연결 안 됨', 'Not connected'), h: K('로그인 필요한 직접 할 일을 내 크롬에서', 'Do logged-in to-dos in my Chrome') };
+    var t = function (x) { return Date.parse(x || '') || 0; };
+    ds.sort(function (a, b) { return Math.max(t(b.seenAt), t(b.stageAt)) - Math.max(t(a.seenAt), t(a.stageAt)); });
+    var d = ds[0], fresh = Date.now() - Math.max(t(d.seenAt), t(d.stageAt)) < 3 * 60000;
+    if (fresh && d.stage === 'need-claude') return { cls: 'warn', v: K('🟡 연결됨 — 설치 남음', '🟡 Connected — install left'), h: K('«' + d.name + '» 터미널에서 Claude Code 설치를 마쳐 주세요', 'Finish installing Claude Code in the terminal on «' + d.name + '»') };
+    if (fresh && d.stage === 'need-login') return { cls: 'warn', v: K('🟡 연결됨 — 로그인 남음', '🟡 Connected — login left'), h: K('«' + d.name + '» 터미널에서 Claude 로그인을 마쳐 주세요', 'Finish the Claude login in the terminal on «' + d.name + '»') };
+    if (fresh && d.stage === 'paired') return { cls: 'warn', v: K('🟡 연결됨 — 준비 중', '🟡 Connected — getting ready'), h: K('«' + d.name + '» 터미널을 보세요', 'Check the terminal on «' + d.name + '»') };
+    if (fresh && d.stage !== 'stopped') return { cls: 'ok', v: K('🟢 연결됨', '🟢 Connected'), h: K('«' + d.name + '» · 일 기다리는 중', '«' + d.name + '» · waiting for jobs') };
+    return { cls: 'bad', v: K('⚪ 실행기 꺼짐', '⚪ Runner off'), h: K('«' + d.name + '» 터미널에 bash ~/dev-chrome', 'Run bash ~/dev-chrome on «' + d.name + '»') };
+  }   // 방금 받은 연결 코드·붙여 넣을 줄 — 이 화면에만(서버 자료·기록엔 없음)
   function macBox(m) {
     m = m || { jobs: [], devices: [] };
     var box = el('div', 'newtask'); box.id = 'macbox'; box.style.cssText = 'font-size:12px;';
     var devs = m.devices || [], mine = devs.filter(function (d) { return d.user === m.me; }), others = OWN_NOW ? devs.filter(function (d) { return d.user !== m.me; }) : [];
     var myJobs = (m.jobs || []).filter(function (j) { return j.user === m.me; });
     var waiting = myJobs.filter(function (j) { return j.state === 'wait' || j.state === 'taken'; }).length;
-    var head = '💻 ' + K('내 컴퓨터 크롬', 'My computer Chrome') + ' · ' + (mine.length ? K('내 기기 ' + mine.length + '개', mine.length + ' device(s)') + (m.seenAt ? K(' · 마지막 연결 ', ' · last seen ') + fmt(Date.parse(m.seenAt)) : K(' · 아직 실행기가 안 붙음', ' · runner not seen yet')) : K('아직 연결한 컴퓨터 없음', 'no computer connected yet'))
-      + (waiting ? K(' · 기다리는 내 일 ' + waiting, ' · ' + waiting + ' job(s) waiting') : '') + (m.off ? K(' · 꺼짐(최종 컨펌자)', ' · off (owner)') : '');
-    var line = el('div', null, head); line.style.cssText = 'margin-bottom:2px;'; box.appendChild(line);
+    var head = waiting ? K('기다리는 내 일 ' + waiting + '개', waiting + ' job(s) waiting') : K('기다리는 내 일 없음', 'No jobs waiting');
+    var ms = macState(m);
+    var big = el('div', null, ms.v + ' — ' + ms.h); big.style.cssText = 'font-size:14px;font-weight:700;padding:8px 10px;border-radius:8px;margin-bottom:6px;' + (ms.cls === 'ok' ? 'background:var(--green-bg, #e8f5e9);color:var(--green);' : ms.cls === 'warn' ? 'background:var(--amber-bg);color:var(--amber);' : ms.cls === 'bad' ? 'background:var(--red-bg, #fdecea);color:var(--red);' : 'background:var(--soft, rgba(127,127,127,.08));');
+    if (macJustPaired) big.textContent = (ms.cls === 'ok' ? '' : '✅ «' + macJustPaired + '» ' + K('연결됐어요 · ', 'connected · ')) + big.textContent;
+    box.appendChild(big);
+    var line = el('div', null, head); line.style.cssText = 'margin-bottom:2px;color:var(--muted);'; box.appendChild(line);
     var what = el('div', null, K('로그인이 필요한 직접 할 일을 내 컴퓨터의 로그인된 크롬에서 AI 가 해요(데스크탑 Claude 와 같은 방식). 일마다 그 컴퓨터에서 «y» 를 눌러야 시작 · 결제·약관 동의·계정 만들기·발송은 하지 않아요. 내 담당 카드만 내 컴퓨터로 가요.', 'AI does to-dos that need your logins in the logged-in Chrome on your own computer (like desktop Claude). Each job starts only after you press «y» there · no payments, terms, account creation or sending. Only your own cards go to your computer.'));
     what.style.cssText = 'color:var(--muted);margin-bottom:6px;'; box.appendChild(what);
     var devRow = function (d, showUser) {
@@ -3094,7 +3112,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var cn = el('button', 'btn', runnerPair && runnerPair.until > Date.now() ? K('새 연결 코드', 'New code') : K('🔗 이 컴퓨터 연결', '🔗 Connect this computer')); cn.type = 'button'; cn.style.cssText = 'font-size:12px;padding:4px 10px;';
       cn.addEventListener('click', function () {
         if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) { window.alert(K('휴대폰에서는 실행기를 돌릴 수 없어요 — 맥·윈도우·리눅스 컴퓨터에서 상황판을 열고 눌러 주세요', 'Phones cannot run the runner — open the board on a Mac, Windows or Linux computer')); return; }
-        act('/api/runner/code', {}, cn).then(function (j) { if (j && j.ok && j.code) { runnerPair = { code: j.code, sh: j.sh, ps: j.ps, until: Date.parse(j.until) }; if (lastData) render(lastData); } });
+        act('/api/runner/code', {}, cn).then(function (j) { if (j && j.ok && j.code) { runnerPair = { code: j.code, sh: j.sh, ps: j.ps, until: Date.parse(j.until), made: Date.now() }; if (lastData) render(lastData); } });
       });
       btns.appendChild(cn);
     }
@@ -3110,7 +3128,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (runnerPair && runnerPair.until > Date.now()) {
       var pp = el('div'); pp.style.cssText = 'margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;';
       pp.appendChild(el('div', null, K('연결 코드 ', 'Pairing code ') + runnerPair.code + K(' — ' + Math.max(1, Math.round((runnerPair.until - Date.now()) / 60000)) + '분 안에 · 한 번만', ' — within ' + Math.max(1, Math.round((runnerPair.until - Date.now()) / 60000)) + ' min · once')));
-      var need = el('div', null, K('먼저 이 컴퓨터에: ① Claude Code 깔고 로그인 ② 크롬 «Claude in Chrome» 확장 로그인 ③ 상황판이 열리는 이 주소 그대로(통로 켜짐)', 'On this computer first: ① Claude Code installed and logged in ② Chrome «Claude in Chrome» extension logged in ③ this board address open (tunnel on)'));
+      var need = el('div', null, K('필요한 것: 크롬에 «Claude in Chrome» 확장 로그인 · 상황판이 열리는 이 주소 그대로(통로 켜짐). Claude Code 가 없으면 줄이 깔고 로그인까지 물어 가며 해요.', 'Needed: Chrome «Claude in Chrome» extension logged in · this board address open (tunnel on). If Claude Code is missing, the line installs it and walks you through login.'));
       need.style.cssText = 'color:var(--muted);margin:4px 0;'; pp.appendChild(need);
       var cmdRow = function (label, cmd) {
         var r = el('div'); r.style.cssText = 'margin-top:4px;';
@@ -3119,8 +3137,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var c = el('div', null, cmd); c.style.cssText = 'flex:1;min-width:0;font-family:monospace;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft, rgba(127,127,127,.08));padding:6px;border-radius:6px;';
         rr.appendChild(c); rr.appendChild(copyBtn(K('복사', 'Copy'), cmd)); r.appendChild(rr); return r;
       };
-      pp.appendChild(cmdRow(K('맥 · 리눅스 — «터미널» 에 붙여 넣기', 'Mac · Linux — paste into «Terminal»'), runnerPair.sh));
-      pp.appendChild(cmdRow(K('윈도우 — «PowerShell» 에 붙여 넣기 (윈도우는 아직 실제 PC 확인 전)', 'Windows — paste into «PowerShell» (not yet verified on a real PC)'), runnerPair.ps));
+      var isWin = /Win/i.test(navigator.platform || '') || /Windows/i.test(navigator.userAgent);
+      var rowSh = cmdRow(K('맥 · 리눅스 — «터미널» 앱에 이 한 줄만 붙여 넣기', 'Mac · Linux — paste only this line into the «Terminal» app'), runnerPair.sh);
+      var rowPs = cmdRow(K('윈도우 — «PowerShell» 에 이 한 줄만 붙여 넣기 (윈도우는 아직 실제 PC 확인 전)', 'Windows — paste only this line into «PowerShell» (not yet verified on a real PC)'), runnerPair.ps);
+      pp.appendChild(isWin ? rowPs : rowSh);
+      var oth = el('details'); oth.style.cssText = 'margin-top:4px;color:var(--muted);';
+      oth.appendChild(el('summary', null, isWin ? K('맥·리눅스 컴퓨터라면', 'On a Mac or Linux computer instead') : K('윈도우 PC 라면 (맥에서는 치지 마세요)', 'On a Windows PC instead (not on a Mac)')));
+      oth.appendChild(isWin ? rowSh : rowPs); pp.appendChild(oth);
       var after = el('div', null, K('«✅ 연결했어요» 가 나오면 그 창을 켜 둔 채로 두세요(Ctrl+C 로 끝). 다음부터는 같은 창에 «bash ~/dev-chrome» 만.', 'When it says «✅ connected», keep that window open (Ctrl+C ends). Next time just «bash ~/dev-chrome».'));
       after.style.cssText = 'color:var(--muted);margin-top:4px;'; pp.appendChild(after);
       box.appendChild(pp);
@@ -7227,38 +7250,64 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         // ＋ 계정 추가 — 상황판에서 그 계정으로 로그인 → 코드 붙여 넣기
         if (AA.tool && OWN_NOW && !AA.split && !AA.adding) {
           var adb = el('button', 'lim-btn', K('＋ 계정 추가', '+ Add account'));
-          adb.title = K('다른 Claude 계정을 등록합니다(바로 바꾸지 않음). 본인 명의 유료 계정만', 'Registers another Claude account (does not switch). Paid accounts in your own name only');
+          adb.title = K('다른 Claude 계정을 등록합니다 — 등록만 · 바로 바꾸기 · 바로 바꾸고 지금 계정 빼기 중에서 골라요. 본인 명의 유료 계정만', 'Registers another Claude account — register only, switch now, or switch now and remove the current one. Paid accounts in your own name only');
           adb.onclick = function () {
             var nm = window.prompt(K('새 계정 이름(1~30자 · 예: 회사, 개인2)', 'Name for the account (1–30 chars, e.g. work)'), ''); if (nm == null || !nm.trim()) return;
+            // 등록만 / 바로 바꾸기 / 바로 바꾸고 지금 계정 빼기
+            var curReg = /^a[0-9a-f]{7}$/.test(AA.current);
+            var modes = [
+              { v: 'use', label: K('등록하고 바로 이 계정으로', 'Register and switch now'), desc: K('지금 «' + AA.currentLabel + '» 은 장부에 남아 «계정 바꾸기» 로 언제든 돌아올 수 있어요', '«' + AA.currentLabel + '» stays registered — switch back any time'), rec: true },
+              { v: 'keep', label: K('등록만(지금 계정 그대로)', 'Register only (keep the current account)'), desc: K('한도에 걸리면 «다른 계정으로 바꿀까요?» 카드에 나와요', 'Offered when the current account hits its limit') }
+            ];
+            if (curReg) modes.push({ v: 'replace', label: K('바로 바꾸고 지금 계정 빼기', 'Switch now and remove the current account'), desc: K('«' + AA.currentLabel + '» 열쇠를 이 서버에서 지워요 — 다시 쓰려면 그 계정으로 다시 로그인해 등록', 'Deletes the «' + AA.currentLabel + '» key from this server — log in again to re-add it'), warn: true });
+            else modes.push({ v: 'replace', label: K('바로 바꾸고 지금 계정은 안 쓰기', 'Switch now and stop using the current login'), desc: AA.current === 'login' ? K('지금은 «' + AA.currentLabel + '» 이라 지울 열쇠는 없어요 — 바꾸면 방들은 새 계정만 써요(바로 바꾸기와 같음)', 'The current one is the basic login — nothing to delete; sessions use only the new account (same as switch now)')
+              : K('지금 열쇠는 장부에 없던 하나뿐인 사본이라 지우지 않고 «기본 1년 열쇠» 로 남겨요 — 필요 없으면 나중에 «계정 빼기»', 'The current key is the only copy, so it is kept as «기본 1년 열쇠» — remove it later if not needed') });
+            choose(K('새 AI 계정 «' + nm.trim() + '» — 등록한 뒤', 'New AI account «' + nm.trim() + '» — after registering'), K('어느 쪽이든 먼저 새 계정으로 짧게 시험해서 대답이 올 때만 등록·바꿔요(안 되면 아무것도 안 바뀜).', 'Either way the board tests the new account first and registers/switches only if it answers.'), modes).then(function (mode) {
+            if (!mode) return;
             adb.disabled = true; adb.textContent = K('주소 받는 중…', 'Getting the link…');
-            post('/api/ai-account/add/start', { label: nm.trim() }).then(function (j) {
+            post('/api/ai-account/add/start', { label: nm.trim(), mode: mode }).then(function (j) {
               if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); adb.disabled = false; adb.textContent = K('＋ 계정 추가', '+ Add account'); return; }
               load();
             }).catch(function () { adb.disabled = false; });
+            });
           };
           as.appendChild(adb);
+        }
+        // 계정 빼기 — 지금 안 쓰는 등록 계정만
+        var rmList = (AA.list || []).filter(function (x) { return x.id !== 'login' && !x.current; });
+        if (AA.registered && OWN_NOW && !AA.split && rmList.length) {
+          var rmb = el('button', 'lim-btn', K('계정 빼기', 'Remove account'));
+          rmb.onclick = function () {
+            choose(K('AI 계정 빼기', 'Remove AI account'), K('고른 계정의 열쇠를 이 서버에서 지워요(지금 쓰는 «' + AA.currentLabel + '» 은 그대로). 다시 쓰려면 «＋ 계정 추가» 로 그 계정에 다시 로그인.', 'Deletes the chosen account\'s key from this server (the current «' + AA.currentLabel + '» stays). To use it again, add it with «+ Add account».'),
+              rmList.map(function (x) { return { v: x.id, label: x.label, desc: K('만료 예상 ', 'key expires ') + (x.expectExpire || '-'), warn: true }; })).then(function (v) { if (v) act('/api/ai-account/remove', { id: v }, rmb); });
+          };
+          as.appendChild(rmb);
         }
       }
       stat.appendChild(as);
       // 💻 내 컴퓨터 크롬 — AI 연결 옆 칸 · 누르면 바로 아래에 연결 칸
       var MC = data.mac;
       if (MC && MC.on) {
-        var myDev = (MC.devices || []).filter(function (d) { return d.user === MC.me; }).length;
-        var mcs = el('div', 'st st-mac' + (myDev && MC.seenAt && Date.now() - Date.parse(MC.seenAt) < 10 * 60000 ? ' ok' : ''));
+        var myDevs = (MC.devices || []).filter(function (d) { return d.user === MC.me; }), myDev = myDevs.length, mcSt = macState(MC);
+        var mcs = el('div', 'st st-mac ' + mcSt.cls);
         mcs.appendChild(el('div', 'k', K('💻 내 컴퓨터 크롬', '💻 My computer Chrome')));
-        mcs.appendChild(el('div', 'v', myDev ? K('연결됨 ' + myDev + '대', myDev + ' connected') : K('연결 안 됨', 'Not connected')));
-        mcs.appendChild(el('div', 'h', MC.off ? K('꺼 둠', 'turned off') : myDev ? (MC.seenAt ? K('마지막 신호 ', 'last seen ') + fmt(Date.parse(MC.seenAt)) : K('실행기가 아직 안 붙음', 'runner not seen yet')) : K('로그인 필요한 직접 할 일을 내 크롬에서', 'Do logged-in to-dos in my Chrome')));
+        mcs.appendChild(el('div', 'v', mcSt.v));
+        mcs.appendChild(el('div', 'h', mcSt.h));
         var mcb = el('button', 'lim-btn', macOpen ? K('접기', 'Close') : myDev ? K('기기·시험 보기', 'Devices · test') : K('🔗 이 컴퓨터 연결', '🔗 Connect this computer'));
         mcb.onclick = function () {
           var show = function () { renderAgain(); setTimeout(function () { var x = document.getElementById('macbox'); if (x) x.scrollIntoView({ block: 'nearest' }); }, 50); };
           if (!myDev && !macOpen && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {   // 연결 안 됐으면 한 번에 연결 줄까지 (같은 이름 단추를 두 번 누르지 않게)
-            macOpen = true; act('/api/runner/code', {}, mcb).then(function (j) { if (j && j.ok && j.code) runnerPair = { code: j.code, sh: j.sh, ps: j.ps, until: Date.parse(j.until) }; show(); });
+            macOpen = true; act('/api/runner/code', {}, mcb).then(function (j) { if (j && j.ok && j.code) runnerPair = { code: j.code, sh: j.sh, ps: j.ps, until: Date.parse(j.until), made: Date.now() }; show(); });
             return;
           }
           macOpen = !macOpen; show();
         };
         mcs.appendChild(mcb);
         stat.appendChild(mcs);
+      }
+      if (MC && MC.on && runnerPair) {   // 코드를 받은 뒤 이 사람 기기가 새로 생기면 = 방금 연결됨 → 코드 칸 닫고 초록 알림
+        var fresh = (MC.devices || []).filter(function (d) { return d.user === MC.me && Date.parse(d.at) > runnerPair.made - 60000; })[0];
+        if (fresh) { macJustPaired = fresh.name; runnerPair = null; macOpen = true; toast(K('✅ «' + fresh.name + '» 연결됐어요', '✅ «' + fresh.name + '» connected'), 6000); }
       }
       if (MC && MC.on && (macOpen || (runnerPair && runnerPair.until > Date.now()))) stat.appendChild(macBox(MC));
       if (AA && AA.adding && OWN_NOW) {
@@ -7268,17 +7317,21 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var xr = el('div', 'row'); xr.style.marginTop = '6px';
         var xo = el('a', 'btn primary', K('로그인 화면 열기', 'Open sign-in page')); xo.href = AA.adding.url; xo.target = '_blank'; xo.rel = 'noopener'; xo.style.textDecoration = 'none';
         xr.appendChild(xo); xr.appendChild(copyBtn(K('주소 복사(휴대폰에서 열기)', 'Copy link (open on phone)'), AA.adding.url)); xb.appendChild(xr);
-        var x2 = el('div', null, K('② 코드를 붙여 넣고 «등록» — 그 계정으로 짧게 시험한 뒤 등록해요(1~2분 · 바로 바꾸지는 않음)', '② Paste the code and press «Register» — the board tests the account, then registers it (1–2 min · does not switch)')); x2.style.marginTop = '8px'; xb.appendChild(x2);
+        var xmode = AA.adding.mode || 'keep';
+        var x2 = el('div', null, xmode === 'keep' ? K('② 코드를 붙여 넣고 «등록» — 그 계정으로 짧게 시험한 뒤 등록해요(1~2분 · 바로 바꾸지는 않음)', '② Paste the code and press «Register» — the board tests the account, then registers it (1–2 min · does not switch)')
+          : xmode === 'use' ? K('② 코드를 붙여 넣고 «등록하고 바꾸기» — 시험 통과하면 등록하고 바로 이 계정으로 바꿔요(1~2분)', '② Paste the code and press «Register and switch» — if the test passes it registers and switches right away (1–2 min)')
+          : K('② 코드를 붙여 넣고 «바꾸고 지금 계정 빼기» — 시험 통과하면 이 계정으로 바꾸고 «' + AA.currentLabel + '» 은 장부에서 빼요(1~2분 · 시험 실패면 아무것도 안 바뀜)', '② Paste the code and press «Switch and remove» — if the test passes it switches and removes «' + AA.currentLabel + '» (1–2 min · nothing changes if the test fails)')); x2.style.marginTop = '8px'; xb.appendChild(x2);
         var xr2 = el('div', 'row'); xr2.style.cssText = 'margin-top:6px;flex-wrap:wrap;';
         var xi = el('input'); xi.type = 'text'; xi.id = 'acct-add-code'; xi.autocomplete = 'off'; xi.placeholder = K('코드 붙여 넣기', 'Paste code'); xi.style.cssText = 'flex:1 1 160px;min-width:140px;max-width:420px;';
-        var xk = el('button', 'btn primary', K('등록', 'Register'));
+        var xkText = xmode === 'keep' ? K('등록', 'Register') : xmode === 'use' ? K('등록하고 바꾸기', 'Register and switch') : K('바꾸고 지금 계정 빼기', 'Switch and remove');
+        var xk = el('button', 'btn primary', xkText);
         var xsend = function () {
           var v = xi.value.trim(); if (!v) { xi.focus(); return; }
           xk.disabled = true; xk.textContent = K('시험하고 등록 중…', 'Testing and registering…');
           post('/api/ai-account/add/code', { code: v }).then(function (j) {
-            toast(j.ok ? K('계정을 등록했어요 — «계정 바꾸기» 로 바꿀 수 있어요', 'Account registered — switch with «Switch account»') + (j.message ? ' · ' + j.message : '') : (j.message || K('등록 못 함', 'Not registered')), 12000);
+            toast(j.ok ? (j.switched ? K('새 계정으로 바꿨어요 — 다음에 시작·이어가는 방부터 이 계정', 'Switched to the new account — sessions started or resumed from now on use it') : K('계정을 등록했어요 — «계정 바꾸기» 로 바꿀 수 있어요', 'Account registered — switch with «Switch account»')) + (j.message ? ' · ' + j.message : '') : (j.message || K('등록 못 함', 'Not registered')), 12000);
             xi.value = ''; load();
-          }).catch(function () { xk.disabled = false; xk.textContent = K('등록', 'Register'); });
+          }).catch(function () { xk.disabled = false; xk.textContent = xkText; });
         };
         xk.onclick = xsend; xi.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); xsend(); } };
         var xc = el('button', 'btn', K('취소', 'Cancel')); xc.onclick = function () { post('/api/ai-account/add/cancel', {}).then(function () { load(); }); };

@@ -25,12 +25,6 @@ URL="${URL%/}"
 DIR="$ROOT/$(printf '%s' "$URL" | sed 's#^[a-z]*://##; s#[^A-Za-z0-9.-]#_#g')"; mkdir -p "$DIR"
 LOG="$DIR/dev-chrome.log"; [ -d "$HOME/Library/Logs" ] && LOG="$HOME/Library/Logs/dev-chrome.log"
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
-if ! command -v claude >/dev/null 2>&1; then
-  echo "이 컴퓨터에 Claude Code(claude 명령)가 없어요. 먼저 터미널에:"
-  echo "  curl -fsSL https://claude.ai/install.sh | bash"
-  echo "그 뒤 새 터미널에서 claude 를 한 번 열어 로그인하고 다시 bash ~/dev-chrome"
-  exit 1
-fi
 ping_name() { curl -fsS --max-time 15 "$URL/api/ping" 2>/dev/null | sed -n 's/.*"serverName":"\([^"]*\)".*/\1/p'; }
 post() {   # post <경로> <JSON 본문 파일 또는 -> — 열쇠는 머리글 파일로(명령 줄·ps 에 안 보이게)
   curl -sS --max-time 30 -X POST -H 'Content-Type: application/json' ${AUTH:+-H @"$AUTH"} --data-binary @"$2" "$URL$1"
@@ -48,10 +42,44 @@ if [ -n "$PAIR" ]; then
   echo "✅ 이 컴퓨터를 상황판 «$name» 에 연결했어요 ($(printf '%s\n' "$out" | sed -n 's/^WHO //p'))"
   log "paired $URL"
 fi
+hello() {   # hello <단계> — 상황판 💻 칸에 지금 단계를 알림(연결됨·설치 남음·로그인 남음·일 기다림)
+  [ -f "$DIR/auth" ] || return 0
+  printf '{"stage":"%s"}' "$1" > "$DIR/hello.json"; AUTH="$DIR/auth" post /api/runner/hello "$DIR/hello.json" >/dev/null 2>&1; rm -f "$DIR/hello.json"
+}
+[ -n "$PAIR" ] && hello paired
 [ -f "$DIR/auth" ] || { echo "이 컴퓨터가 아직 연결 안 됐어요 — 상황판 💻 칸 «이 컴퓨터 연결» 의 줄을 붙여 넣어 주세요"; exit 2; }
+# Claude Code 준비 — 연결(코드는 10분·한 번)을 먼저 끝내 열쇠를 받아 둔 뒤라, 깔고 로그인하는 데 시간이 걸려도 코드가 버려지지 않음
+[ -x "$HOME/.local/bin/claude" ] && case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH"; export PATH ;; esac
+if ! command -v claude >/dev/null 2>&1; then
+  hello need-claude
+  echo; echo "이 컴퓨터에 Claude Code(claude 명령)가 아직 없어요 — 크롬 일을 하려면 필요해요."
+  printf "   지금 깔까요? (공식 설치 줄: curl -fsSL https://claude.ai/install.sh | bash) [Y/n] "
+  yn=""; read -r yn </dev/tty 2>/dev/null || yn="n"
+  case "$yn" in n|N) echo "   나중에 깔고 다시: bash ~/dev-chrome"; exit 1 ;; esac
+  curl -fsSL https://claude.ai/install.sh | bash || { echo "❌ 설치가 안 됐어요 — 위 메시지를 보고 다시: bash ~/dev-chrome"; exit 1; }
+  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH"; export PATH ;; esac
+  command -v claude >/dev/null 2>&1 || { echo "❌ 깔았는데 claude 명령을 못 찾아요 — 새 터미널 창을 열고 다시: bash ~/dev-chrome"; exit 1; }
+  echo "✅ Claude Code 를 깔았어요"
+fi
+if ! claude auth status </dev/null 2>/dev/null | grep -q '"loggedIn": *true'; then
+  hello need-login
+  echo; echo "Claude Code 로그인이 필요해요 — 브라우저가 열리면 Claude 계정으로 로그인해 주세요(크롬 확장과 같은 계정)."
+  claude auth login </dev/tty || true
+  claude auth status </dev/null 2>/dev/null | grep -q '"loggedIn": *true' || { echo "❌ 로그인이 안 됐어요 — 다시: bash ~/dev-chrome"; exit 1; }
+  echo "✅ 로그인했어요"
+fi
 AUTH="$DIR/auth"; WANT="$(cat "$DIR/server" 2>/dev/null)"
 echo '{}' > "$DIR/empty.json"
-echo "💻 내 컴퓨터 크롬 실행기 — 상황판 «$WANT» 의 내 일을 기다려요 (크롬은 켜 두세요 · Ctrl+C 로 끝)"
+hello ready
+trap 'hello stopped; echo; echo "실행기를 껐어요 — 다시 켜려면: bash ~/dev-chrome"; exit 0' INT TERM
+echo
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo " ✅ 연결 완료 — 상황판 «$WANT» 맨 위 «내 컴퓨터 크롬» 칸이"
+echo "    «🟢 연결됨 · 일 기다리는 중» 으로 바뀌어요"
+echo " • 이 창은 닫지 마세요 (닫으면 일을 못 받아요 · 끄기: Ctrl+C)"
+echo " • 크롬은 켜 두세요 · 일이 오면 여기서 y 를 눌러야 시작해요"
+echo " • 다음에 다시 켜기: bash ~/dev-chrome"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 log "runner start $URL"
 while :; do
   now="$(ping_name)"

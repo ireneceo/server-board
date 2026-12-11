@@ -93,6 +93,10 @@ test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async ()
     assert.equal(r.code, 200, r.text);
     assert.equal((await run('/api/mac-jobs', { tid: 'todom1' }, 'terminal')).code, 400, '주인도 팀원 담당 카드는 자기 컴퓨터로 못 보냄');
     assert.equal((await run('/api/mac-jobs', { tid: 'todom1', room: 'abcd1234' }, 'agent')).code, 409, '이미 기다리는 카드');
+    r = await run('/api/mac-jobs', { test: true }, 'terminal'); assert.equal(r.code, 200, r.text);
+    r = await run('/api/mac-jobs', { test: true }, 'terminal'); assert.equal(r.code, 200, '시험 일 다시 누르면 바꿔 넣음 ' + r.text);
+    assert.match(JSON.parse(r.text).message, /한 번도/);
+    { const s2 = board.loadState(); const tj = Object.entries(s2.macJobs).filter(([, j]) => j.tid === 'mactest'); assert.equal(tj.length, 1, '시험 일은 하나만'); for (const [k] of tj) delete s2.macJobs[k]; board.saveState(s2); }
     const jobs = Object.values(board.loadState().macJobs);
     assert.equal(jobs.find((j) => j.tid === 'todom1').user, 'mem');
     assert.equal(jobs.find((j) => j.tid === 'todoo1').user, board.OWNER_ID);
@@ -164,4 +168,24 @@ test('누가 무엇을 보나 — 팀원은 자기 일·자기 기기만 · 길 
   assert.equal((await board.permit(mem, '/api/runner/code', {}))[0], 403, '설정 꺼짐');
   assert.equal(board.scopeBoard({ mac: { on: true }, rooms: [] }, mem).mac, null);
   void st; void owner;
+});
+
+test('실행기 단계 알림(hello) — 상황판 💻 칸이 연결됨·설치 남음·로그인 남음을 또렷이', async () => {
+  team(true);
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  port = board.server.address().port;
+  try {
+    const { key } = await pair('rev', 'other:rev');
+    assert.ok(key);
+    assert.equal((await run('/api/runner/hello', { stage: 'need-login' }, 'other:rev', key)).text, 'OK\n');
+    const dev = keys.list('rev').slice(-1)[0];
+    assert.equal(board.loadState().runnerStage[dev.id].stage, 'need-login');
+    assert.equal((board.loadState().runnerSeen || {}).rev, undefined, '로그인 남음이면 «켜짐» 아님');
+    await run('/api/runner/hello', { stage: '<script>' }, 'other:rev', key);
+    assert.equal(board.loadState().runnerStage[dev.id].stage, 'ready', '모르는 값은 ready');
+    assert.equal((await run('/api/runner/hello', { stage: 'ready' }, 'agent', key)).code, 403, 'AI 방 길 거절');
+    assert.equal((await run('/api/runner/hello', { stage: 'ready' }, 'other:rev', key, { origin: 'http://localhost:8800' })).code, 403);
+    const v = board.scopeBoard({ mac: board.runnerView(board.loadState(), board.personOf('rev')), rooms: [] }, Object.assign(board.personOf('rev'), { via: 'tunnel' }));
+    assert.equal(v.mac.devices.find((d) => d.id === dev.id).stage, 'ready');
+  } finally { await new Promise((r) => board.server.close(r)); }
 });
