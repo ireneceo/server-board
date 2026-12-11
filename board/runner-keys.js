@@ -89,4 +89,4 @@ function revokeUser(user) {
   if (j.keys.length !== n) write(j);
   return n - j.keys.length;
 }
-module.exports = { makePair, peekPair, usePair, check, touch, list, revoke, revokeUser, MAX_PER_USER, PAIR_MS, FILE };
+module.exports = { sha, makePair, peekPair, usePair, check, touch, list, revoke, revokeUser, MAX_PER_USER, PAIR_MS, FILE };

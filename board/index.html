@@ -104,15 +104,14 @@
   .statline .lim-sub { font-size: 12px; opacity: .85; flex: 1 1 220px; min-width: 0; }
   .statline .lim-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   .statline .lim-btn:disabled { opacity: .5; cursor: default; }
-  .statline .setup-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; padding: 10px 16px 0; margin-top: 10px; border-top: 1px solid var(--line); }
+  .statline .meta-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; padding: 10px 16px 0; margin-top: 10px; border-top: 1px solid var(--line); color: var(--muted, inherit); }
+  .statline .meta-g { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+  .statline .meta-t { font-size: 12px; color: var(--muted); }
+  .statline .meta-row .lim-btn { color: var(--muted); padding: 2px 9px; }
   .statline .setup-k { color: var(--green); font-weight: 600; }
-  .statline .setup-t { color: var(--muted); font-size: 12px; }
-  .statline .setup-row .lim-btn { margin-left: auto; color: var(--muted); }
-  .statline .doc { grid-column: 1 / -1; font-size: 13px; padding: 10px 16px 0; margin-top: 10px; border-top: 1px solid var(--line); color: var(--muted, inherit); }
-  .statline .doc .doc-k { font-weight: 600; color: var(--text, inherit); }
-  .statline .doc-ev { margin-top: 6px; }
-  .statline .doc-ev summary { cursor: pointer; font-size: 12px; }
-  .statline .doc-ev ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+  .statline .doc-k { font-weight: 600; color: var(--text, inherit); }
+  .statline .doc-ev { flex: 1 1 100%; margin: 2px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+  .statline .doc-ev[hidden] { display: none; }
   .statline .doc-ev li { margin-bottom: 6px; overflow-wrap: anywhere; }
   .statline .doc-ev .ok { color: var(--green, inherit); }
   .statline .doc-ev .bad { color: var(--red, inherit); }
@@ -3089,6 +3088,14 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function macState(m) {
     var ds = (m.devices || []).filter(function (d) { return d.user === m.me; });
     if (m.off) return { cls: 'warn', v: K('⏸ 꺼 둠', '⏸ Off'), h: K('«모두 켜기» 로 다시 켜요', 'Turn on again from the box') };
+    var pw = m.pairing, tt = function (x) { return Date.parse(x || '') || 0; };
+    if (pw && !pw.pairedAt) {
+      var left = tt(pw.until) - Date.now();
+      if (pw.fail && tt(pw.fail.at) > tt(pw.at)) return { cls: 'bad', v: K('❌ 맥이 연결하러 왔는데 상황판이 받지 않았어요', '❌ The Mac tried to connect but the board refused'), h: pw.fail.why === 'code' ? K('코드가 틀렸거나 지났어요 — «🔗 이 컴퓨터 연결» 을 다시 눌러 나온 새 줄로', 'Wrong or expired code — press «Connect this computer» again and use the new line') : K('이 통로로는 연결할 수 없어요(' + pw.fail.why + ')', 'Not allowed over this path (' + pw.fail.why + ')'), again: true };
+      if (left > 0) return { cls: 'warn', v: K('⏳ 맥에서 붙여 넣기를 기다리는 중 — ' + Math.max(1, Math.round(left / 60000)) + '분 남음', '⏳ Waiting for the paste on the Mac — ' + Math.max(1, Math.round(left / 60000)) + ' min left'),
+        h: K('① 아래 줄 «복사» ② 맥에서 ⌘+스페이스 → «터미널» 입력 → Enter ③ 터미널 창에 ⌘V → Enter. 붙여 넣으면 이 칸이 바로 «✅ 맥이 연결함» 으로 바뀌어요', '① «Copy» the line below ② on the Mac press ⌘+Space, type «Terminal», Enter ③ in that window press ⌘V, then Enter. This box changes to «✅ Mac connected» right away') };
+      if (Date.now() - tt(pw.until) < 30 * 60000) return { cls: 'bad', v: K('⚠ 맥에서 줄이 실행되지 않았어요 — 코드가 안 쓰이고 지났어요', '⚠ The line never ran on the Mac — the code expired unused'), h: K('터미널 창에 붙여 넣은 뒤 Enter 까지 눌러야 해요. «🔗 이 컴퓨터 연결» 을 다시 누르면 새 줄이 나와요', 'Paste into the Terminal window and press Enter. Press «Connect this computer» again for a new line'), again: true };
+    }
     if (!ds.length) return { cls: '', v: K('연결 안 됨', 'Not connected'), h: K('로그인 필요한 직접 할 일을 내 크롬에서', 'Do logged-in to-dos in my Chrome') };
     var t = function (x) { return Date.parse(x || '') || 0; };
     ds.sort(function (a, b) { return Math.max(t(b.seenAt), t(b.stageAt)) - Math.max(t(a.seenAt), t(a.stageAt)); });
@@ -3098,8 +3105,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (fresh && d.stage === 'need-login') return { cls: 'warn', v: K('🟡 연결됨 — Claude 로그인 남음', '🟡 Connected — Claude login left'), h: d.loginUrl ? K('아래 «Claude 로그인 열기» 를 «' + d.name + '» 에서 눌러 로그인하면 끝', 'Press «Open Claude login» below on «' + d.name + '» and sign in') : d.svc ? K('«' + d.name + '» 의 Claude 로그인이 풀렸어요 — 아래 «🔗 이 컴퓨터 연결» 로 한 번 다시 붙이면 로그인까지 이어져요', 'Claude on «' + d.name + '» is signed out — «Connect this computer» once more and it walks through the login') : K('«' + d.name + '» 에 열린 Claude 로그인 창에서 로그인해 주세요', 'Sign in in the Claude login window opened on «' + d.name + '»'), login: d.loginUrl || null };
     if (fresh && d.stage === 'paired') return { cls: 'warn', v: K('🟡 연결됨 — 준비 중', '🟡 Connected — getting ready'), h: K('«' + d.name + '» 에서 저절로 준비하고 있어요 · 할 것 없음', 'Getting ready on «' + d.name + '» by itself · nothing to do') };
     var why = macWhy(d, m);
+    if (!d.stage && pw && pw.pairedAt && pw.dev === d.id && Date.now() - tt(pw.pairedAt) < 3 * 60000) return { cls: 'warn', v: K('✅ 맥이 연결함 — 맥이 알아서 준비하는 중', '✅ Mac connected — getting ready by itself'), h: K('할 것 없음 · 1분 안에 다음 단계가 여기 나와요', 'Nothing to do · the next step shows here within a minute') };
     if (!d.stage) return Date.now() - t(d.seenAt) < 3 * 60000 ? { cls: 'warn', v: K('🟡 연결됨 — 준비 중', '🟡 Connected — getting ready'), h: K('«' + d.name + '» 가 알아서 준비하고 있어요 · 할 것 없음', 'Getting ready on «' + d.name + '» by itself · nothing to do') }
-      : { cls: 'bad', v: K('⚪ 연결은 됐는데 맥 실행기가 상황판에 오지 않아요', '⚪ Paired, but the runner never came back'), h: why || K('아래 «🔗 이 컴퓨터 연결» 의 새 줄을 «' + d.name + '» 터미널에 한 번 붙여 넣어 주세요 — 이번 판은 못 오는 까닭을 이 칸에 보여 줘요', 'Paste the new line from «Reconnect this computer» below once on «' + d.name + '» — this version shows the reason here'), again: true };
+      : { cls: 'bad', v: K('❌ 맥이 연결은 했는데, 그 뒤 맥 신호가 상황판에 안 와요', '❌ The Mac paired, but nothing from it reaches the board since'), h: why || K('상황판 쪽 문제로 보고 고치는 중이에요 — 지금 __OWNER__ 님이 할 것은 없어요(필요하면 작업방이 따로 알려 드려요)', 'Being fixed on the board side — nothing to do for now (the session will tell you if needed)') };
     if (fresh && d.stage !== 'stopped') return { cls: 'ok', v: K('🟢 연결됨', '🟢 Connected'), h: K('«' + d.name + '» · 일 기다리는 중', '«' + d.name + '» · waiting for jobs') };
     if (why) return { cls: 'bad', v: K('⚪ 실행기가 상황판에 못 오는 중', '⚪ Runner cannot reach the board'), h: why, again: !d.svc };
     return { cls: 'bad', v: K('⚪ 실행기 꺼짐', '⚪ Runner off'), h: d.svc ? K('«' + d.name + '» 가 꺼졌거나 잠자기 중 — 켜면 저절로 다시 와요', '«' + d.name + '» is off or asleep — it comes back by itself when it wakes') : K('아래 «🔗 이 컴퓨터 연결» 로 한 번만 다시 붙이면, 그다음부터는 맥이 켜질 때 저절로 켜져요', 'Reconnect once with «Reconnect this computer» below — after that it starts by itself whenever the Mac is on'), again: !d.svc };
@@ -3115,6 +3123,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var big = el('div', null, ms.v + ' — ' + ms.h); big.style.cssText = 'font-size:14px;font-weight:700;padding:8px 10px;border-radius:8px;margin-bottom:6px;' + (ms.cls === 'ok' ? 'background:var(--green-bg, #e8f5e9);color:var(--green);' : ms.cls === 'warn' ? 'background:var(--amber-bg);color:var(--amber);' : ms.cls === 'bad' ? 'background:var(--red-bg, #fdecea);color:var(--red);' : 'background:var(--soft, rgba(127,127,127,.08));');
     if (macJustPaired) big.textContent = (ms.cls === 'ok' ? '' : '✅ «' + macJustPaired + '» ' + K('연결됐어요 · ', 'connected · ')) + big.textContent;
     box.appendChild(big);
+    var pwt = m.pairing && m.pairing.trace && (Date.now() - (Date.parse(m.pairing.traceAt || '') || 0) < 60 * 60000) ? m.pairing.trace : null;
+    if (pwt && pwt.length) {
+      var td = el('details'); td.open = ms.cls !== 'ok'; td.style.cssText = 'margin-bottom:6px;';
+      td.appendChild(el('summary', null, K('맥 창에서 일어난 일 (' + pwt.length + '줄)', 'What happened in the Mac window (' + pwt.length + ' lines)')));
+      var tl = el('div', null, pwt.slice(-12).join('\n')); tl.style.cssText = 'font-family:monospace;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);padding:4px 6px;';
+      td.appendChild(tl); box.appendChild(td);
+    }
     if (ms.login) {   // 그 컴퓨터의 Claude 로그인 주소 — 그 기기 주인에게만 옴 · 그 컴퓨터에서 눌러야 로그인이 그 컴퓨터로 돌아감
       var lg = el('a', 'btn', K('🔑 Claude 로그인 열기', '🔑 Open Claude login')); lg.href = ms.login; lg.target = '_blank'; lg.rel = 'noopener'; lg.style.cssText = 'display:inline-block;font-size:13px;padding:6px 12px;margin-bottom:6px;text-decoration:none;';
       box.appendChild(lg);
@@ -7395,16 +7410,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         xr2.appendChild(xi); xr2.appendChild(xk); xr2.appendChild(xc); xb.appendChild(xr2);
         stat.appendChild(xb);
       }
-      // 처음 설정 — 끝났으면 한 줄(다시 펼치기). 이미 쓰던 상황판(existing)은 보이지 않음
+      // 처음 설정 끝남 · 작업방 자동 점검 — 둘 다 상태 한 줄이라 가로 한 행에 같이(좁으면 접혀 내려감). 조치 목록만 펼치면 아래로
+      var mrow = el('div', 'meta-row'), mlist = null;
       if (data.setup && data.setup.done && data.setup.doneBy !== 'existing') {
-        // 네 번째 칸으로 두면 혼자 다음 줄에 떨어져 이름·시각·버튼이 세 줄로 쌓였다 → 아래 가로 한 줄(✔ 처음 설정 끝남 · 시각 ··· 버튼)
-        var su = el('div', 'setup-row');
-        var sl = el('span', 'setup-k', '✔ ' + K('처음 설정 끝남', 'Setup done'));
-        su.appendChild(sl);
-        if (data.setup.doneAt) su.appendChild(el('span', 'setup-t', fmt(Date.parse(data.setup.doneAt))));
+        var su = el('span', 'meta-g');
+        su.appendChild(el('span', 'setup-k', '✔ ' + K('처음 설정 끝남', 'Setup done')));
+        if (data.setup.doneAt) su.appendChild(el('span', 'meta-t', fmt(Date.parse(data.setup.doneAt))));
         var sb2 = el('button', 'lim-btn', setupShow ? K('접기', 'Hide') : K('처음 설정 보기', 'Show setup checklist'));
         sb2.onclick = function () { setupShow = !setupShow; renderAgain(); };
-        su.appendChild(sb2); stat.appendChild(su);
+        su.appendChild(sb2); mrow.appendChild(su);
       }
       // Claude 사용 한도 중 — 언제 풀리는지 · 풀리면 멈춘 방이 저절로 이어서
       if (data.limit) {
@@ -7425,10 +7439,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       // 작업방 자동 점검 — 5분마다 멈춘 방·보고하고도 안 놓는 방을 가려 원인을 적고 조치
       var dc = data.doctor;
       if (dc) {
-        var dw = el('div', 'doc');
-        var dr = el('div', 'lim-row');
-        dr.appendChild(el('span', 'doc-k', K('작업방 자동 점검', 'Automatic session check')));
-        dr.appendChild(el('span', 'lim-sub', (EN ? 'every ' + dc.every + ' min' : dc.every + '분마다')
+        var dg = el('span', 'meta-g');
+        dg.appendChild(el('span', 'doc-k', K('작업방 자동 점검', 'Automatic session check')));
+        dg.appendChild(el('span', 'meta-t', (EN ? 'every ' + dc.every + ' min' : dc.every + '분마다')
           + (dc.lastText ? K(' · 마지막 ' + dc.lastText, ' · last ' + dc.lastText) : '')
           + (dc.note ? ' · ' + dc.note : '')
           + K(' · 오늘 조치 ' + dc.today + '건', ' · ' + dc.today + ' action(s) today')));
@@ -7436,12 +7449,14 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         db.title = K('멈춘 것 같은 방·보고하고도 «일하는 중» 으로 남아 폴더를 잡은 방을 지금 찾아 조치', 'Find stalled sessions and finished sessions still holding the folder, and act now');
         db.disabled = !!dc.busy;
         db.onclick = function () { db.disabled = true; db.textContent = K('점검 중…', 'Checking…'); post('/api/doctor', {}).then(function (j) { toast(j.message || K('오류', 'Error')); load(); }).catch(function () { toast(K('연결 오류', 'Connection error')); db.disabled = false; }); };
-        dr.appendChild(db); dw.appendChild(dr);
+        dg.appendChild(db);
         if (dc.events && dc.events.length) {
-          var dd = el('details', 'doc-ev'); try { if (sessionStorage.getItem('board.docOpen') === '1') dd.open = true; } catch (_) {}
-          dd.addEventListener('toggle', function () { try { sessionStorage.setItem('board.docOpen', dd.open ? '1' : '0'); } catch (_) {} });
-          dd.appendChild(el('summary', null, K('최근 조치 ' + dc.events.length + '건 — 원인과 한 일', 'Recent ' + dc.events.length + ' action(s) — cause and action')));
-          var ul = el('ul');
+          // 조치 목록 — 같은 행의 작은 단추로 펼침(펼친 목록만 행 아래). 펼침 상태는 이 탭에서 기억
+          var dOpen = false; try { dOpen = sessionStorage.getItem('board.docOpen') === '1'; } catch (_) {}
+          var dt = el('button', 'lim-btn', (dOpen ? '▾ ' : '▸ ') + K('최근 조치 ' + dc.events.length + '건', 'Recent ' + dc.events.length + ' action(s)'));
+          dt.title = K('원인과 한 일 보기', 'Show cause and action');
+          dt.setAttribute('aria-expanded', dOpen ? 'true' : 'false');
+          var ul = el('ul', 'doc-ev'); ul.hidden = !dOpen;
           dc.events.forEach(function (e) {
             var li = el('li');
             li.appendChild(el('b', null, e.atText + ' · ' + (e.name || e.project || '')));
@@ -7449,10 +7464,17 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             li.appendChild(el('div', e.ok ? 'ok' : 'bad', K('한 일: ', 'Action: ') + (e.did || '')));
             ul.appendChild(li);
           });
-          dd.appendChild(ul); dw.appendChild(dd);
+          dt.onclick = function () {
+            ul.hidden = !ul.hidden; var o = !ul.hidden;
+            dt.textContent = (o ? '▾ ' : '▸ ') + K('최근 조치 ' + dc.events.length + '건', 'Recent ' + dc.events.length + ' action(s)');
+            dt.setAttribute('aria-expanded', o ? 'true' : 'false');
+            try { sessionStorage.setItem('board.docOpen', o ? '1' : '0'); } catch (_) {}
+          };
+          dg.appendChild(dt); mlist = ul;
         }
-        stat.appendChild(dw);
+        mrow.appendChild(dg);
       }
+      if (mrow.firstChild) { if (mlist) mrow.appendChild(mlist); stat.appendChild(mrow); }
     }
     if (data.ai && (data.ai.loggedIn === false || data.ai.login)) todo.insertBefore(aiLoginBox(data.ai), todo.firstChild);
     else if (data.ai && data.ai.loggedIn && aiOkAt && Date.now() - aiOkAt < 60000) {   // 연결 직후 1분 — 무엇이 바뀌었는지 보이게

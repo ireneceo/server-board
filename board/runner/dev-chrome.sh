@@ -32,25 +32,47 @@ URL="${URL%/}"
 DIR="$ROOT/$(printf '%s' "$URL" | sed 's#^[a-z]*://##; s#[^A-Za-z0-9.-]#_#g')"; mkdir -p "$DIR"
 LOG="$DIR/dev-chrome.log"; [ -d "$HOME/Library/Logs" ] && LOG="$HOME/Library/Logs/dev-chrome.log"
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
-say() { [ $SVC = 1 ] && log "$*" || echo "$*"; }
+say() { if [ $SVC = 1 ]; then log "$*"; else echo "$*"; [ -n "$*" ] && trace "$*"; fi; }
 ping_name() { curl -fsS --max-time 15 "$URL/api/ping" 2>/dev/null | sed -n 's/.*"serverName":"\([^"]*\)".*/\1/p'; }
-post() {   # post <경로> <JSON 본문 파일> — 열쇠는 머리글 파일로(명령 줄·ps 에 안 보이게)
-  curl -sS --max-time 30 -X POST -H 'Content-Type: application/json' ${AUTH:+-H @"$AUTH"} --data-binary @"$2" "$URL$1"
+post() {   # post <경로> <JSON 본문 파일> — 열쇠는 머리글 파일로(명령 줄·ps 에 안 보이게) + 몸통 key 로도(머리글이 안 닿는 맥 대비 · 12-11)
+  local f="$2" k=""
+  [ -n "$AUTH" ] && [ -f "$AUTH" ] && k="$(sed -n 's/^Authorization: Bearer //p' "$AUTH" | tr -cd 'A-Za-z0-9_-')"
+  if [ -n "$k" ]; then
+    local b; b="$(cat "$2")"; f="$2.k"
+    case "$b" in '{}') printf '{"key":"%s"}' "$k" > "$f" ;; '{'*) printf '{"key":"%s",%s' "$k" "${b#\{}" > "$f" ;; *) cp "$2" "$f" ;; esac
+  fi
+  curl -sS --max-time 30 -X POST -H 'Content-Type: application/json' ${AUTH:+-H @"$AUTH"} --data-binary @"$f" "$URL$1"
+  local rc=$?; [ "$f" != "$2" ] && rm -f "$f"; return $rc
+}
+# 연결하던 창의 진행 글 — 연결 코드로 상황판 💻 칸에(열쇠 머리글 없이 · 그 창에서 무슨 일이 나는지 터미널을 안 봐도 보이게 · 12-11)
+trace() {
+  [ -n "$PAIR" ] || return 0
+  printf '{"code":"%s","line":"%s"}' "$(printf '%s' "$PAIR" | tr -cd 'A-Za-z0-9-')" "$(jstr "$(date '+%H:%M:%S') $*" 300)" > "$DIR/tr.json" 2>/dev/null || return 0
+  curl -s --max-time 10 -X POST -H 'Content-Type: application/json' --data-binary @"$DIR/tr.json" "$URL/api/runner/trace" >/dev/null 2>&1; rm -f "$DIR/tr.json"
 }
 jstr() { printf '%s' "$1" | tr -d '\000-\037"\\' | cut -c1-"${2:-300}"; }
 AUTH=""
 if [ -n "$PAIR" ]; then
-  name="$(ping_name)"; [ -z "$name" ] && { echo "상황판($URL)에 닿지 않아요 — 상황판 접속 통로가 켜져 있는지 보세요"; exit 1; }
+  # 붙여 넣은 창이 어디서 끝나든 상황판에 남김(12-11 — 연결 뒤 아무것도 안 닿던 까닭을 보려고)
+  trap 'rc=$?; trace "창이 끝남(끝 코드 $rc)"' EXIT
+  trap 'trace "창이 닫힘/끊김(신호)"; exit 129' HUP INT TERM
+  trace "시작 · $(uname -sr 2>/dev/null) · bash $BASH_VERSION · $(curl --version 2>/dev/null | head -1 | cut -c1-40) · LANG=${LANG:-} · claude=$(command -v claude >/dev/null 2>&1 && echo 있음 || echo 없음)"
+  name="$(ping_name)"; [ -z "$name" ] && { trace "상황판 이름 확인 실패"; echo "상황판($URL)에 닿지 않아요 — 상황판 접속 통로가 켜져 있는지 보세요"; exit 1; }
   host="$(hostname 2>/dev/null | cut -c1-30)"
   printf '{"code":"%s","name":"%s"}' "$(printf '%s' "$PAIR" | tr -cd 'A-Za-z0-9-')" "$(printf '%s' "$host" | tr -cd 'A-Za-z0-9 ._-')" > "$DIR/pair.json"
-  out="$(post /api/runner/pair "$DIR/pair.json")"; rm -f "$DIR/pair.json"
-  key="$(printf '%s\n' "$out" | sed -n 's/^KEY //p')"
-  [ -z "$key" ] && { echo "연결 못 함: $out"; exit 1; }
+  key=""; for w in 0 3 8; do   # 답이 못 오면 같은 코드로 다시 물음 — 상황판이 3분 안엔 같은 열쇠를 다시 줌(12-11)
+    sleep "$w"; out="$(post /api/runner/pair "$DIR/pair.json" 2>&1)"; prc=$?
+    key="$(printf '%s\n' "$out" | sed -n 's/^KEY //p' | tr -d '\r')"; [ -n "$key" ] && break
+    trace "연결 답 못 받음(curl $prc): $(printf '%s' "$out" | tr '\n' ' ' | head -c 160)"
+    case "$out" in ERR*) break ;; esac
+  done; rm -f "$DIR/pair.json"
+  [ -z "$key" ] && { trace "연결 답에서 열쇠를 못 읽음: $(printf '%s' "$out" | tr '\n' ' ' | head -c 200)"; echo "연결 못 함: $out"; exit 1; }
   printf 'Authorization: Bearer %s\n' "$key" > "$DIR/auth"; chmod 600 "$DIR/auth"
   printf '%s\n' "$name" > "$DIR/server"; printf '%s\n' "$URL" > "$ROOT/default"
   echo "✅ 이 컴퓨터를 상황판 «$name» 에 연결했어요 ($(printf '%s\n' "$out" | sed -n 's/^WHO //p'))"
   echo "   «✅ 다 됐어요» 가 나올 때까지 이 창을 열어 두세요(1~3분) — 그다음은 상황판 💻 칸만 보면 돼요."
   log "paired $URL"
+  trace "연결함(열쇠 받음 · $(wc -c < "$DIR/auth" | tr -d ' ')바이트)"
 fi
 # 못 보낸 까닭 — 이 컴퓨터에 몇 줄 모아 두었다가 다음에 닿는 알림에 실어 상황판 💻 칸에 보임(터미널을 보게 하지 않음 · 12-11 )
 errnote() { { echo "$(date '+%H:%M') $*" | tr -d '\000-\037"\\' | cut -c1-160; } >> "$DIR/errs"; tail -n 6 "$DIR/errs" > "$DIR/errs.t" 2>/dev/null && mv "$DIR/errs.t" "$DIR/errs"; log "ERR $*"; }
@@ -59,14 +81,15 @@ hello() {   # hello <단계> [로그인 주소|메모] — 상황판 💻 칸에
   local sv=false; [ $SVC = 1 ] && sv=true
   local er=""; [ -s "$DIR/errs" ] && er="$(tr '\n' '|' < "$DIR/errs")"
   printf '{"stage":"%s","svc":%s,"url":"%s","note":"%s","errs":"%s"}' "$1" "$sv" "$(jstr "${2:-}" 1600)" "$(jstr "${3:-}" 300)" "$(jstr "$er" 1000)" > "$DIR/hello.json"
-  local a; a="$(AUTH="$DIR/auth" post /api/runner/hello "$DIR/hello.json" 2>&1)"; rm -f "$DIR/hello.json"
+  local a; a="$(AUTH="$DIR/auth" post /api/runner/hello "$DIR/hello.json" 2>&1)"; local hrc=$?; rm -f "$DIR/hello.json"
   case "$a" in
     OK*) rm -f "$DIR/errs"; return 0 ;;
-    *) errnote "알림($1) 실패: $(printf '%s' "$a" | tr '\n' ' ' | head -c 120)"; [ $SVC = 0 ] && echo "⚠ 상황판에 알리지 못했어요($1): $(printf '%s' "$a" | head -c 200)"; return 1 ;;   # 조용히 넘기지 않음
+    *) errnote "알림($1) 실패(curl $hrc): $(printf '%s' "$a" | tr '\n' ' ' | head -c 120)"; trace "알림($1) 실패 curl=$hrc 답=$(printf '%s' "$a" | tr '\n' ' ' | head -c 150)"; [ $SVC = 0 ] && echo "⚠ 상황판에 알리지 못했어요($1): $(printf '%s' "$a" | head -c 200)"; return 1 ;;   # 조용히 넘기지 않음
   esac
 }
 if [ -n "$PAIR" ]; then   # 받은 열쇠로 바로 한 번 닿아 보기 — 안 닿으면 몇 번 더(12-11 맥: 연결 직후 알림이 한 번도 안 닿았음)
   ok=0; for w in 0 2 5 10; do sleep "$w"; hello paired && { ok=1; break; }; done
+  [ $ok = 1 ] && trace "열쇠로 상황판에 닿음" || trace "열쇠로 4번 다 못 닿음"
   [ $ok = 1 ] && echo "   상황판에 닿는 것까지 확인했어요." || echo "   ⚠ 연결은 됐는데 받은 열쇠로 상황판에 닿지 않아요 — 계속 시도하고, 닿으면 까닭을 상황판 💻 칸에 보여요."
 fi
 if [ ! -f "$DIR/auth" ]; then
@@ -105,9 +128,9 @@ PLIST
 MAC=0; [ "$(uname -s)" = "Darwin" ] && [ $ONCE = 0 ] && MAC=1
 SVCOK=0
 if [ $SVC = 0 ]; then
-  echo $$ > "$DIR/fg.pid"; trap 'rm -f "$DIR/fg.pid"' EXIT
+  echo $$ > "$DIR/fg.pid"; trap 'rc=$?; rm -f "$DIR/fg.pid"; trace "창 끝남(끝 코드 $rc)"' EXIT
   if [ $MAC = 1 ]; then
-    if svc_install; then SVCOK=1; log "service installed (early)"; else errnote "맥 백그라운드 서비스를 켜지 못함(launchctl) — 이 창에서 돎"; fi
+    if svc_install; then SVCOK=1; log "service installed (early)"; trace "맥 백그라운드 서비스 켬"; else trace "맥 백그라운드 서비스 못 켬";  errnote "맥 백그라운드 서비스를 켜지 못함(launchctl) — 이 창에서 돎"; fi
   fi
 else
   # 서비스: 붙여 넣은 창이 아직 일하는 중이면 끝날 때까지 조용히 기다림(같은 일을 두 곳에서 하지 않게)
@@ -125,7 +148,7 @@ if ! command -v claude >/dev/null 2>&1; then
   fi
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH"; export PATH ;; esac
   command -v claude >/dev/null 2>&1 || { hello install-fail "" "깔았는데 claude 명령을 못 찾아요"; say "❌ 깔았는데 claude 명령을 못 찾아요"; [ $SVC = 1 ] && sleep 600; exit 1; }
-  say "✅ Claude Code 를 깔았어요"
+  say "✅ Claude Code 를 깔았어요"; trace "Claude Code 깔음"
 fi
 logged_in() { claude auth status </dev/null 2>/dev/null | grep -q '"loggedIn": *true'; }
 if ! logged_in; then
@@ -150,7 +173,7 @@ if ! logged_in; then
     done
     kill "$lp" 2>/dev/null; wait "$lp" 2>/dev/null; rm -f "$DIR/login.txt"
     logged_in || { hello need-login; say "❌ 로그인이 끝나지 않았어요 — 상황판 💻 칸 «🔑 Claude 로그인 열기» 로 다시 해 주세요"; exit 1; }
-    say "✅ 로그인했어요"
+    say "✅ 로그인했어요"; trace "Claude 로그인함"
   fi
 fi
 
@@ -163,7 +186,7 @@ if [ $SVC = 0 ] && [ $SVCOK = 1 ]; then
   echo "    상황판 💻 칸이 «🟢 연결됨» 으로 바뀌어요(1분 안)"
   echo "    맥이 켜질 때마다 저절로 켜지고, 크롬만 켜 두면 돼요"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  log "foreground done — service takes over"; exit 0
+  log "foreground done — service takes over"; trace "창 끝 — 서비스가 이어받음"; exit 0
 fi
 [ $MAC = 1 ] && [ $SVC = 0 ] && echo "(백그라운드로 켜지 못해 이 창에서 돌아요 — 창을 닫지 마세요)"
 

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.56] - 2026-12-11
+- «💻 My computer Chrome»: if the pairing reply is lost on the way to the computer, the runner asks again with the same code and the board hands back the same key (within 3 minutes) — before, the board showed «paired» while the computer had no key and gave up.
+- «💻 My computer Chrome»: the pasted line now reports each step back to the board with its pairing code (shown in the 💻 box as «What happened in the Mac window»), and the runner also sends its key in the request body, for Macs where the key header never arrives. The «paired but nothing since» state no longer tells you to paste again.
+- «💻 My computer Chrome» tracks the pairing itself: after «Connect this computer» the box shows «⏳ waiting for the paste on the Mac (n min left)» with the three keystrokes, then «✅ Mac connected», or «⚠ the line never ran — the code expired unused» / «❌ the board refused the code», so nobody has to guess or read the terminal.
+- Top status box is shorter: «✔ Setup done» and «Automatic session check» now share one row (wrapping on narrow screens), and «Recent n action(s)» is a small toggle button in that row — only the opened list drops below.
+
 ## [0.6.55] - 2026-12-11
 - **Authors shown everywhere** — questions and owner to-do cards show the session that posted them *and* who added that session («from session «X» (added by __OWNER__)»); queued tasks show who added them (a person, a team member, an AI session, or the board itself — button tasks like restore/backup/fix are stamped with the person who pressed); a session started by another AI session names that session; scout sessions show whose task they scout. In a session's conversation, bubbles carry the real author: team members' replies show their name («(member)»), the first instruction shows who added the session, and replies sent from the board use the answering person's name instead of always «__OWNER__».
 - **«💻 My computer Chrome» no longer breaks after reconnecting** — on a Mac the background service is installed right after pairing (closing the window early no longer leaves it half-done; the service carries on with install, login and jobs). A runner that gets «GONE» only deletes its key if the key is still the one it started with, so an older runner can no longer wipe the key a reconnect just wrote. Every refused runner request is now logged, and the 💻 box shows the reason (the board's refusal, or the failures the runner kept and sent on its next contact) instead of asking for the last lines of the Mac terminal.

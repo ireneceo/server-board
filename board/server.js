@@ -2659,6 +2659,9 @@ function runnerJobText(j) {
 const RUNNER_AI_DAY = 10;   // AI 방이 팀원 한 사람 컴퓨터로 올리는 하루 상한 (Fable ⑦)
 const runnerNoted = new Map();
 const runnerRefusals = [];
+const runnerPairWatch = new Map();
+const runnerTraceCodes = new Map();
+const runnerPairReplay = new Map();   // sha(연결 코드) → { key, id, user, reply, exp } — 3분 · 연결 답을 못 받은 맥이 다시 물으면 같은 열쇠   // sha(연결 코드) → { user, exp } — 코드를 쓴 뒤에도 40분 동안 맥 창 진행 글을 받음
 function runnerNote(why, url, via, dev) {
   runnerRefusals.unshift({ why, url, via, dev: dev || null, at: new Date().toISOString() }); runnerRefusals.length = Math.min(runnerRefusals.length, 20);
   const k = why + url + via, now = Date.now(); if ((runnerNoted.get(k) || 0) > now - 300e3) return; runnerNoted.set(k, now); writeLog({ action: 'runner-refused', why, url, via, dev: dev || undefined });
@@ -2675,22 +2678,41 @@ async function runnerMachine(req, res, url) {
   let body; try { body = await readBody(req); } catch (e) { runnerNote('body:' + String(e && e.message || e).slice(0, 40), url, sock.kind); return txt(400, 'ERR body'); }
   if (!body || typeof body !== 'object') body = {};
   if (url === '/api/runner/pair') {
+    const rp = runnerPairReplay.get(runnerKeys.sha(String(body.code || '').trim().toUpperCase()));
+    if (rp && rp.exp > Date.now() && runnerKeys.check(rp.key) && runnerPathOk(sock, personOf(rp.user) || {}, tsl)) {
+      writeLog({ action: 'runner-pair-again', target: rp.user, dev: rp.id, via: sock.kind });
+      return txt(200, rp.reply);
+    }
     const pk = runnerKeys.peekPair(body.code), p = pk && personOf(pk.user);
     if (!p || !runnerMay(p) || !runnerPathOk(sock, p, tsl)) {
       if (pk) runnerKeys.usePair(body.code, '');   // 길이 틀리면 코드도 태움(한 번)
       runnerFail(sid); writeLog({ action: 'runner-pair-fail', via: sock.kind, why: !pk ? 'code' : 'path' });
+      if (pk) { const w = runnerPairWatch.get(pk.user); if (w) w.fail = { why: 'path:' + sock.kind, at: new Date().toISOString() }; }
+      else for (const w of runnerPairWatch.values()) if (!w.pairedAt && Date.parse(w.until) > Date.now() - 600e3) w.fail = { why: 'code', at: new Date().toISOString() };
       return txt(403, K('ERR 연결 코드가 틀렸거나 지났어요, 또는 이 사람의 상황판 통로가 아니에요 — 상황판 💻 칸에서 새 코드를', 'ERR wrong or expired code, or not this person\'s board connection — get a new code in the 💻 box'));
     }
     const r = runnerKeys.usePair(body.code, body.name);
     if (r.error === 'max') return txt(409, K('ERR 기기는 사람당 ' + runnerKeys.MAX_PER_USER + '개까지 — 상황판 💻 칸에서 안 쓰는 기기를 끊고 다시', 'ERR up to ' + runnerKeys.MAX_PER_USER + ' devices per person — remove one in the 💻 box'));
     if (r.error) { runnerFail(sid); return txt(403, 'ERR code'); }
     writeLog({ action: 'runner-pair', target: p.user, dev: r.id, via: sock.kind });
+    runnerPairWatch.set(p.user, Object.assign(runnerPairWatch.get(p.user) || {}, { pairedAt: new Date().toISOString(), dev: r.id, fail: null }));
+    const reply = 'KEY ' + r.key + '\nWHO ' + String(p.name).replace(/[\r\n]/g, ' ') + '\n';
+    runnerPairReplay.set(runnerKeys.sha(String(body.code || '').trim().toUpperCase()), { key: r.key, id: r.id, user: p.user, reply, exp: Date.now() + 180e3 });
+    for (const [k, v] of runnerPairReplay) if (v.exp < Date.now()) runnerPairReplay.delete(k);
+    { const t0 = Date.now(); res.on('close', () => { if (!res.writableFinished) writeLog({ action: 'runner-pair-lost', dev: r.id, ms: Date.now() - t0 }); }); }
     if (p.role !== 'owner') addNotice({ kind: 'info', title: K('💻 ' + p.name + ' 님이 컴퓨터를 연결했어요', '💻 ' + p.name + ' connected a computer'), body: K('내 컴퓨터 크롬 — 상황판 💻 칸에서 끊을 수 있어요', 'Computer Chrome — remove it in the 💻 box') });
     cache.at = 0;
-    return txt(200, 'KEY ' + r.key + '\nWHO ' + String(p.name).replace(/[\r\n]/g, ' ') + '\n');
+    return txt(200, reply);
+  }
+  if (url === '/api/runner/trace') {
+    const tc = runnerTraceCodes.get(runnerKeys.sha(String(body.code || '').trim().toUpperCase()));
+    if (!tc || tc.exp < Date.now()) { runnerFail(sid); runnerNote('trace-code', url, sock.kind); return txt(403, 'ERR code'); }
+    const w = runnerPairWatch.get(tc.user) || {}; w.trace = (w.trace || []).concat(String(body.line || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 300)).slice(-40); w.traceAt = new Date().toISOString(); runnerPairWatch.set(tc.user, w);
+    writeLog({ action: 'runner-trace', target: tc.user, via: sock.kind, line: String(body.line || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200) }); cache.at = 0;
+    return txt(200, 'OK\n');
   }
   const m = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/);
-  const rec = m && runnerKeys.check(m[1]);
+  const rec = (m && runnerKeys.check(m[1])) || (body.key ? runnerKeys.check(body.key) : null);
   if (!rec) { runnerFail(sid); runnerNote(m ? 'old-key' : 'no-key', url, sock.kind); return txt(401, m ? 'GONE\n' : 'ERR key'); }
   if (runnerLimited(sid + ':' + rec.id)) return runnerNote('limited', url, sock.kind, rec.id), txt(429, K('ERR 1분에 너무 많이 틀렸어요 — 잠시 뒤 다시', 'ERR too many failures — retry in a minute'));
   const p = personOf(rec.user);
@@ -2748,7 +2770,7 @@ function runnerView(st, who) {
   const own = isOwner(who);
   const v = macJobView(st, own ? null : who.user);
   const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user, stage: ((st.runnerStage || {})[d.id] || {}).stage || null, stageAt: ((st.runnerStage || {})[d.id] || {}).at || null, svc: !!((st.runnerStage || {})[d.id] || {}).svc, note: ((st.runnerStage || {})[d.id] || {}).note || null, errs: ((st.runnerStage || {})[d.id] || {}).errs || null, refused: (runnerRefusals.find((r) => r.dev === d.id) || null), loginUrl: d.user === who.user ? ((st.runnerStage || {})[d.id] || {}).url || null : null }));
-  return Object.assign(v, { on: true, me: who.user, devices: devs, refusedAny: own ? runnerRefusals.find((r) => !r.dev) || null : null, seenAt: (st.runnerSeen || {})[who.user] || (own ? (st.macRunner || {}).seenAt || null : null), memberRunner: !!TEAM.memberRunner, maxDevices: runnerKeys.MAX_PER_USER });
+  return Object.assign(v, { on: true, me: who.user, devices: devs, pairing: runnerPairWatch.get(who.user) || null, refusedAny: own ? runnerRefusals.find((r) => !r.dev) || null : null, seenAt: (st.runnerSeen || {})[who.user] || (own ? (st.macRunner || {}).seenAt || null : null), memberRunner: !!TEAM.memberRunner, maxDevices: runnerKeys.MAX_PER_USER });
 }
 const macScrub = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').replace(/\b(sk|pk|rk|whsec|ghp|gho|xox[abp])[-_][A-Za-z0-9_\-]{8,}/g, '‹가림›').replace(/[A-Za-z0-9_\-+/=]{40,}/g, '‹가림›').slice(0, 4000);
 const AUDIT_KINDS = ['clean', 'code', 'server'];
@@ -8190,6 +8212,9 @@ async function handleAction(req, res, url, who) {
     const hp = (hh.match(/^(?:localhost|127\.0\.0\.1):(\d{2,5})$/) || [])[1];   // 그 사람이 여는 주소 그대로(다른 로컬 포트로 통로를 연 팀원 — Fable 완료 검증 참고)
     const base = tsHost && hh === tsHost ? 'https://' + tsHost : 'http://localhost:' + (hp || PORT);
     writeLog({ action: 'runner-code', target: me });
+    runnerPairWatch.set(me, { at: new Date().toISOString(), until: pc.until });
+    for (const [h, t] of runnerTraceCodes) if (t.exp < Date.now()) runnerTraceCodes.delete(h);
+    runnerTraceCodes.set(runnerKeys.sha(pc.code), { user: me, exp: Date.now() + 40 * 60e3 });
     return send(res, 200, { ok: true, code: pc.code, until: pc.until, base,
       sh: 'curl -fsSL ' + base + '/runner/dev-chrome.sh -o ~/dev-chrome && bash ~/dev-chrome --url ' + base + ' --pair ' + pc.code,
       ps: 'irm ' + base + '/runner/dev-chrome.ps1 -OutFile $HOME\\dev-chrome.ps1; powershell -ExecutionPolicy Bypass -File $HOME\\dev-chrome.ps1 -Url ' + base + ' -Pair ' + pc.code });
@@ -9834,7 +9859,7 @@ async function serveReq(req, res, who) {
       return await gate.handle(req, res, url, req.socket._sock || sockOf(req), gb);
     }
     // 💻 내 컴퓨터 실행기 — 쿠키 없이 기기 열쇠 + 들어온 길로 (로그인 401·Origin 검사 앞 · Fable ⑥)
-    if (url === '/api/runner/pair' || url === '/api/runner/next' || url === '/api/runner/done' || url === '/api/runner/hello') { if (who.role === 'agent' || who.role === 'system') { /* 기기 열쇠를 든 요청만 💻 칸에 — 작업방 AI 의 시험 호출이 «맥 까닭» 으로 보이지 않게 */ const bk = runnerKeys.check((String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/) || [])[1]); if (bk) runnerNote('seen-as-' + who.role, url, who.via, bk.id); else writeLog({ action: 'runner-refused', why: 'from-' + who.role, url }); res.writeHead(403); return res.end('ERR'); } return await runnerMachine(req, res, url); }
+    if (url === '/api/runner/pair' || url === '/api/runner/next' || url === '/api/runner/done' || url === '/api/runner/hello' || url === '/api/runner/trace') { if (who.role === 'agent' || who.role === 'system') { /* 기기 열쇠를 든 요청만 💻 칸에 — 작업방 AI 의 시험 호출이 «맥 까닭» 으로 보이지 않게 */ const bk = runnerKeys.check((String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/) || [])[1]); if (bk) runnerNote('seen-as-' + who.role, url, who.via, bk.id); else writeLog({ action: 'runner-refused', why: 'from-' + who.role, url }); res.writeHead(403); return res.end('ERR'); } return await runnerMachine(req, res, url); }
     { const rf = req.method === 'GET' && url.match(/^\/runner\/(dev-chrome\.(?:sh|ps1))$/); if (rf) return runnerFileServe(res, rf[1]); }
     if (url.startsWith('/api/auth/')) return await handleAuth(req, res, url, who);
     if (who.role === 'anon') {

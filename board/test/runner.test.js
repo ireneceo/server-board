@@ -58,7 +58,9 @@ test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async ()
     const m1r = await run('/api/runner/pair', { code: c, name: 'mac' }, 'other:mem');   // AI 길에서 거절된 코드는 타지 않음 — 본인이 쓸 수 있음
     const m1 = { r: m1r, key: (m1r.text.match(/^KEY (\S+)/m) || [])[1] };
     assert.equal(m1.r.code, 200, m1.r.text); assert.ok(m1.key);
-    assert.equal((await run('/api/runner/pair', { code: c, name: 'x' }, 'other:mem')).code, 403, '코드 다시 쓰기');
+    { const again = await run('/api/runner/pair', { code: c, name: 'x' }, 'other:mem');   // 답을 못 받은 맥이 3분 안에 다시 물음 → 같은 열쇠(새 기기 아님)
+      assert.equal(again.code, 200, again.text); assert.equal((again.text.match(/^KEY (\S+)/m) || [])[1], m1.key, '같은 열쇠');
+      assert.equal((await run('/api/runner/pair', { code: c, name: 'x' }, 'other:rev')).code, 403, '남의 통로로는 다시 받기도 못 함'); }
     // 사람당 3개
     await pair('mem', 'other:mem'); await pair('mem', 'other:mem');
     assert.equal((await pair('mem', 'other:mem')).r.code, 409, '4번째 기기 거절');
@@ -199,6 +201,16 @@ test('실행기 단계 알림(hello) — 상황판 💻 칸이 연결됨·설치
     assert.deepEqual(board.loadState().runnerStage[dev.id].errs, ['11:17 알림(paired) 실패: ERR boom', '11:18 상황판에 닿지 않음']);
     await run('/api/runner/next', {}, 'other:rev', key);
     assert.equal(board.loadState().runnerStage[dev.id].errs.length, 2, '일 받기 뒤에도 까닭은 1시간 남음');
+    // 열쇠를 몸통(key)으로 — 머리글이 안 닿는 맥 대비
+    assert.equal((await run('/api/runner/hello', { stage: 'ready', key }, 'other:rev')).text, 'OK\n', '몸통 열쇠');
+    assert.equal((await run('/api/runner/hello', { stage: 'ready', key: 'rk_' + 'z'.repeat(43) }, 'other:rev')).code, 401, '틀린 몸통 열쇠');
+    // 맥 창 진행 글 — 연결 코드로만 · 💻 칸(pairing.trace)에
+    { const cr = await call('POST', '/api/runner/code', {}, { 'x-test-sock': 'terminal', origin: 'http://localhost:8800' });
+      const code = JSON.parse(cr.text).code; assert.ok(code, cr.text);
+      assert.equal((await run('/api/runner/trace', { code, line: '12:00 연결함\u0007' }, 'tunnel')).text, 'OK\n');
+      assert.equal((await run('/api/runner/trace', { code: 'ZZZZ-ZZZZ', line: 'x' }, 'tunnel')).code, 403, '모르는 코드');
+      const pv = board.runnerView(board.loadState(), Object.assign({}, owner, { user: board.OWNER_ID })).pairing;
+      assert.deepEqual(pv.trace, ['12:00 연결함 ']); }
     const v = board.scopeBoard({ mac: board.runnerView(board.loadState(), board.personOf('rev')), rooms: [] }, Object.assign(board.personOf('rev'), { via: 'tunnel' }));
     assert.equal(v.mac.devices.find((d) => d.id === dev.id).stage, 'ready');
     await run('/api/runner/hello', { stage: 'need-login', url: 'https://evil.test/x' }, 'other:rev', key);
