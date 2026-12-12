@@ -942,7 +942,7 @@
       <textarea id="cs-sum" rows="5"></textarea>
       <div class="cs-act"><button type="button" class="btn primary" id="cs-sum-go"><!--ko-->대기열에 넣기<!--/ko--><!--en-->Add to queue<!--/en--></button><button type="button" class="btn" id="cs-sum-last"><!--ko-->마지막 답 가져오기<!--/ko--><!--en-->Use last answer<!--/en--></button><button type="button" class="btn" id="cs-sum-x"><!--ko-->취소<!--/ko--><!--en-->Cancel<!--/en--></button></div>
     </div>
-    <small class="cs-note"><!--ko-->읽기만 하는 상의 창이에요 — 코드·작업기록을 읽고 바로 답하지만 고치거나 명령을 실행하지 않아요(비밀 파일도 안 읽음). 고칠 일은 «이 상의로 일 시키기». 📎 로 사진·파일을 붙일 수 있어요(캡처는 입력칸에 붙여 넣기) — 일로 넘기면 첨부도 같이 가고, 임시 보관이라 7일 뒤 저절로 지워져요. 20분 말이 없으면 쉬고, 다시 열면 이어서 대화합니다. 터미널에서는 메뉴 «c».<!--/ko--><!--en-->A read-only chat — it reads code and notes and answers right away, but never edits or runs commands (no secret files either). For changes use «Give this as a task». Attach photos or files with 📎 (paste screenshots into the box) — they go along with a task and are deleted automatically after 7 days. It rests after 20 idle minutes and continues when reopened. In the terminal: menu «c».<!--/en--></small>
+    <small class="cs-note"><!--ko-->읽기만 하는 상의 창이에요 — 코드·작업기록을 읽고 바로 답하지만 고치거나 명령을 실행하지 않아요(비밀 파일도 안 읽음). 고칠 일은 «이 상의로 일 시키기». 📎 로 사진·파일을 붙일 수 있어요(캡처는 입력칸에 붙여 넣기) — 일로 넘기면 첨부도 같이 가고, 임시 보관이라 7일 뒤 저절로 지워져요. 솔루션마다 따로 대화가 이어져요 — 켜 두는 창은 메모리 때문에 2개까지라, 다른 솔루션을 고르면 가장 오래 말 없던 창이 저절로 쉬어요(다시 고르면 이어서). 20분 말이 없어도 쉬고, 다시 열면 이어서 대화합니다. 터미널에서는 메뉴 «c».<!--/ko--><!--en-->A read-only chat — it reads code and notes and answers right away, but never edits or runs commands (no secret files either). For changes use «Give this as a task». Attach photos or files with 📎 (paste screenshots into the box) — they go along with a task and are deleted automatically after 7 days. Each project keeps its own conversation — only 2 stay running (memory), so picking another project rests the longest-idle one (pick it again to continue). It also rests after 20 idle minutes and continues when reopened. In the terminal: menu «c».<!--/en--></small>
   </div>
   <!-- ⚙ 팀·권한 — 서버 계정별 역할·최종 컨펌자 승인·배포 확인 -->
   <div class="langbox teambox" id="teambox" hidden>
@@ -2565,8 +2565,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (!keys.length) return;
     pb.className = 'pausebar';
     var GW = { deploy: K('배포', 'deploy'), check: K('정기 점검', 'scheduled check'), devdone: K('개발완료', 'dev done') };
-    var names = keys.map(function (k) { return (k === 'all' ? K('모든 솔루션', 'All projects') : ((data.projects.find(function (p) { return p.key === k; }) || {}).name || k))
-      + (P[k] && P[k].gate ? (EN ? ' (for ' + GW[P[k].gate] + ' — restarts by itself when it finishes)' : '(' + GW[P[k].gate] + ' 때문 — 끝나면 저절로 다시 시작)') : ''); });
+    var pname = function (k) { return (data.projects.find(function (p) { return p.key === k; }) || {}).name || k; };
+    var gateWhy = function (g) { return g.gate === 'memhold' ? (g.for ? K(pname(g.for) + ' 배포 동안 메모리 비움', 'memory kept free while ' + pname(g.for) + ' deploys') : K('다른 솔루션 배포 동안 메모리 비움', 'memory kept free during another deploy')) : (GW[g.gate] || K('자동 일시정지', 'automatic pause')); };
+    var names = keys.map(function (k) { return (k === 'all' ? K('모든 솔루션', 'All projects') : pname(k))
+      + (P[k] && P[k].gate ? (EN ? ' (for ' + gateWhy(P[k]) + ' — restarts by itself when it finishes)' : '(' + gateWhy(P[k]) + ' 때문 — 끝나면 저절로 다시 시작)') : ''); });
     var at = keys.map(function (k) { return P[k].at; }).sort()[0];
     if (M) {
       pb.className = 'pausebar';
@@ -3297,6 +3299,71 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (OWN_NOW) w.appendChild(browseAutoDoneChk());
     return w;
   }
+  function browseMorning(data) {
+    if (!data || !data.browse) return null;
+    var since = Math.max(Date.now() - 864e5, data.browseSeenAt ? Date.parse(data.browseSeenAt) : 0);
+    var nameOf = function (sid) {
+      var r = (data.rooms || []).filter(function (x) { return x.sessionId === sid; })[0] || (Array.isArray(data.completed) ? data.completed : []).filter(function (x) { return x.sessionId === sid; })[0];
+      return r ? (r.name || r.id) : sid.slice(0, 8);
+    };
+    var items = [], c = { n: 0, pass: 0, prob: 0, human: 0, cut: 0 };
+    Object.keys(data.browse).forEach(function (k) {
+      var b = data.browse[k]; if (!b || !b.autoRun) return;
+      if (b.cut && !b.settledAt && Date.parse(b.at) > since) { c.cut++; return; }   // 45분에 멈춰 결과 없음
+      if (!b.settledAt || Date.parse(b.settledAt) <= since) return;
+      c.n++; var t = b.tally || {};
+      if (t.problem) c.prob++; else if (!t.unseen && t.pass >= t.of) c.pass++;
+      var hu = (b.human || []).length || (t.unseen || 0); c.human += hu;
+      items.push({ k: k, b: b, hu: hu });
+    });
+    if (!c.n && !c.cut) return null;
+    var w = el('div', 'browse-morning'); w.setAttribute('role', 'status');
+    w.style.cssText = 'margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13px;display:flex;flex-direction:column;gap:4px;';
+    var head = el('div'); head.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;';
+    var night = new Date().getHours() < 12;
+    head.appendChild(el('b', null, (night ? K('🤖 밤새 AI 테스트 ', '🤖 Overnight AI tests ') : K('🤖 AI 자동 테스트 ', '🤖 Automatic AI tests ')) + c.n + K('건', '')));
+    head.appendChild(el('span', null, [K('✅ 통과 ', '✅ passed ') + c.pass, K('❌ 문제 ', '❌ problems ') + c.prob, K('👤 사람이 볼 것 ', '👤 for a person ') + c.human].concat(c.cut ? [K('⏱ 시간 넘어 멈춤 ', '⏱ stopped (time) ') + c.cut] : []).join(' · ')));
+    var ok = el('button', 'linkbtn', K('봤어요', 'Seen')); ok.type = 'button'; ok.style.marginLeft = 'auto';
+    ok.addEventListener('click', function () { act('/api/browse-summary-seen', {}, ok).then(function () { if (lastData) lastData.browseSeenAt = new Date().toISOString(); w.remove(); }); });
+    head.appendChild(ok); w.appendChild(head);
+    var canFix = function (pk) { return OWN_NOW || ((lastData && lastData.browseCan || {}).projects || []).indexOf(pk) >= 0; };
+    items.forEach(function (it) {
+      var b = it.b, t = b.tally || {};
+      if (t.problem) {
+        var row = el('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;overflow-wrap:anywhere;';
+        var p0 = (b.probs || [])[0];
+        row.appendChild(el('span', null, '❌ ' + nameOf(it.k) + ' — ' + (p0 ? K('줄 ', 'line ') + p0.k + ': ' + p0.what : K('문제 ', 'problems ') + t.problem)));
+        (b.files || []).slice(0, 1).forEach(function (f) { var a = el('a', null, '📷 ' + K('사진', 'Photos')); a.href = '/api/files/' + encodeURIComponent(f.id); a.setAttribute('download', f.name); a.rel = 'noopener'; a.style.cssText = 'color:var(--link);font-weight:600;text-decoration:none;'; row.appendChild(a); });
+        var fx = b.fix, busy = fx && (fx.state === 'queued' || fx.state === 'working' || fx.state === 'rerun');
+        if (busy) row.appendChild(el('span', null, K('🔧 고치는 중', '🔧 fixing')));
+        else if (canFix(b.project)) {
+          var fb = el('button', 'btn', K('🔧 고치기', '🔧 Fix')); fb.type = 'button'; fb.style.cssText = 'font-size:12px;padding:3px 9px;';
+          fb.addEventListener('click', function () { if (window.confirm(K('이 문제를 고치는 일을 그 솔루션 대기열에 넣을까요? 다 고치면 AI 테스트가 저절로 한 번 더 돌아요.', 'Queue a fix in that project? When done the AI test re-runs once.'))) act('/api/browse-fix', { sessionId: it.k }, fb); });
+          row.appendChild(fb);
+        }
+        w.appendChild(row);
+      }
+      (b.human || []).forEach(function (h) {
+        var hr = el('div', null, '👤 ' + nameOf(it.k) + ' — ' + h.what + (h.url ? ' · ' + h.url : '')); hr.style.cssText = 'overflow-wrap:anywhere;color:var(--muted);';
+        w.appendChild(hr);
+      });
+      if (!(b.human || []).length && t.unseen) { var ur = el('div', null, '👤 ' + nameOf(it.k) + ' — ' + K('못 봄 ', 'not seen ') + t.unseen + K('줄 (까닭은 그 일 카드에)', ' line(s) (reason on that task card)')); ur.style.cssText = 'color:var(--muted);'; w.appendChild(ur); }
+    });
+    return w;
+  }
+  // 솔루션별 «✅ 로 끝나면 AI 자동 테스트» 켬/끔 — 기본 켬 · 주인만
+  function browseAutoTestChk(pk) {
+    var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;';
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = ((lastData && lastData.browseAutoOff) || []).indexOf(pk) < 0;
+    lb.title = K('켜면 이 솔루션 일이 ✅ 로 끝나고 «확인할 곳» 링크가 있을 때, 한가할 때(15분 조용)나 밤(0~7시)에 AI 테스트가 저절로 돌아요. 묻지 않고 끝까지 · 사람 일이 오면 멈추고 양보 · 완료 처리는 안 함', 'When on, finished ✅ tasks with «Where to check» links get an AI test by themselves when the project is idle (15 min quiet) or at night (0–7). It never asks · yields to people\'s tasks · never marks done');
+    cb.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    cb.addEventListener('change', function () {
+      var want = cb.checked; cb.disabled = true;
+      act('/api/browse-auto-test', { project: pk, on: want }).then(function (j) { cb.disabled = false; if (!j || !j.ok) cb.checked = !want; else if (lastData) { var o = (lastData.browseAutoOff || []).filter(function (x) { return x !== pk; }); if (!want) o.push(pk); lastData.browseAutoOff = o; } });
+    });
+    lb.appendChild(cb); lb.appendChild(document.createTextNode(K('끝나면 AI 자동 테스트', 'Auto AI test when done')));
+    return lb;
+  }
   // «다 통과하면 완료 처리까지» — ⚙ 팀·권한 ③ 와 같은 값을 AI 테스트 자리에서 바로
   function browseAutoDoneChk() {
     var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;margin-left:auto;';
@@ -3315,9 +3382,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var bb = (lastData.browseBulk || {})[pk] || {}, ps = OWN_NOW ? aiPassed(mine) : [];   // 중간 컨펌자: 맡은 솔루션의 «끝난 일 테스트» 만(서버가 숫자를 그것만 줌)
     if (!OWN_NOW) bb = { check: bb.check };
     var prog = browseProgress(pk);   // 누른 뒤 단추가 사라져도 그 자리에 진행 줄 (지금까지는 «안 본 일» 이 0 이 되면 줄째 사라졌음)
-    if (!bb.check && !bb.todo && !ps.length && !prog && !(OWN_NOW && bb.cards)) return null;
-    var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+    if (!bb.check && !bb.todo && !ps.length && !prog && !OWN_NOW) return null;
+    var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
     if (prog) w.appendChild(prog);
+    if (OWN_NOW) w.appendChild(browseAutoTestChk(pk));
     var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:5px 10px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
     if (bb.check) mk(K('🤖 끝난 일 ' + bb.check + '개 AI 테스트', '🤖 AI test ' + bb.check + ' finished'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n' + (lastData.browseAutoDone ? '· 다 통과하면 완료 처리까지(설정 «AI 통과면 완료 처리») — 돈·로그인·권한·«최종 확인 필요» 일은 «👀 AI 테스트로 충분» 표시만' : '· 다 통과하면 «👀 AI 테스트로 충분» 표시까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접(설정 ⚙ 팀·권한 ③ 에서 «완료 처리까지» 를 켤 수 있어요)'), 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n' + (lastData.browseAutoDone ? '· All passed → marked done too (setting) — money/login/permission and «final check needed» work only get «👀 AI test is enough»' : '· All passed → «👀 AI test is enough» only — mark done yourself with «Mark AI-passed done» (turn on «mark done too» in ⚙ Team ③)')))) act('/api/browse-check-all', { project: pk }, b); });
     var psum = OWN_NOW ? todoSplit(lastData, pk) : null;
@@ -7043,6 +7111,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var need = rooms.filter(function (r) { return NEED[r.status.code] && !askRoom[r.id] && !r.pendingReply && !hideSentRoom(r); });
     var ownerTodos = asks.filter(function (a) { return !a.deferred; });
     var me = data.me || { role: 'owner' }, OWN = me.role === 'owner' || me.role === 'system'; OWN_NOW = OWN; ME = me; TODO_TEAM = data.todoTeam || null;
+    // 👁 AI 보기 전용 시험 로그인(bin/browse --project server --as owner) — 주인 화면을 보기만, 버튼은 서버가 막음
+    var vStrip = document.getElementById('viewstrip');
+    if (me.view && !vStrip) { vStrip = el('div', null, K('👁 AI 보기 전용(시험 로그인) — 주인 화면을 보기만 해요, 버튼은 동작하지 않아요', '👁 AI view only (test login) — owner screen, buttons do nothing')); vStrip.id = 'viewstrip'; vStrip.style.cssText = 'background:#fef3c7;color:#713f12;padding:6px 12px;font-size:13px;text-align:center'; document.body.insertBefore(vStrip, document.body.firstChild); }
+    else if (!me.view && vStrip) vStrip.remove();
     var tTeam = document.getElementById('t-team'); if (tTeam) tTeam.hidden = !OWN;
     var tSol = document.getElementById('t-sol'); if (tSol) tSol.hidden = !OWN;
     var lB = document.getElementById('l-basics'); if (lB) lB.hidden = !OWN;
@@ -7091,6 +7163,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         : K('할 일 없음 — 작업방이 알아서 일하는 중', 'Nothing for you — sessions are working on their own');
     var askFolded = false;
     todo.appendChild(el('div', 'big', bigText));
+    { var bmo = browseMorning(data); if (bmo) todo.appendChild(bmo); }   // 🤖 AI 자동 테스트 아침 요약
     if (askBar) todo.appendChild(todoFilterBar(askTeamAll));   // 맡긴 질문이 있을 때만 — 혼자 답하는 동안엔 칸을 늘리지 않음
     if (ownerTodos.length && !askFolded) todo.appendChild(askList(ownerTodos, rooms));
     if (need.length && !askFolded) {
@@ -8202,6 +8275,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     csStatus(K('여는 중…', 'Opening…'));
     return post('/api/consult/open', { project: cs.project, fresh: !!fresh }).then(function (j) {
       if (!j.ok) { csStatus(''); toast(j.message || K('열지 못했어요', 'Could not open'), 8000); return false; }
+      if (j.rested && j.rested.length) toast(K('«' + j.rested.join(' · ') + '» 상의 창은 쉬게 했어요 — 다시 고르면 대화가 이어져요', 'Rested the «' + j.rested.join(' · ') + '» chat — pick it again to continue'), 5000);
       csConnect(j.consult.cid); return true;
     }).catch(function () { csStatus(''); toast(K('연결이 안 돼요', 'No connection')); return false; });
   }

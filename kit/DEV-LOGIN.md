@@ -116,3 +116,10 @@ A small "viewing as test owner" strip at the top of the app is nice to have, not
 3. Dev `.env`: `DEV_LOGIN_SECRET=<board/secrets/dev-login.<key>>`. Production `.env`: none — add the deploy-guard check.
 4. Route + page as above. Test: valid code → logged in at `next` · same code again → 409 · expired / tampered → 400 · unknown role → 400 · production build/env → 404.
 5. Then set `"devLogin": true` in `projects.json` (ask the server session) — the button appears.
+
+## 5. The board itself (`server` project) — owner *view only* (2026-12-12)
+
+- `"devLogin": true` on `server` does **not** add a human button (the owner is already the owner; `localhost` links break on Tailscale/phone).
+- It lets an AI session's `bin/browse … --project server --as owner` open the board as the owner, **read only**: the board serves `/dev-login` and `POST /api/auth/dev-login` itself, issues an in-memory token (30 min, cookie `sb_view_<port>`), honoured only on connections from a local AI process (`via: agent`). Only role key `owner`.
+- Every non-GET request, downloads, `/api/open-as`, `/api/auth/sessions`, backup scans, runner and gate paths answer 403 `{code:"VIEW"}`; owner-presence side effects (phone-push suppression, update check, backup refresh) are skipped. Off when the board runs as a split account (`ACCOUNT_SPLIT.md`).
+

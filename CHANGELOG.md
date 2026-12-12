@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.58] - 2026-12-12
+- **AI can see the owner screen (view only)** — `bin/browse … --project server --as owner` now opens the board as the owner through a 90-second single-use code (`devLogin: true` on the `server` project). It works only for connections from an AI session process on the same account (never on split-account servers); every write (all POSTs, logout, downloads, other projects' test logins) answers 403 «view only», and owner-presence side effects (phone-push suppression, update check) are skipped. A yellow «👁 AI view only» strip marks such screens. No human button is added for the board itself.
+- **AI test runs by itself** — when a task ends ✅ with «Where to check» links, the board queues an AI test when that project is quiet (15 min) or at night (0–7), only when nothing else is queued for it, at most 2 batches per project / 6 per server a day (1 on the first day), not during a usage limit. It never asks (asks/todos/fable-wait from that session get 409; a «⏸» report is counted anyway), lists what only a person can settle under «## needs a person», yields to people (stops when a person's task is queued) and stops at 45 min. It never marks tasks done. Per-project on/off checkbox «Auto AI test when done» (default on). Top of the board: «🤖 Overnight AI tests n · passed · problems (photos, 🔧 Fix) · for a person n» with «Seen» per viewer. A result table missing the «what you saw» column is re-asked once (whole table, re-open screenshots); such results need a person. Board self-tests open as owner (view only). After 14 days the board queues one review task in Server.
+- AI chat (💬): only 2 chat windows stay running (memory), but choosing a third project no longer refuses — the longest-idle window is put to rest (its conversation continues when picked again) and a toast says which. It refuses only when both windows are answering; low memory also rests an idle window first.
+- Pause bar: a pause the board sets while another project deploys (memory hold) now reads «(WorkApp deploy — memory kept free …)» instead of «(undefined …)».
+
 ## [0.6.57] - 2026-12-11
 - «💻 My computer Chrome»: when the pasted window stops with an error, the board shows the error text and the last step reached, and the 💻 box says «❌ The Mac stopped right after pairing» instead of «getting ready». The runner no longer aborts on an unset value (macOS bash 3.2).
 
