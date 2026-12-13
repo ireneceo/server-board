@@ -7810,6 +7810,14 @@ async function handleAction(req, res, url, who) {
     cache.at = 0;
     return send(res, 200, { ok, message: ok ? K('«' + label + '» 을 뺐어요(열쇠 지움)', 'Removed «' + label + '» (key deleted)') : K('빼지 못했어요 — ', 'Not removed — ') + r.text });
   }
+  // 계정 추가 중에 «등록한 뒤» 바꾸기 — 코드 붙여 넣기 전까지 언제든
+  if (url === '/api/ai-account/add/mode') {
+    if (!acctAdd || !acctAdd.proc) return send(res, 409, { ok: false, message: K('진행 중인 계정 추가가 없어요', 'No account is being added') });
+    const mode = ['keep', 'use', 'replace'].includes(body.mode) ? body.mode : null;
+    if (!mode) return send(res, 400, { ok: false, message: K('등록만 · 바로 바꾸기 · 바꾸고 지금 계정 빼기 중에서 골라 주세요', 'Choose keep, use or replace') });
+    acctAdd.mode = mode; writeLog({ action: 'acct-add-mode', mode }); cache.at = 0;
+    return send(res, 200, { ok: true, mode, message: mode === 'keep' ? K('등록만 해요(지금 계정 그대로)', 'Will register only') : mode === 'use' ? K('등록하고 바로 이 계정으로 바꿔요', 'Will register and switch') : K('바꾸고 지금 계정은 빼요', 'Will switch and remove the current one') });
+  }
   if (url === '/api/ai-account/add/cancel') { acctAddStop(); cache.at = 0; return send(res, 200, { ok: true }); }
   if (url === '/api/ai-account') {
     const aid = typeof body.aid === 'string' ? body.aid : null;
@@ -9750,7 +9758,7 @@ const AUTH_ISSUER = 'Server Board';
 const setupPending = new Map();   // nonce → { id, secret, exp } — 인증 앱 등록 중(15분)
 const SENSITIVE_POST = [/^\/api\/runner\/code$/, /^\/api\/team$/, /^\/api\/browse-auto-done$/, /^\/api\/team\/keygen$/, /^\/api\/gate$/, /^\/api\/settings$/, /^\/api\/projects\/[a-z0-9_-]+\/(deploy|devdone|deploy-(approve|dry|ack|unhold|baseline|setup)|backup-(setup|approve|run|restore|create|download)|git-(key|connect))$/, /^\/api\/deploy-check$/,
   /^\/api\/schedules/, /^\/api\/rooms\/[0-9a-f]{8}\/delete$/, /^\/api\/queue\/[0-9a-z]+\/delete$/, /^\/api\/asks\/[0-9a-z]+\/delete$/, /^\/api\/fable-wait\/fw[0-9a-z]+\/delete$/,
-  /^\/api\/ai-login\//, /^\/api\/ai-account(\/add\/(start|code|cancel)|\/remove)?$/, /^\/api\/setup\/(start|reopen|done)$/, /^\/api\/solutions\/(add|edit|remove|prep|trust)$/, /^\/api\/update\/(apply|revert)$/, /^\/api\/auth\/(invite|kick|remove)$/, /^\/api\/inquiries\/auto$/];
+  /^\/api\/ai-login\//, /^\/api\/ai-account(\/add\/(start|code|cancel|mode)|\/remove)?$/, /^\/api\/setup\/(start|reopen|done)$/, /^\/api\/solutions\/(add|edit|remove|prep|trust)$/, /^\/api\/update\/(apply|revert)$/, /^\/api\/auth\/(invite|kick|remove)$/, /^\/api\/inquiries\/auto$/];
 const needsFresh = (who, url) => (who.role === 'owner' ? who.via !== 'terminal' && SENSITIVE_POST.some((re) => re.test(url)) : url === '/api/runner/code' && who.role !== 'agent' && needTotpFor(who)) && !who.fresh;   // 💻 기기 열쇠 만들기는 인증 앱을 쓰는 팀원도 다시 확인
 function setCookie(req, res, token, maxAgeSec) {
   const https = !!tsHost && String(req.headers.host || '').toLowerCase() === tsHost;

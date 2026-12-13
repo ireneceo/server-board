@@ -7384,13 +7384,56 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var ah = el('div', 'h', K('계정: ', 'Account: ') + AA.currentLabel);
         if (AA.list.some(function (x) { return x.expireSoon; })) ah.appendChild(el('span', null, K(' · ⚠ 만료 30일 안 계정 있음', ' · ⚠ an account key expires within 30 days')));
         as.appendChild(ah);
-        if (AA.registered && OWN_NOW) {
+        // 등록한 뒤 고르기 — ＋ 계정 추가 선택 창 · 추가 중 칸의 단추가 같은 목록을 씀
+        var acctModes = function () {
+          var curReg = /^a[0-9a-f]{7}$/.test(AA.current);
+          return [
+            { v: 'use', label: K('등록하고 바로 이 계정으로', 'Register and switch now'), desc: K('지금 «' + AA.currentLabel + '» 은 남아 «계정 바꾸기» 로 언제든 돌아올 수 있어요', '«' + AA.currentLabel + '» stays — switch back any time'), rec: true },
+            { v: 'keep', label: K('등록만(지금 계정 그대로)', 'Register only (keep the current account)'), desc: K('한도에 걸리면 «다른 계정으로 바꿀까요?» 카드에 나와요 · 평소엔 «계정 바꾸기»', 'Offered when the current account hits its limit · or use «Switch account»') },
+            curReg ? { v: 'replace', label: K('바로 바꾸고 지금 계정 빼기', 'Switch now and remove the current account'), desc: K('«' + AA.currentLabel + '» 열쇠를 이 서버에서 지워요 — 다시 쓰려면 그 계정으로 다시 로그인해 등록', 'Deletes the «' + AA.currentLabel + '» key from this server — log in again to re-add it'), warn: true }
+              : { v: 'replace', label: K('바로 바꾸고 지금 계정은 안 쓰기', 'Switch now and stop using the current login'), desc: AA.current === 'login' ? K('지금은 «' + AA.currentLabel + '» 이라 지울 열쇠는 없어요 — 바꾸면 방들은 새 계정만 써요(바로 바꾸기와 같음)', 'The current one is the basic login — nothing to delete; sessions use only the new account (same as switch now)')
+                : K('지금 열쇠는 장부에 없던 하나뿐인 사본이라 지우지 않고 «기본 1년 열쇠» 로 남겨요 — 필요 없으면 나중에 «계정 빼기»', 'The current key is the only copy, so it is kept as «기본 1년 열쇠» — remove it later if not needed') }
+          ].filter(function (o) { return !(o.v === 'replace' && AA.current === 'login'); });
+        };
+        // 새 계정 이름 받고 로그인 시작 — «계정 바꾸기 → 새 계정» · «＋ 계정 추가» 공통
+        var acctAddGo = function (mode, btn) {
+          var nm = window.prompt(K('새 계정 이름(1~30자 · 예: 회사, 개인2, 메일 주소)', 'Name for the account (1–30 chars, e.g. work, or the email)'), ''); if (nm == null || !nm.trim()) return;
+          var old = btn.textContent; btn.disabled = true; btn.textContent = K('주소 받는 중…', 'Getting the link…');
+          post('/api/ai-account/add/start', { label: nm.trim(), mode: mode }).then(function (j) {
+            btn.disabled = false; btn.textContent = old;
+            if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); return; }
+            load();
+          }).catch(function () { btn.disabled = false; btn.textContent = old; });
+        };
+        // 계정 바꾸기 — 등록한 계정이 없어도 늘 보임: 등록 계정 · ＋ 새 계정으로 바꾸기 · 기본 로그인 자체를 다른 계정으로
+        var acctCan = AA.tool && OWN_NOW && !AA.split;
+        if (AA.current === 'login' && acctCan) as.appendChild(el('div', 'h', K('«기본 로그인» = 이 서버에 로그인된 Claude 계정 — 다른 계정으로 바꾸려면 «계정 바꾸기»', '«Default login» = the Claude account this server is logged in with — use «Switch account» to change it')));
+        if ((AA.registered || acctCan) && OWN_NOW && !AA.adding) {
           var swb = el('button', 'lim-btn', K('계정 바꾸기', 'Switch account'));
           swb.onclick = function () {
-            choose(K('AI 계정 바꾸기', 'Switch AI account'), K('고른 계정으로 먼저 짧게 시험하고, 대답이 오면 바꿔요(안 되면 그대로). 다음에 시작·이어가는 방부터 그 계정을 써요 — 지금 한 마디를 하던 방은 그 마디까지 옛 계정. 지금: ', 'The board tests the chosen account first and switches only if it answers. Sessions started or resumed from now on use it — a session mid-turn finishes that turn on the old account. Now: ') + AA.currentLabel,
-              AA.list.filter(function (x) { return !x.current; }).map(function (x) {
-                return { v: x.id, label: x.label, desc: (x.limitedUntil ? K('한도 — ', 'limited — until ') + x.limitedText + K(' 에 풀림', '') : '') + (x.expireSoon ? K(' · 열쇠 만료 ', ' · key expires ') + x.expectExpire : '') };
-              })).then(function (v) { if (v) { swb.textContent = K('시험하고 바꾸는 중…', 'Testing and switching…'); act('/api/ai-account', { use: v }, swb); } });
+            var others = AA.registered ? AA.list.filter(function (x) { return !x.current; }) : [];
+            var opts = others.map(function (x) {
+              return { v: 'id:' + x.id, label: x.label + (x.id === 'login' ? K(' (서버에 로그인된 계정)', ' (the server login)') : ''), desc: (x.limitedUntil ? K('한도 — ', 'limited — until ') + x.limitedText + K(' 에 풀림', '') : K('먼저 짧게 시험하고 대답이 오면 바꿔요', 'Tested first; switches only if it answers')) + (x.expireSoon ? K(' · 열쇠 만료 ', ' · key expires ') + x.expectExpire : '') };
+            });
+            if (acctCan) opts.push({ v: 'new', label: K('＋ 다른 Claude 계정으로 바꾸기(새로 로그인)', '+ Switch to another Claude account (log in)'), rec: !others.length,
+              desc: K('그 계정으로 로그인 → 코드 붙여 넣기 → 시험 통과하면 바로 바꿔요. 지금 «' + AA.currentLabel + '» 은 남아서 언제든 다시 «계정 바꾸기» 로 돌아올 수 있어요', 'Log in with that account → paste the code → switches once the test passes. «' + AA.currentLabel + '» stays, so you can switch back any time') });
+            if (acctCan) opts.push({ v: 'relogin', label: K('«기본 로그인» 자체를 다른 계정으로 다시 로그인', 'Re-log the «Default login» with another account'),
+              desc: K('이 서버의 기본 로그인을 다른 Claude 계정으로 바꿔요(예전 기본 계정은 장부에 안 남음 — 돌아오려면 다시 로그인)' + (AA.current !== 'login' ? '. 지금 방들은 «' + AA.currentLabel + '» 을 쓰고 있어 기본 로그인은 터미널 창·예비로만 쓰여요' : ''), 'Logs this server\'s default login into another Claude account (the old one is not kept — log in again to return)' + (AA.current !== 'login' ? '. Sessions now use «' + AA.currentLabel + '»; the default login is only for terminal windows / fallback' : '')), warn: true });
+            choose(K('AI 계정 바꾸기', 'Switch AI account'), K('지금: ', 'Now: ') + AA.currentLabel + K(' — 다음에 시작·이어가는 방부터 바뀐 계정을 써요(지금 한 마디를 하던 방은 그 마디까지 옛 계정).', ' — sessions started or resumed from now on use the new one (a session mid-turn finishes that turn on the old account).'), opts).then(function (v) {
+              if (!v) return;
+              if (v.indexOf('id:') === 0) { swb.textContent = K('시험하고 바꾸는 중…', 'Testing and switching…'); act('/api/ai-account', { use: v.slice(3) }, swb); return; }
+              if (v === 'relogin') {
+                swb.disabled = true; swb.textContent = K('주소 받는 중…', 'Getting the link…');
+                post('/api/ai-login/start', { how: 'claudeai' }).then(function (j) {
+                  swb.disabled = false; swb.textContent = K('계정 바꾸기', 'Switch account');
+                  if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); return; }
+                  toast(K('맨 위 «AI 다시 로그인» 칸 → «로그인 화면 열기» 에서 바꿀 계정으로 로그인 → 코드를 붙여 넣고 «연결»', 'Top «Logging in to AI again» box → «Open sign-in page», log in with the new account → paste the code and press «Connect»'), 12000);
+                  load(); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
+                }).catch(function () { swb.disabled = false; swb.textContent = K('계정 바꾸기', 'Switch account'); });
+                return;
+              }
+              acctAddGo('use', swb);
+            });
           };
           as.appendChild(swb);
         }
@@ -7399,23 +7442,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           var adb = el('button', 'lim-btn', K('＋ 계정 추가', '+ Add account'));
           adb.title = K('다른 Claude 계정을 등록합니다 — 등록만 · 바로 바꾸기 · 바로 바꾸고 지금 계정 빼기 중에서 골라요. 본인 명의 유료 계정만', 'Registers another Claude account — register only, switch now, or switch now and remove the current one. Paid accounts in your own name only');
           adb.onclick = function () {
-            var nm = window.prompt(K('새 계정 이름(1~30자 · 예: 회사, 개인2)', 'Name for the account (1–30 chars, e.g. work)'), ''); if (nm == null || !nm.trim()) return;
-            // 등록만 / 바로 바꾸기 / 바로 바꾸고 지금 계정 빼기
-            var curReg = /^a[0-9a-f]{7}$/.test(AA.current);
-            var modes = [
-              { v: 'use', label: K('등록하고 바로 이 계정으로', 'Register and switch now'), desc: K('지금 «' + AA.currentLabel + '» 은 장부에 남아 «계정 바꾸기» 로 언제든 돌아올 수 있어요', '«' + AA.currentLabel + '» stays registered — switch back any time'), rec: true },
-              { v: 'keep', label: K('등록만(지금 계정 그대로)', 'Register only (keep the current account)'), desc: K('한도에 걸리면 «다른 계정으로 바꿀까요?» 카드에 나와요', 'Offered when the current account hits its limit') }
-            ];
-            if (curReg) modes.push({ v: 'replace', label: K('바로 바꾸고 지금 계정 빼기', 'Switch now and remove the current account'), desc: K('«' + AA.currentLabel + '» 열쇠를 이 서버에서 지워요 — 다시 쓰려면 그 계정으로 다시 로그인해 등록', 'Deletes the «' + AA.currentLabel + '» key from this server — log in again to re-add it'), warn: true });
-            else modes.push({ v: 'replace', label: K('바로 바꾸고 지금 계정은 안 쓰기', 'Switch now and stop using the current login'), desc: AA.current === 'login' ? K('지금은 «' + AA.currentLabel + '» 이라 지울 열쇠는 없어요 — 바꾸면 방들은 새 계정만 써요(바로 바꾸기와 같음)', 'The current one is the basic login — nothing to delete; sessions use only the new account (same as switch now)')
-              : K('지금 열쇠는 장부에 없던 하나뿐인 사본이라 지우지 않고 «기본 1년 열쇠» 로 남겨요 — 필요 없으면 나중에 «계정 빼기»', 'The current key is the only copy, so it is kept as «기본 1년 열쇠» — remove it later if not needed') });
-            choose(K('새 AI 계정 «' + nm.trim() + '» — 등록한 뒤', 'New AI account «' + nm.trim() + '» — after registering'), K('어느 쪽이든 먼저 새 계정으로 짧게 시험해서 대답이 올 때만 등록·바꿔요(안 되면 아무것도 안 바뀜).', 'Either way the board tests the new account first and registers/switches only if it answers.'), modes).then(function (mode) {
-            if (!mode) return;
-            adb.disabled = true; adb.textContent = K('주소 받는 중…', 'Getting the link…');
-            post('/api/ai-account/add/start', { label: nm.trim(), mode: mode }).then(function (j) {
-              if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); adb.disabled = false; adb.textContent = K('＋ 계정 추가', '+ Add account'); return; }
-              load();
-            }).catch(function () { adb.disabled = false; });
+            choose(K('새 AI 계정 — 등록한 뒤', 'New AI account — after registering'), K('어느 쪽이든 먼저 새 계정으로 짧게 시험해서 대답이 올 때만 등록·바꿔요(안 되면 아무것도 안 바뀜). 코드를 넣기 전까지 칸에서 다시 고를 수 있어요.', 'Either way the board tests the new account first and registers/switches only if it answers. You can change this in the box until you paste the code.'), acctModes()).then(function (mode) {
+              if (mode) acctAddGo(mode, adb);
             });
           };
           as.appendChild(adb);
@@ -7465,6 +7493,17 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var xo = el('a', 'btn primary', K('로그인 화면 열기', 'Open sign-in page')); xo.href = AA.adding.url; xo.target = '_blank'; xo.rel = 'noopener'; xo.style.textDecoration = 'none';
         xr.appendChild(xo); xr.appendChild(copyBtn(K('주소 복사(휴대폰에서 열기)', 'Copy link (open on phone)'), AA.adding.url)); xb.appendChild(xr);
         var xmode = AA.adding.mode || 'keep';
+        // 등록한 뒤 — 코드 넣기 전까지 여기서 바꿈
+        if (acctModes) {
+          var xm = el('div', 'row'); xm.style.cssText = 'margin-top:8px;flex-wrap:wrap;gap:6px;align-items:center;';
+          xm.appendChild(el('span', null, K('등록한 뒤:', 'After registering:')));
+          acctModes().forEach(function (o) {
+            var mb = el('button', 'btn' + (o.v === xmode ? ' primary' : ''), (o.v === xmode ? '● ' : '') + o.label); mb.type = 'button'; mb.title = o.desc || '';
+            if (o.v !== xmode) mb.onclick = function () { act('/api/ai-account/add/mode', { mode: o.v }, mb); };
+            xm.appendChild(mb);
+          });
+          xb.appendChild(xm);
+        }
         var x2 = el('div', null, xmode === 'keep' ? K('② 코드를 붙여 넣고 «등록» — 그 계정으로 짧게 시험한 뒤 등록해요(1~2분 · 바로 바꾸지는 않음)', '② Paste the code and press «Register» — the board tests the account, then registers it (1–2 min · does not switch)')
           : xmode === 'use' ? K('② 코드를 붙여 넣고 «등록하고 바꾸기» — 시험 통과하면 등록하고 바로 이 계정으로 바꿔요(1~2분)', '② Paste the code and press «Register and switch» — if the test passes it registers and switches right away (1–2 min)')
           : K('② 코드를 붙여 넣고 «바꾸고 지금 계정 빼기» — 시험 통과하면 이 계정으로 바꾸고 «' + AA.currentLabel + '» 은 장부에서 빼요(1~2분 · 시험 실패면 아무것도 안 바뀜)', '② Paste the code and press «Switch and remove» — if the test passes it switches and removes «' + AA.currentLabel + '» (1–2 min · nothing changes if the test fails)')); x2.style.marginTop = '8px'; xb.appendChild(x2);

@@ -21,7 +21,7 @@ else fs.writeFileSync(path.join(sb.home, 'dev-server', 'bin', 'ai-longkey'), '#!
 fs.chmodSync(path.join(sb.home, 'dev-server', 'bin', 'ai-longkey'), 0o755);
 fs.renameSync(path.join(sb.bin, 'claude'), path.join(sb.bin, 'claude-real'));
 const KD = 'D'.repeat(60);
-fs.writeFileSync(path.join(sb.bin, 'claude'), '#!/bin/bash\nif [ "$1" = "setup-token" ]; then echo "Use the URL below"; echo "https://claude.ai/oauth/authorize?code=true&state=S1"; echo "Paste code here if prompted >"; read -r c; if [[ "$c" =~ ^GOO([D-F])#S1$ ]]; then L=${BASH_REMATCH[1]}; echo "Your token:"; echo "' + 'sk-an' + 't-oat01-$(printf "%0.s$L" {1..60})"; else echo "OAuth error: That code wasn\'t accepted."; fi; sleep 2; exit 0; fi\nif [ "$1" = "-p" ]; then case "${CLAUDE_CODE_OAUTH_TOKEN:-}" in *LIMIT*) echo "You\'ve hit your session limit · resets 3pm"; exit 1;; esac; echo OK; exit 0; fi\nexec "$(dirname "$0")/claude-real" "$@"\n', { mode: 0o755 });
+fs.writeFileSync(path.join(sb.bin, 'claude'), '#!/bin/bash\nif [ "$1" = "setup-token" ]; then echo "Use the URL below"; echo "https://claude.ai/oauth/authorize?code=true&state=S1"; echo "Paste code here if prompted >"; read -r c; if [[ "$c" =~ ^GOO([D-G])#S1$ ]]; then L=${BASH_REMATCH[1]}; echo "Your token:"; echo "' + 'sk-an' + 't-oat01-$(printf "%0.s$L" {1..60})"; else echo "OAuth error: That code wasn\'t accepted."; fi; sleep 2; exit 0; fi\nif [ "$1" = "-p" ]; then case "${CLAUDE_CODE_OAUTH_TOKEN:-}" in *LIMIT*) echo "You\'ve hit your session limit · resets 3pm"; exit 1;; esac; echo OK; exit 0; fi\nexec "$(dirname "$0")/claude-real" "$@"\n', { mode: 0o755 });
 process.env.PATH = sb.bin + ':' + process.env.PATH;
 
 const KA = 'A'.repeat(50), KB = 'B'.repeat(46) + 'LIMIT';
@@ -230,5 +230,27 @@ test('추가하면서 바로 바꾸기 · 바꾸고 지금 계정 빼기 · 안 
     const logDir = path.join(sb.dir, 'log');
     const all = fs.readdirSync(logDir).map((n) => { try { return fs.readFileSync(path.join(logDir, n), 'utf8'); } catch (_) { return ''; } }).join('');
     assert.ok(!all.includes('E'.repeat(60)) && !all.includes('F'.repeat(60)), '열쇠 안 남김');
+  } finally { board.server.close(); }
+});
+
+// 계정 추가 중 «등록한 뒤» 바꾸기
+test('추가 중에 «등록만» → «바로 바꾸기» 로 고치면 코드 넣을 때 바뀜 · 추가 중이 아니면 409', { skip: !HAS_TOOL && 'bin/ai-longkey 없음(공개판)' }, async () => {
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  port = board.server.address().port;
+  try {
+    let [c, j] = await call('/api/ai-account/add/mode', { mode: 'use' });
+    assert.equal(c, 409, '추가 중 아님');
+    [c, j] = await call('/api/ai-account/add/start', { label: '개인7' });
+    assert.equal(j.ok, true, j.message);
+    assert.equal(board.acctView({}, Date.now()).adding.mode, 'keep');
+    [c, j] = await call('/api/ai-account/add/mode', { mode: 'nope' });
+    assert.equal(c, 400);
+    [c, j] = await call('/api/ai-account/add/mode', { mode: 'use' });
+    assert.equal(j.ok, true); assert.equal(board.acctView({}, Date.now()).adding.mode, 'use');
+    [c, j] = await call('/api/ai-account/add/code', { code: 'GOOG#S1' });
+    assert.equal(j.ok, true, j.message); assert.equal(j.switched, true, '바로 바뀜');
+    assert.equal(fs.readFileSync(LK, 'utf8').trim(), 'sk-an' + 't-oat01-' + 'G'.repeat(60));
+    assert.equal((await board.permit({ role: 'agent' }, '/api/ai-account/add/mode', { mode: 'use' }) || [])[0], 403);
+    assert.ok(board.needsFresh({ role: 'owner', via: 'tunnel', fresh: false }, '/api/ai-account/add/mode'), '인증 앱 다시 확인 대상');
   } finally { board.server.close(); }
 });
