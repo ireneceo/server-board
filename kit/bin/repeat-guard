@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""repeat-guard — Claude Code UserPromptSubmit 훅: 같은 문제가 되풀이되면 «원인판정» 스킬(Fable 원인 판정)을 붙여 준다.
+
+(2026-12-14 — 같은 문제가 2~3번 되풀이되면 Fable 이 나오게)
+실제 사례: 한 방에서 «등록도 안 보이고 바뀌지도 않아» → «안 됐어요 — 여전히 반응이 없잖아» → «지겨워서 터미널에서…»
+  세 번 되돌아왔는데 방은 «Fable 안 씀» 으로 네 번 덧대기만 했다.
+
+하는 일: 이 대화(세션)에서 __OWNER__ 의 말 중 «아직 안 됨·또 같은 문제» 신호가 있는 말을 센다(한 말 = 1).
+  지금 말에 신호가 있고 센 수가 2 가 되면 «재발 감지» 안내를 붙인다. 4·6… 이면 이 대화에 Fable 호출이 아직 없을 때만 다시 붙인다.
+  상태 파일 없음 — 매번 대화 기록(transcript)을 다시 읽어 센다.
+신호:
+  강한 신호(첫 일 글에서도 셈) — 여전히 · 아직도 · 또 안/또 같은/또 이래 · 계속 안 · 다시 안 · 재발 · 똑같 · 같은 문제/오류 · 그대로야 · 몇 번째 …
+  약한 신호(이어서 보낸 말에서만) — 안 됐어요 · 안 돼요 · 작동 안 · 반응이 없 · 안 보여/안 나와/안 바뀌어 · 바뀌지 않아 …
+  «하면 안 돼»(하지 말라) 같은 금지 말은 지우고 본다.
+상황판이 감싼 말은 __OWNER__ 글 부분만 본다: «맡긴 일» → [할 일] 아래 · «보낸 답» → 그 뒤(«… 에 대한 __OWNER__ 답:» 뒤) · «남긴 말» → «__OWNER__ 의 말:» 뒤.
+  그 밖의 «[상황판…» 머리 글(Fable 다시 올리기·정기 점검 등 상황판이 만든 말)은 세지 않는다.
+검사 자체가 오류면 아무것도 붙이지 않는다(작업방을 세우지 않음).
+시험: bash bin/repeat-guard.test.sh
+"""
+import json, re, sys
+
+STRONG = re.compile(
+    r'여전히|아직도|아직\s*(?:도\s*)?안\s*[돼되됐]|또\s*(?:안|같|이러|그러|이래|그래|이렇|그렇|문제|오류|에러|실패|깨|떠|멈|나와|나오|나왔)|또야|또네'
+    r'|계속\s*(?:안\s|안[돼되됐나보바열떠]|이러|그러|이래|그래|실패|오류|에러|같은|멈|깨)|다시\s*(?:안\s*[돼되됐]|같은|깨|문제)|재발'
+    r'|똑같(?:이|은|아|네|잖|다)|같은\s*(?:문제|오류|에러|증상|현상)|그대로(?:야|네|잖|인데|예요|에요|임|이야|더라)'
+    r'|몇\s*번(?:째|을|이나)|[2-9두세네]\s*번(?:째|이나)'
+    r'|\bstill\s+(?:not|doesn|don|isn|broken|fail|the same|happen)|\b(?:broken|failing|fails|failed|happening|happened|crashing|crashed)\s+again|\bagain\s+(?:broken|not|fail)|same\s+(?:problem|error|issue|bug)', re.I)
+WEAK = re.compile(
+    r'안\s*됐|안\s*되(?:네|잖|는데|요|어|더라|고\s*있)|안\s*돼(?:요|$|[\s.!?,~])|(?:작동|동작)\s*(?:안|않)|반응(?:이)?\s*없'
+    r'|안\s*(?:나와|나오|나옴|보여|보이|보임|바뀌|떠|뜨|열려|열리|먹혀|먹히|눌러|눌리)|(?:보이|바뀌|나오|열리|눌리|먹히|되)지\s*(?:도\s*)?않'
+    r'|고쳐지지|안\s*고쳐|\bdoesn\'?t\s+work|\bnot\s+working|\bdidn\'?t\s+work|nothing\s+happens|\bbroken\b', re.I)
+PROHIBIT = re.compile(r'(?:면|선|서는|서도|지|게)\s*안\s*(?:돼|되|됨)\S*|안\s*되게|must\s+not|should\s+not', re.I)
+FABLE_CALL = re.compile(r'"model"\s*:\s*"fable"')
+
+
+def owner_words(text):
+    """(__OWNER__ 글, 이어서 보낸 말인가) — 셀 대상이 아니면 (None, _)."""
+    t = text.strip()
+    if not t or t.startswith('<') or re.match(r'(?:This session is being continued|Stop hook feedback|Another Claude session sent)', t):
+        return None, False
+    if re.match(r'\[(?:상황판에서 [^\]\n]{1,40} 가 맡긴 일|Board — task from [^\]\n]{1,40})\]', t):   # 이름은 주인 이름(공개판 설치본마다 다름)
+        m = re.split(r'^\[(?:할 일|Task)\]\s*$', t, flags=re.M)
+        body = m[-1] if len(m) > 1 else ''
+        body = re.sub(r'^\[(?:시작 전 선검사|Pre-start check)\][^\n]*\n?', '', body.strip(), flags=re.M).strip()
+        if body.startswith('['):
+            return None, False
+        return body, False
+    if re.match(r'\[(?:상황판에서 [^\]\n]{1,40} 가 보낸 답|Board — reply from [^\]\n]{1,40})\]', t):
+        body = t.split('\n', 1)[1] if '\n' in t else ''
+        m = re.search(r'에 대한 [^\s:]{1,40} 답:\s*|[^\s:]{1,40}\'s answer:\s*', body)
+        body = (body[m.end():] if m else body).strip()
+        return (None if body.startswith('[') else body), True
+    m = re.search(r'[^\s:]{1,40} 의 말:\s*|[^\s:]{1,40}\'s message:\s*', t[:3000]) if t.startswith('[') else None
+    if m:
+        return t[m.end():], True
+    if t.startswith('['):
+        return None, False
+    return t, True           # 터미널에서 친 말
+
+
+def signal(words, followup):
+    s = PROHIBIT.sub(' ', words)
+    m = STRONG.search(s) or (WEAK.search(s) if followup else None)
+    return m.group(0).strip() if m else None
+
+
+def user_texts(path):
+    out, fable = [], False
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if not fable and FABLE_CALL.search(line):
+                    fable = True
+                if '"type":"user"' not in line and '"type": "user"' not in line:
+                    continue
+                try:
+                    d = json.loads(line)
+                except Exception:
+                    continue
+                if d.get('type') != 'user' or d.get('isMeta'):
+                    continue
+                c = (d.get('message') or {}).get('content')
+                if isinstance(c, list):
+                    if any(isinstance(x, dict) and x.get('type') == 'tool_result' for x in c):
+                        continue
+                    c = '\n'.join(x.get('text', '') for x in c if isinstance(x, dict) and x.get('type') == 'text')
+                if isinstance(c, str) and c.strip():
+                    out.append(c)
+    except OSError:
+        pass
+    return out, fable
+
+
+def main():
+    data = json.load(sys.stdin)
+    prompt = data.get('prompt') or ''
+    words, followup = owner_words(prompt)
+    if words is None:
+        return
+    prev, fable = user_texts(data.get('transcript_path') or '')
+    if not prev and not prompt.lstrip().startswith('['):
+        followup = False   # 터미널 대화의 첫 말 = 처음 맡긴 일
+    hit = signal(words, followup)
+    if not hit:
+        return
+    hits = []
+    for i, t in enumerate(prev):
+        w, fu = owner_words(t)
+        if w is None:
+            continue
+        if i == 0 and not t.lstrip().startswith('['):
+            fu = False   # 터미널 대화의 첫 말 = 처음 맡긴 일
+        h = signal(w, fu)
+        if h:
+            hits.append(w.strip().replace('\n', ' ')[:80])
+    n = len(hits) + 1
+    if n < 2 or n % 2:
+        return
+    if n >= 4 and fable:
+        return
+    ko = bool(re.search(r'[가-힣]', words))
+    before = ' / '.join('«' + h + '»' for h in hits[-2:])
+    if ko:
+        msg = ('[재발 감지 — 공용 훅 repeat-guard] 이 대화에서 «아직 안 됨·또 같은 문제» 라는 말이 ' + str(n) + '번째 왔다'
+               + ('(앞: ' + before + ')' if before else '') + '. 지금 말의 신호: «' + hit + '».\n'
+               '→ 다시 고치기 전에 «원인판정» 스킬(~/.claude/skills/원인판정)을 따른다: '
+               '① 앞의 문제와 같은 문제인지 먼저 가른다 — 새 요청·다른 화면이면 Fable 부르지 않고 보고에 «Fable 안 씀 — 재발 아님: 이유» '
+               '② 같은 문제면 재현·지난 고침이 왜 안 먹혔는지 사실을 모아 Fable 원인 판정 1번(한도면 fable-wait kind cause, 고치기 시작 안 함) '
+               '③ 판정대로 고치고 보고에 «Fable 원인 판정: …» 한 줄.')
+    else:
+        msg = ('[Repeat detected — shared hook repeat-guard] In this conversation «still not working / same problem again» has now come '
+               + str(n) + ' times' + (' (before: ' + before + ')' if before else '') + '. Signal now: «' + hit + '».\n'
+               '→ Before fixing again, follow the «원인판정» skill: (1) decide if it is really the same problem — if new/different, do not call Fable and write «Fable not used — not a repeat: why»; '
+               '(2) if the same, gather facts (reproduce, why the earlier fixes did not hold) and get ONE Fable root-cause verdict (if rate-limited: fable-wait kind cause, do not start fixing); '
+               '(3) fix per the verdict and add «Fable root cause: …» to the report.')
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit', 'additionalContext': msg}}, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        pass
+    sys.exit(0)

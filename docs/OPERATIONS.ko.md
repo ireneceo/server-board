@@ -84,6 +84,17 @@
 - 상자를 쓰려면 사용자 systemd(`systemd-run --user`)가 있어야 합니다. 없으면 «남은 메모리가 몫 전부일 때만» 들어가는 방식으로 돕니다.
 - 설정: `MEM_SLOT_RESERVE`(늘 남겨 둘 MB, 기본 2400) · `MEM_SLOT_SWAP_FREE_MIN`(남아 있어야 할 스왑 MB, 기본 1024) · `MEM_SLOT_PSI_MAX`(메모리 멈칫거림 상한 %, 기본 10). 메모리 4GB 이하 서버는 RESERVE 를 1200 정도로.
 
+### 8-1. 재발 감지 → Fable 원인 판정 (서버 단위 · 선택)
+같은 문제를 두 번 고쳤는데 또 «안 돼요» 가 오면, 작업 모델이 세 번째 덧대기를 하기 전에 Fable 원인 판정을 받게 합니다.
+1. 스킬 넣기: `mkdir -p ~/.claude/skills && ln -sfn ~/dev-server/kit/skills/원인판정 ~/.claude/skills/원인판정`
+2. 훅 켜기 — `~/.claude/settings.json` 의 `hooks` 에:
+   ```json
+   "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "python3 -I ~/dev-server/kit/bin/repeat-guard", "timeout": 10 } ] } ]
+   ```
+   한 대화에서 «여전히·또·아직도 안 돼·그대로야» 같은 말이 2번째(그 뒤 4·6번째는 Fable 호출이 아직 없을 때만) 오면 작업방에 «재발 감지 → 원인판정 스킬» 안내를 붙입니다. 첫 일 글은 강한 말(여전히·또·계속 안)만 세고, «하면 안 돼» 같은 금지 말·상황판이 만든 말은 세지 않습니다. 검사 자체가 오류면 아무것도 붙이지 않습니다.
+3. 상황판 시작 전 선검사도 «같은 문제를 이미 2번 고치려 했음» 이면 방 첫 메시지에 «[재발 N번째]» 줄을 붙입니다(설정 없음).
+4. 시험: `bash ~/dev-server/kit/bin/repeat-guard.test.sh`
+
 ## 9. 서버 관리자(sudo)만 할 수 있는 일 — 한곳에 모음
 상황판과 작업방은 root 없이 돕니다. 아래는 서버 관리자가 **한 번** 해 주면 좋은 것입니다(없어도 상황판은 돕니다).
 | 일 | 명령(예) | 없으면 |

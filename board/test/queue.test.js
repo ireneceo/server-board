@@ -319,3 +319,18 @@ test('작업기록 — «(이전 — )» 처럼 답을 같이 적은 지난 질�
   assert.deepEqual(asks, ['지금 묻는 질문 [작업방 7076114b]']);
   assert.deepEqual(board.waitingNotes(proj).length, 1);
 });
+
+test('선검사 재발 — repeat 2 이상이면 «원인판정» 줄, 1 이하·오류면 없음', () => {
+  assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e","repeat":2}').repeat, 2);
+  assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e","repeat":0}').repeat, undefined);
+  assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e","repeat":"x"}').repeat, undefined);
+  assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e","repeat":40}').repeat, 9);
+  assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e"}').repeat, undefined);
+  const at = new Date().toISOString();
+  const h2 = board.checkHead({ task: '계정 바꾸기 여전히 안 돼', check: { verdict: 'needed', evidence: 'e', repeat: 2, at } });
+  assert.match(h2, /^\[시작 전 선검사\] 필요함 — e\n\[재발 3번째\] 같은 문제를 이미 2번 고치려 했음 → 다시 고치기 전에 «원인판정» 스킬/);
+  assert.doesNotMatch(board.checkHead({ task: 't', check: { verdict: 'needed', evidence: 'e', repeat: 1, at } }), /재발/);
+  assert.equal(board.checkHead({ task: 't', check: { err: 'timeout', repeat: 3, at } }), '');
+  assert.match(board.checkHead({ task: 't', check: { verdict: 'done', evidence: 'e', decided: 'go', repeat: 2, at } }), /할게요.*\n\[재발 3번째\]/s);
+  assert.match(board.checkPrompt({ name: 'Demo' }, { task: 't', createdAt: at }, { commits: [], done: [], notes: [], live: [], queued: [] }), /repeat: 일 원문이/);
+});

@@ -2152,6 +2152,8 @@ const BROWSE_BIN = path.join(path.dirname(__dirname), 'bin', 'browse');   // 상
 // 💻 내 컴퓨터 크롬 실행기 — 공개판에도 들어가는 board/runner/ (BROWSE_PLAN.md 10절 · Fable ⑨) · 상황판이 /runner/<이름> 으로 내줌(비밀 없음)
 const runnerKeys = require('./runner-keys');
 const RUNNER_DIR = path.join(__dirname, 'runner'), RUNNER_FILES = ['dev-chrome.sh', 'dev-chrome.ps1'];
+/** 💻 내 컴퓨터 크롬을 지금 쓰나 — 실행기 파일 있음 + 주인이 «끄기» 안 함 · 꺼 두면 맨 위 칸·카드 단추·AI 가 넘기는 길 모두 숨김 */
+const macUse = (st) => macOn() && !((st || loadState()).macRunner || {}).off;
 const macOn = () => RUNNER_FILES.every((f) => { try { fs.accessSync(path.join(RUNNER_DIR, f), fs.constants.R_OK); return true; } catch (_) { return false; } });
 const browseOn = () => { try { fs.accessSync(BROWSE_BIN, fs.constants.X_OK); return true; } catch (_) { return false; } };
 /** 확인할 곳 — 상황판이 보고에서 뽑고 그 솔루션 주소(개발·운영·사이트)만 남김 (⑥) */
@@ -2450,8 +2452,8 @@ const browseNoAsk = (en) => en
   ? 'No asking (automatic test — nobody may be around):\n- Never POST /api/asks and never end with «⏸». A blocked line (no test role · real device only · external login · production login · unclear expectation) becomes «not seen | <url> | - | <reason>» and you go on to the next line.\n- Never ask for passwords or codes. Do not fix code.\n\n'
   : '묻지 않음(자동 테스트 — 사람이 없을 수 있음):\n- /api/asks 로 묻지 않고 «⏸» 로 끝내지 않는다. 막힌 줄(시험 역할 없음·실기기만·외부 로그인·운영 로그인·기대 결과가 불분명)은 «못 봄 | <주소> | - | <까닭>» 으로 적고 다음 줄로 간다.\n- 비밀번호·인증 코드는 묻지 않는다. 코드는 고치지 않는다.\n\n';
 const browseHumanTail = (en) => en
-  ? 'Then «## needs a person» with one row per thing only a person can settle: «- person | <url> | <what to look at, one line>» (none → write «- none»). Problems are not asked about — the board shows them with a «🔧 Fix» button.'
-  : '그 아래 «## 사람이 볼 것» 머리줄 — 사람만 가릴 수 있는 것 하나에 한 줄: «- 사람 | <주소> | <무엇을 볼지 한 줄>» (없으면 «- 없음»). 문제는 묻지 않는다 — 상황판이 «🔧 고치기» 단추로 보인다.';
+  ? 'Things only a person can settle go inside that item: right under its table a «### needs a person» header, one row each: «- person | <url> | <what to look at, one line>» (skip the header when there is none). Never one shared «needs a person» section for all items at the end — the board would not know which task it belongs to. Problems are not asked about — the board shows them with a «🔧 Fix» button.'
+  : '사람만 가릴 수 있는 것은 그 항목 안에 — 그 항목 결과표 바로 아래 «### 사람이 볼 것» 머리줄, 하나에 한 줄: «- 사람 | <주소> | <무엇을 볼지 한 줄>» (없으면 머리줄도 쓰지 않음). 맨 끝에 여러 항목 것을 모은 «사람이 볼 것» 절을 따로 만들지 않는다 — 상황판이 어느 일 것인지 모른다. 문제는 묻지 않는다 — 상황판이 «🔧 고치기» 단추로 보인다.';
 /** «## 사람이 볼 것» 줄 — 보고 전체에서 (최대 10줄) */
 function browseHuman(report) {
   const out = []; let on = false;
@@ -2498,11 +2500,30 @@ function browseBulkTask(proj, items, opt) {
   return body + K('\n\n채워 쓸 결과표(이 줄을 그대로 채워 보고 — 번호 줄을 지우지 않는다 · 5칸 모두):\n', '\n\nTable to fill in (fill these rows as they are — keep every numbered row · all 5 columns):\n') + browseDataBlock(K(blank(false), blank(true)));
 }
 /** 묶음 보고에서 항목 k 블록만 */
+/** 묶음 보고 맨 끝(## 머리줄)의 공통 «사람이 볼 것» 줄 — 항목 안(###) 것은 뺌 */
+function browseHumanShared(report) {
+  const out = []; let on = false;
+  for (const l of String(report || '').split('\n')) {
+    const x = l.replace(/[*`]/g, '');
+    if (/^\s*#{1,4}\s*/.test(x)) { on = /^\s*#{1,2}\s*(사람이 볼 것|needs a person)/i.test(x); continue; }
+    const m = on && x.match(/^\s*[-•]\s*(사람|person)\s*\|\s*([^|]*)\|\s*(.*)$/i);
+    if (m && out.length < 10) out.push({ url: m[2].trim().slice(0, 300), what: m[3].trim().slice(0, 200) });
+  }
+  return out;
+}
+/** 공통 «사람이 볼 것» 줄이 어느 항목 것인가 — «항목 k» 라고 적었거나, 그 주소가 한 항목 결과표에만 있으면 그 항목 · 못 가리면 0(어느 일에도 안 붙임) */
+function browseSharedOwner(report, h) {
+  const m = String(h.what || '').match(/(?:항목|item)\s*(\d+)/i); if (m) return Number(m[1]);
+  const ks = []; String(report || '').replace(/^\s*#{1,4}\s*(?:항목|item)\s*(\d+)/gim, (_, k) => { ks.push(Number(k)); return _; });
+  const own = h.url ? ks.filter((k) => browseBlock(report, k).indexOf(h.url) >= 0) : [];
+  return own.length === 1 ? own[0] : 0;
+}
 function browseBlock(report, k) {
   let on = false; const out = [];
   for (const l of String(report || '').split('\n')) {
-    const m = l.replace(/[*`]/g, '').match(/^\s*#{1,4}\s*(?:항목|item)\s*(\d+)\b/i);
+    const x = l.replace(/[*`]/g, ''), m = x.match(/^\s*#{1,4}\s*(?:항목|item)\s*(\d+)\b/i);
     if (m) { on = Number(m[1]) === k; continue; }
+    if (/^\s*#{1,2}\s*(사람이 볼 것|needs a person|주변 화면|around)/i.test(x)) { on = false; continue; }
     if (on) out.push(l);
   }
   return out.join('\n');
@@ -2563,7 +2584,8 @@ function browseSettle(rooms) {
     }
     const prevAuto = !!(v.result && v.result.auto);
     const ar = browseAround(rep);
-    const hu = browseHuman(v.b ? browseBlock(rep, v.b) : rep);
+    let hu = browseHuman(v.b ? browseBlock(rep, v.b) : rep);
+    if (v.b && !hu.length) hu = browseHumanShared(rep).filter((h) => browseSharedOwner(rep, h) === v.b || (v.src && h.what.indexOf(v.src) >= 0));   // 맨 끝 공통 절 — 그 항목 것으로 가려지는 줄만
     v.result = { pass: t.pass, problem: t.problem, unseen: t.unseen, fact: t.fact, noLook: t.noLook, mine: t.mine, probs: t.probs, around: ar || undefined, human: hu.length ? hu : undefined, of: v.n || t.rows, at: new Date().toISOString(), room: s.id, repAt: (r && r.lastReportAt) || null, again: again || undefined, auto: prevAuto || undefined };
     ch = true;
     const src = (rooms || []).find((x) => x.sessionId === k);
@@ -2580,7 +2602,7 @@ function browseSettle(rooms) {
     else if (prevAuto) { /* 이미 AI 검수함 — 다시 셈해도 표시는 그대로 */ }
     else if (!why.length) {
       st.reviewed = st.reviewed || {};
-      if (!st.reviewed[k]) { st.reviewed[k] = { by: K('AI 테스트', 'AI test'), at: new Date().toISOString(), ai: true, check: s.id }; v.result.auto = true; if (TEAM.browseAutoDone && !v.autoRun && !v.autoOrigin && !(v.result.around && v.result.around.broken)) v.result.doneWant = true; }   // 자동으로 시작한 테스트는 완료 처리까지 가지 않음 — 사람이 누른 테스트만 (Fable 설계 ①)   // 주변 화면 깨짐이면 자동 완료 안 함 (Fable ⑤)
+      if (!st.reviewed[k]) { st.reviewed[k] = { by: K('AI 테스트', 'AI test'), at: new Date().toISOString(), ai: true, check: s.id }; v.result.auto = true; if ((TEAM.browseAutoDone || v.doneOnPass) && !v.autoRun && !v.autoOrigin && !(v.result.around && v.result.around.broken)) v.result.doneWant = true; }   // 자동으로 시작한 테스트는 완료 처리까지 가지 않음 — 사람이 누른 테스트만 (Fable 설계 ①)   // 주변 화면 깨짐이면 자동 완료 안 함 (Fable ⑤)
     } else if (!prevAuto) v.result.noAuto = why;
     writeLog({ action: 'browse-settle', key: k, room: s.id, pass: t.pass, problem: t.problem, unseen: t.unseen, of: v.result.of, auto: !!v.result.auto, why: why.length ? why : undefined });
   }
@@ -2650,7 +2672,7 @@ async function browseAutoDoneTick() {
   for (const [k] of want) {
     const st = loadState(), v = (st.browseJobs || {})[k]; if (!v || !v.result || v.result.doneAt || v.result.doneSkip) continue;
     const skip = (why) => { v.result.doneSkip = why; saveState(st); writeLog({ action: 'browse-auto-done-skip', key: k, why }); };
-    if (!TEAM.browseAutoDone) { skip('setting-off'); continue; }
+    if (!TEAM.browseAutoDone && !v.doneOnPass) { skip('setting-off'); continue; }
     if (st.completed && st.completed[k]) { v.result.doneAt = st.completed[k].confirmedAt || new Date().toISOString(); v.result.doneBy = 'person'; saveState(st); continue; }
     const rv = (st.reviewed || {})[k]; if (!rv || !rv.ai) { skip('review-mark-gone'); continue; }
     if ((st.deployNeed || {})[k]) { skip('raised'); continue; }
@@ -2689,6 +2711,8 @@ async function browseAutoTick(board, projects, now) {
   const rooms = board.rooms || [];
   let st = loadState(), ch = false;
   if (!st.browseAuto) { st.browseAuto = { since: new Date(now).toISOString(), days: {}, stops: [] }; ch = true; }
+  // 상황판 자체 일(server)은 자동 테스트 기본 끔 — 인증 앱 뒤 화면이라 AI 가 거의 못 보고 «못 봄·사람이 볼 것» 잡음만 남김 · 한 번만 끄고, 다시 켜면 그대로
+  if (!st.browseAuto.serverOffDefault) { st.browseAuto.serverOffDefault = new Date(now).toISOString(); st.browseAutoOff = st.browseAutoOff || {}; if (projects.some((p) => p.key === 'server')) st.browseAutoOff.server = { at: st.browseAuto.serverOffDefault, by: 'default' }; ch = true; }
   const A = st.browseAuto, day = browseAutoDayKey(now);
   // ① 도는 자동 방 — 사람 일이 줄 섰거나 45분 넘으면 멈춤 (Fable ⑤ a·c)
   const autoQ = new Map();
@@ -2789,7 +2813,7 @@ function todoTried(st, t) {
   return !(t.postedAt && t.postedAt > v.at);
 }
 function browseTodoBulkTask(proj, cards) {
-  const mac = macOn();
+  const mac = macUse();
   const card = (t, i) => '## ' + K('카드 ', 'card ') + (i + 1) + ' | ' + t.aid + '\n' + [K('제목: ', 'Title: ') + t.title, t.why ? K('왜: ', 'Why: ') + t.why : '', (t.steps || []).length ? K('순서: ', 'Steps: ') + t.steps.join(' / ') : '', (t.links || []).length ? K('링크: ', 'Links: ') + t.links.join(' · ') : '', (t.terminal || []).length ? K('명령: ', 'Commands: ') + t.terminal.join(' / ') : '', t.then ? K('했어요 뒤 할 일(then): ', 'After done (then): ') + t.then : ''].filter(Boolean).join('\n');
   const post = 'curl -s -X POST -H \'Content-Type: application/json\' -H \'Origin: http://localhost:' + PORT + '\' --data-binary @- http://127.0.0.1:' + PORT;
   return K('[상황판 — 🤖 직접 할 일 모두 AI 에게] ' + OWNER + ' 가 ' + proj.name + ' 의 직접 할 일 ' + cards.length + '개를 AI 에게 맡겼어요.\n\n' +
@@ -2814,6 +2838,37 @@ function browseTodoBulkTask(proj, cards) {
     'Never: production deploy, production DB writes, outbound sends, payments, creating external accounts, accepting terms · never ask for or accept passwords or codes · never remove cards.\n' +
     '- If you need the owner\'s answer, decision or a value to go on, do not guess: post one bold «…?» question to /api/asks and end this turn with first line «⏸ Needs answer» — the answer comes into this conversation; then continue to the end (including reposting the card).\n\n' +
     'Report first line «✅ Done — n to-dos: server did a · to Mac Chrome b · person must do c», then one line per card:\n- <card #> | <server did|to Mac Chrome|person must do> | <tid> | <one line>\nNo bold question.');
+}
+/** 끝난 일 AI 테스트 묶음 넣기 — «🤖 끝난 일 AI 테스트» 단추와 ✍ «여기(상황판) 끝난 일 테스트» 가 같이 씀 · extra 는 일마다 붙일 표시(doneOnPass 등) */
+function browseCheckAllQueue(targets, qPush, extra) {
+  const by = new Map();
+  for (const it of targets) { if (!by.has(it.proj.key)) by.set(it.proj.key, []); by.get(it.proj.key).push(it); }
+  for (const [, items] of by) for (const ch of browseChunks(items)) {
+    const cl = ch.reduce((n, it) => n + it.links.length, 0);
+    qPush(ch[0].proj, 'check', K('🤖 AI 테스트 묶음 ', '🤖 AI test batch ') + ch.length + K('개', ''), browseBulkTask(ch[0].proj, ch),
+      ch.map((it, i) => [it.r.sessionId, Object.assign({ n: it.links.length, cl, src: it.r.id, fp: browseFp(it.r.lastReport), b: i + 1 }, extra || {})]));
+  }
+}
+/**
+ *  맥 크롬 일로 가서 «열어도 되는 사이트 = localhost:8801» 하나뿐이라 끝난 일 39개 중 37개의 확인 주소(개발 사이트)를 못 엶 */
+const boardSelfUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(x.hostname) && Number(x.port || (x.protocol === 'https:' ? 443 : 80)) === PORT; } catch (_) { return false; } };
+const BOARD_DONE_ASK_RE = /완료\s*처리|완료\s*해|완료로|닫아|mark (them |it )?(as )?(done|complete)|complete them|close them/i;
+const BOARD_TEST_ASK_RE = /테스트|확인|점검|검수|체크|봐\s*줘|test|check|verify|review/i;
+/** 상황판 끝난 일(확인할 곳 링크 있음 · 아직 완료 처리 안 함) — ✍ 상황판 일이 쓰는 대상 */
+function boardDoneTargets(st, projects, rooms) {
+  return browseCheckTargets(st, projects, rooms, null).filter((it) => !(st.completed || {})[it.r.sessionId]);
+}
+/** 실행기에 넘길 대상 목록(브라우저 도구 없는 서버 — 맥 크롬이 대신) · 시험 역할 줄은 상황판 «시험 계정으로 열기» 주소로 */
+function boardDoneMacCard(targets) {
+  const base = 'http://localhost:' + PORT, lines = [], sites = new Set(['localhost:' + PORT]);
+  for (const it of targets.slice(0, 40)) {
+    const ls = it.links.filter((l) => !l.prod).slice(0, 3);
+    for (const l of ls) { try { sites.add(new URL(l.url).host.toLowerCase()); } catch (_) {} }
+    const one = ls.map((l) => { const oa = l.as ? openAsUrl(it.proj, l.url, l) : null; return (oa ? base + oa + K(' (시험 계정으로 열기 → ', ' (open as test role → ') + l.url + ')' : l.url) + (l.label ? ' — ' + l.label : ''); });
+    const prod = it.links.some((l) => l.prod) ? K(' · 운영 주소 줄은 열어 보기만', ' · production lines: look only') : '';
+    lines.push('- [' + it.proj.name + '] ' + String(it.r.name || it.r.id).replace(/[\u0000-\u001f]/g, ' ').slice(0, 80) + (one.length ? ': ' + one.join(' / ') : K(': (개발 주소 없음 — 운영 줄만)', ': (no dev links — production only)')) + prod);
+  }
+  return { lines, sites: Array.from(sites) };
 }
 const MAC_LEASE_MS = 40 * 60 * 1000;
 function macJobOpen(st, tid) { return Object.values(st.macJobs || {}).some((j) => j.tid === tid && (j.state === 'wait' || j.state === 'taken')); }
@@ -3024,6 +3079,7 @@ function runnerFileServe(res, name) {
 /** 이 사람의 💻 칸 자료 — 주인은 모두(일·기기), 다른 사람은 자기 것만 (Fable «누가») */
 function runnerView(st, who) {
   if (!macOn()) return { on: false };
+  if ((st.macRunner || {}).off) return { on: false, off: true };   // 꺼 둠 — 칸·단추 숨김, 다시 켜기는 ⚙ 설정
   const own = isOwner(who);
   const v = macJobView(st, own ? null : who.user);
   const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user, stage: ((st.runnerStage || {})[d.id] || {}).stage || null, stageAt: ((st.runnerStage || {})[d.id] || {}).at || null, svc: !!((st.runnerStage || {})[d.id] || {}).svc, note: ((st.runnerStage || {})[d.id] || {}).note || null, errs: ((st.runnerStage || {})[d.id] || {}).errs || null, refused: (runnerRefusals.find((r) => r.dev === d.id) || null), loginUrl: d.user === who.user ? ((st.runnerStage || {})[d.id] || {}).url || null : null }));
@@ -6574,7 +6630,8 @@ function checkPrompt(proj, q, ctx) {
     '- unclear: the evidence partly matches and you cannot tell.',
     'Be strict: similar words are not enough — «done» needs evidence that the specific thing asked for was done. When only part of it was done, answer needed.',
     'ref: for done/superseded, copy EXACTLY the one thing that covers it — a commit hash, a finished task name, a session name, or a queued task title from the evidence lists; otherwise "".',
-    'Answer with ONE line of JSON only, no other text: {"verdict":"needed|done|superseded|unclear","ref":"<exact hash / name / title or empty>","what":"<for done/superseded: what was already done, as a short noun phrase of at most 6 words, e.g. «mute notifications per chat room»; otherwise empty>","evidence":"<one short English sentence citing the commit hash / finished task / session it matches, or why it is still needed>"}',
+    'repeat: if the task says the SAME problem is still / again broken, count the earlier commits or finished tasks in the evidence that already tried to fix exactly that problem (0 if none or if it is a new/different request).',
+    'Answer with ONE line of JSON only, no other text: {"verdict":"needed|done|superseded|unclear","ref":"<exact hash / name / title or empty>","what":"<for done/superseded: what was already done, as a short noun phrase of at most 6 words, e.g. «mute notifications per chat room»; otherwise empty>","evidence":"<one short English sentence citing the commit hash / finished task / session it matches, or why it is still needed>","repeat":0}',
   ] : [
     '너는 솔루션 «' + proj.name + '» 의 대기열 일을 작업방이 시작하기 «직전» 에, 이 일이 아직 필요한지 판정한다.',
     '아래 근거(최근 커밋 · 끝난 일 · 작업기록 «완료» 제목 · 지금 도는 방 · 다른 대기 일)와 일 원문을 대조한다.',
@@ -6586,7 +6643,8 @@ function checkPrompt(proj, q, ctx) {
     '- unclear: 근거가 일부 겹치는데 판단할 수 없다.',
     '엄격하게: 낱말이 비슷한 것만으로는 안 된다 — done 은 요청한 바로 그것을 했다는 근거가 있어야. 일부만 했으면 needed.',
     'ref: done·superseded 면 이 일을 덮는 것 «하나» 를 근거 목록에서 글자 그대로 옮긴다 — 커밋 해시 · 끝난 일 이름 · 방 이름 · 대기 일 제목. 아니면 "".',
-    '답은 JSON 한 줄만, 다른 글 없이: {"verdict":"needed|done|superseded|unclear","ref":"<해시·이름·제목 그대로, 없으면 빈칸>","what":"<done·superseded 면 이미 된 것을 짧은 이름으로 — 20자 안팎 명사구, 예: 대화방 알림 끄기. 아니면 빈칸>","evidence":"<맞는 커밋 해시·끝난 일·방 이름을 짚는 한국어 한 문장, 또는 왜 아직 필요한지>"}',
+    'repeat: 일 원문이 «같은 문제가 아직·또 안 된다» 는 말이면, 근거 목록에서 바로 그 문제를 이미 고치려 한 커밋·끝난 일의 수(없거나 새·다른 요청이면 0).',
+    '답은 JSON 한 줄만, 다른 글 없이: {"verdict":"needed|done|superseded|unclear","ref":"<해시·이름·제목 그대로, 없으면 빈칸>","what":"<done·superseded 면 이미 된 것을 짧은 이름으로 — 20자 안팎 명사구, 예: 대화방 알림 끄기. 아니면 빈칸>","evidence":"<맞는 커밋 해시·끝난 일·방 이름을 짚는 한국어 한 문장, 또는 왜 아직 필요한지>","repeat":0}',
   ];
   return head.join('\n') + '\n\n# ' + K('일 원문', 'Task') + (q.title ? ' — ' + q.title : '') + ' (' + K('넣은 날 ', 'queued ') + ymd(q.createdAt) + ')\n' + task
     + (ctx.fw ? '\n\n' + K('(이 일은 Fable 대기 목록의 「', '(This task is the Fable wait item «') + ctx.fw.title + K('」 를 다시 올리는 것 — 그 Fable 판정이 이미 끝났다는 근거가 있으면 done)', '» being retried — if there is evidence the Fable verdict is already done, answer done)') : '')
@@ -6611,6 +6669,8 @@ function parseCheck(out) {
     if (ref) out.ref = ref;
     const what = String(j.what || '').replace(/\s+/g, ' ').replace(/[*#`]/g, '').trim().slice(0, 60);
     if (what) out.what = what;
+    const rep = parseInt(j.repeat, 10);   // 재발 — 같은 문제를 이미 고치려 한 횟수(2 이상이면 방 머리에 «원인판정» 안내)
+    if (rep > 0) out.repeat = Math.min(rep, 9);
     return out;
   } catch (_) { return null; }
 }
@@ -6954,7 +7014,13 @@ function needAnswer(st, aid, qid, answer) {
     : K('안 하는 일로 대기열에서 뺐습니다', 'Removed from the queue as not needed') + (fw ? K(' (Fable 대기도 함께)', ' (with its Fable wait item)') : '') };
 }
 // 방 첫 메시지 머리 한 줄 — 「시작 전 선검사 결과」
-function checkHead(q) {
+// 재발 줄 — 선검사가 «같은 문제를 이미 2번 이상 고치려 함» 으로 셌으면 «원인판정» 스킬(Fable 원인 판정)을 먼저
+function repeatLine(c) {
+  return c && !c.err && c.repeat >= 2 ? K('[재발 ' + (c.repeat + 1) + '번째] 같은 문제를 이미 ' + c.repeat + '번 고치려 했음 → 다시 고치기 전에 «원인판정» 스킬(같은 문제인지 가르고 → 사실 모아 Fable 원인 판정 1번 → 판정대로 고침).\n',
+    '[Repeat #' + (c.repeat + 1) + '] this same problem was already fixed ' + c.repeat + ' times → before fixing again, follow the «원인판정» (root-cause) skill: confirm it is the same problem, gather facts, get one Fable root-cause verdict, then fix.\n') : '';
+}
+function checkHead(q) { const h = checkHead1(q); return h ? h + repeatLine(q.check) : ''; }
+function checkHead1(q) {
   const c = q && q.check;
   if (!c || !needsCheck(q)) return '';
   if (c.redo) return K('[시작 전 선검사] 상황판이 «', '[Pre-start check] the board judged «') + (VERDICT_TEXT[c.verdict] || '-') + K('» 으로 뺐다가 «안 됐어요 — 다시 하기» 로 되돌린 일 — 근거: ', '» and removed it, then it was put back with «Not done — redo» — evidence: ') + (c.evidence || '-') + K(' → 근거가 왜 틀렸는지 먼저 보고 빠진 부분을 한다.\n', ' → first see why the evidence was wrong, then do what is missing.\n');
@@ -8471,13 +8537,7 @@ async function handleAction(req, res, url, who) {
       made.push({ project: proj.key, name: proj.name, n: entries.length, qid });
     };
     if (url === '/api/browse-check-all') {
-      const by = new Map();
-      for (const it of browseCheckTargets(st, projects, rooms, body.project || null)) { if (!by.has(it.proj.key)) by.set(it.proj.key, []); by.get(it.proj.key).push(it); }
-      for (const [, items] of by) for (const ch of browseChunks(items)) {
-        const cl = ch.reduce((n, it) => n + it.links.length, 0);
-        qPush(ch[0].proj, 'check', K('🤖 AI 테스트 묶음 ', '🤖 AI test batch ') + ch.length + K('개', ''), browseBulkTask(ch[0].proj, ch),
-          ch.map((it, i) => [it.r.sessionId, { n: it.links.length, cl, src: it.r.id, fp: browseFp(it.r.lastReport), b: i + 1 }]));
-      }
+      browseCheckAllQueue(browseCheckTargets(st, projects, rooms, body.project || null), qPush);
     } else {
       const by = new Map();
       for (const t of browseTodoTargets(st, rooms, body.project || null)) { if (!by.has(t.project)) by.set(t.project, []); by.get(t.project).push(t); }
@@ -8498,8 +8558,9 @@ async function handleAction(req, res, url, who) {
   // 💻 맥 크롬 일 — 만들기(주인·AI 방) · 맥이 끌어감·끝냄(주인 SSH 터미널만) · 다시/취소·끄기(주인) (Fable ⑥)
   if (url === '/api/mac-jobs') {
     if (!(isOwner(who) || who.role === 'agent' || runnerMay(who))) return send(res, 403, { ok: false, message: K('내 컴퓨터 크롬을 쓸 수 없는 계정이에요(설정 «팀» 의 «팀원도 내 컴퓨터 크롬»)', 'This account cannot use computer Chrome (Team setting)') });
+    if (macOn() && !macUse()) return send(res, 400, { ok: false, message: K('💻 내 컴퓨터 크롬을 꺼 두었어요 — ⚙ 설정 «팀·권한» 에서 다시 켤 수 있어요', '💻 My computer Chrome is turned off — turn it on again in ⚙ Settings «Team»') });
     if (!macOn()) return send(res, 400, { ok: false, message: K('이 서버에 맥 크롬 실행기 도구(bin/mac-jobs · bin/dev-chrome)가 없어요', 'This server has no Mac Chrome runner tools (bin/mac-jobs, bin/dev-chrome)') });
-    const st = loadState();
+    let st = loadState();
     const testUrl = body.test === true ? (loadProjects().map((p) => p.devUrl).find((u) => /^https?:\/\//.test(String(u || ''))) || 'https://example.com/') : '';
     // 시험 일 — 크롬 확장이 실제로 움직이는지 읽기만으로 보는 고정 일 (Fable ⑦ «읽기만 하는 카드 하나로 첫 실측»)
     // 🤖 AI 테스트에서 «[내 컴퓨터]» 로 남은 줄 하나 — 그 줄만 내 컴퓨터 크롬으로 (BROWSE_PLAN 9절 B5 · 주인만)
@@ -8532,8 +8593,36 @@ async function handleAction(req, res, url, who) {
       if (fu && !/^https?:\/\/[^\s<>"]{1,500}$/.test(fu)) return send(res, 400, { ok: false, message: K('주소는 https:// 로 시작하게 적어 주세요', 'The address must start with https://') });
       const inText = (text.match(/https?:\/\/[^\s<>"'«»)]{1,500}/g) || []).slice(0, 4);
       const links = Array.from(new Set((fu ? [fu] : []).concat(inText)));
-      if (!links.length) return send(res, 400, { ok: false, message: K('열 사이트 주소(https://…)를 같이 적어 주세요 — 이 칸은 내 크롬으로 외부 사이트에서 할 일 하나용이에요. 상황판·서버·솔루션 일은 «＋ 새 작업» 으로 맡겨 주세요', 'Add the site address (https://…) — this box is for one job on an outside site in your Chrome. Board/server/project work goes to «+ New task»') });
-      free = { aid: 'free:' + crypto.randomBytes(4).toString('hex'), project: 'server', title: '✍ ' + text.split('\n')[0].slice(0, 80), steps: [text], links, kind: 'todo' };
+      if (links.some(boardSelfUrl)) {
+        if (!BOARD_TEST_ASK_RE.test(text)) return send(res, 400, { ok: false, message: K('상황판 주소로는 «끝난 일 테스트(통과면 완료 처리)» 만 받아요 — 다른 상황판·서버 일은 «＋ 새 작업» 으로 맡겨 주세요', 'With the board address this box only takes «test finished tasks (mark done if they pass)» — other board/server work goes to «+ New task»') });
+        if (!isOwner(who)) return send(res, 403, { ok: false, message: K('끝난 일 테스트·완료 처리는 최종 컨펌자만', 'Testing and closing finished tasks is for the final approver') });
+        const projects = loadProjects(); cache.at = 0;
+        const rooms = (await buildBoard()).rooms || [];
+        st = loadState(); st.browseJobs = st.browseJobs || {};
+        const targets = boardDoneTargets(st, projects, rooms), wantDone = BOARD_DONE_ASK_RE.test(text);
+        if (!targets.length) return send(res, 400, { ok: false, message: K('AI 가 확인할 끝난 일이 없어요(확인할 곳 링크가 있는 끝난 방 · 이미 같은 보고를 본 것·완료 처리한 것은 뺌)', 'No finished tasks to check (needs «Where to check» links · already-checked or closed ones are skipped)') });
+        if (browseOn()) {
+          const now = new Date().toISOString(), made = [];
+          browseCheckAllQueue(targets, (proj, kind, title, task, entries) => {
+            const qid = Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
+            st.queue.push({ qid, project: proj.key, task, title: title.slice(0, 40), ref: 'browsecheck:all:' + proj.key + ':' + qid, createdAt: now });
+            for (const [k, v] of entries) st.browseJobs[k] = Object.assign({ qid, project: proj.key, at: now, kind }, v);
+            made.push({ project: proj.key, name: proj.name, n: entries.length, qid });
+          }, wantDone ? { doneOnPass: true } : null);
+          saveState(st); cache.at = 0; setTimeout(queueTick, 300);
+          writeLog({ action: 'browse-check-all', scope: 'free', doneOnPass: wantDone, rooms: made.map((m) => m.project + ':' + m.n) });
+          const per = new Map(); for (const m of made) per.set(m.name, (per.get(m.name) || 0) + m.n);
+          return send(res, 200, { ok: true, made, server: true, message: K('상황판 일이라 내 컴퓨터가 아니라 이 서버 AI 테스트로 돌려요 — ', 'Board work — running it as this server\'s AI test, not on your computer — ') + Array.from(per).map(([n, c]) => n + ' ' + c + K('개', '')).join(' · ') + K(' 대기열에 넣었어요. ', ' queued. ') + (wantDone ? K('다 통과한 일은 저절로 «완료 처리»(배포 전 확인은 그대로 사람) · 문제·못 봄은 각 일 옆에 이유가 붙어요', 'Tasks that fully pass are closed automatically (pre-deploy check stays with a person) · problems/not-seen show their reason next to each task') : K('결과는 각 일 옆에 붙어요', 'Results show next to each task')) });
+        }
+        // 이 서버에 브라우저 도구가 없음 — 맥 크롬이 대신: 대상 목록과 그 확인 주소(개발 사이트)를 열 사이트로 같이 넘김
+        const mc = boardDoneMacCard(targets);
+        free = { aid: 'free:' + crypto.randomBytes(4).toString('hex'), project: 'server', title: '✍ ' + text.split('\n')[0].slice(0, 80), kind: 'todo', links, sites: mc.sites,
+          steps: [text, K('대상 — 끝난 일 ', 'Targets — finished tasks ') + Math.min(targets.length, 40) + K('개(각 줄 주소를 열어 보고에 적힌 대로 되는지 봄):\n', ' (open each line and check it matches the report):\n') + mc.lines.join('\n'),
+            K('상황판에서: ' + (wantDone ? '다 통과한 일만 그 일의 «완료 처리» 단추를 누른다. ' : '') + '배포·운영 배포·지우기·멈추기 단추는 누르지 않는다(«운영 배포» 창을 여는 것도 안 함). 로그인 화면이 나오면 «시험 계정으로 열기» 주소로 열고, 그래도 막히면 그 일은 «못 봄 + 까닭».',
+              'On the board: ' + (wantDone ? 'press «Mark done» only for tasks that fully pass. ' : '') + 'Never press deploy, production deploy, delete or stop (do not open the production-deploy window). If a login screen appears use the «open as test role» address; if still blocked mark that task «not seen + why».')] };
+      }
+      if (!free && !links.length) return send(res, 400, { ok: false, message: K('열 사이트 주소(https://…)를 같이 적어 주세요 — 이 칸은 내 크롬으로 외부 사이트에서 할 일 하나용이에요. 상황판·서버·솔루션 일은 «＋ 새 작업» 으로 맡겨 주세요', 'Add the site address (https://…) — this box is for one job on an outside site in your Chrome. Board/server/project work goes to «+ New task»') });
+      if (!free) free = { aid: 'free:' + crypto.randomBytes(4).toString('hex'), project: 'server', title: '✍ ' + text.split('\n')[0].slice(0, 80), steps: [text], links, kind: 'todo' };
     }
     const t = free ? free : body.test === true ? { aid: testTid, project: 'server', title: K('💻 맥 크롬 시험 — 개발 사이트 열어 제목 읽기(읽기만)', '💻 Mac Chrome test — open a dev site and read its title (read only)'), steps: [K('새 탭에서 ' + testUrl + ' 열기', 'Open ' + testUrl + ' in a new tab'), K('그 탭 제목과 첫 화면 큰 글자 한 줄 읽기 — 로그인·입력·누르기 하지 않음', 'Read the tab title and the main heading — no login, typing or clicks')], links: [testUrl], kind: 'todo' } : (st.asks || {})[String(body.tid || '')];
     if (!t || t.kind !== 'todo') return send(res, 404, { ok: false, message: K('그 할 일 카드를 찾지 못했어요', 'To-do card not found') });
@@ -8553,7 +8642,7 @@ async function handleAction(req, res, url, who) {
     const card = [K('제목: ', 'Title: ') + t.title, t.why ? K('왜: ', 'Why: ') + t.why : '', (t.steps || []).length ? K('순서: ', 'Steps: ') + t.steps.join(' / ') : '', (t.links || []).length ? K('링크: ', 'Links: ') + t.links.join(' · ') : ''].filter(Boolean).join('\n');
     const mid = 'mac' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
     st.macJobs = st.macJobs || {};
-    st.macJobs[mid] = { mid, tid: t.aid, project: t.project, title: String(t.title).replace(/[\u0000-\u001f]/g, ' ').slice(0, 120), sites: macHosts(t.links), card, plan: String(body.plan || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 1500), user: target, from: isOwner(who) ? 'owner' : who.role !== 'agent' ? 'member:' + who.user : ('AI' + (/^[0-9a-f]{8}$/.test(String(body.room || '')) ? ' ' + body.room : '')), state: 'wait', ok: who.role !== 'agent', at: new Date().toISOString(), by: who.role, room: /^[0-9a-f]{8}$/.test(String(body.room || '')) ? String(body.room) : null };
+    st.macJobs[mid] = { mid, tid: t.aid, project: t.project, title: String(t.title).replace(/[\u0000-\u001f]/g, ' ').slice(0, 120), sites: Array.isArray(t.sites) ? t.sites.slice(0, 30) : macHosts(t.links), card, plan: String(body.plan || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 1500), user: target, from: isOwner(who) ? 'owner' : who.role !== 'agent' ? 'member:' + who.user : ('AI' + (/^[0-9a-f]{8}$/.test(String(body.room || '')) ? ' ' + body.room : '')), state: 'wait', ok: who.role !== 'agent', at: new Date().toISOString(), by: who.role, room: /^[0-9a-f]{8}$/.test(String(body.room || '')) ? String(body.room) : null };
     const ks = Object.keys(st.macJobs); if (ks.length > 100) for (const k of ks.slice(0, ks.length - 100)) delete st.macJobs[k];
     saveState(st); cache.at = 0;
     writeLog({ action: 'mac-job', mid, tid: t.aid, project: t.project, by: who.role, target });
@@ -13517,4 +13606,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };

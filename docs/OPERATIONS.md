@@ -84,6 +84,17 @@ When several sessions run builds, emulators or browser tests at once, memory and
 - Boxes need user systemd (`systemd-run --user`). Without it a job enters only when free memory covers its whole share.
 - Settings: `MEM_SLOT_RESERVE` (MB always kept free, default 2400) · `MEM_SLOT_SWAP_FREE_MIN` (swap MB that must stay free, default 1024) · `MEM_SLOT_PSI_MAX` (memory-stall ceiling %, default 10). On servers with 4 GB or less, set RESERVE around 1200.
 
+### 8-1. Repeat detection → Fable root-cause verdict (server-wide · optional)
+When the same problem comes back after two fixes, the working model gets one Fable root-cause verdict before patching a third time.
+1. Install the skill: `mkdir -p ~/.claude/skills && ln -sfn ~/dev-server/kit/skills/원인판정 ~/.claude/skills/원인판정`
+2. Turn on the hook — in `hooks` of `~/.claude/settings.json`:
+   ```json
+   "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "python3 -I ~/dev-server/kit/bin/repeat-guard", "timeout": 10 } ] } ]
+   ```
+   When a conversation gets «still not working / same problem again» for the 2nd time (4th, 6th… only if Fable has not been called yet), the session gets a «repeat detected → root-cause skill» note. The first task message counts only strong words (still / again / keeps failing); prohibitions («must not») and board-made messages are not counted. If the check itself errors, nothing is added.
+3. The board's pre-start check also adds a «[Repeat #N]» line to the first message when the same problem was already fixed twice (no setting).
+4. Test: `bash ~/dev-server/kit/bin/repeat-guard.test.sh`
+
 ## 9. Things only the server admin (sudo) can do — in one place
 The board and sessions run without root. These are one-time steps for the server admin (the board works without them).
 | Task | Command (example) | Without it |
