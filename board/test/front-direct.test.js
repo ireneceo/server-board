@@ -20,6 +20,7 @@ const cfg = { dir: P, paths: ['frontend/src/**'] };
 for (const f of ['frontend/src/App.vue', 'frontend/src/components/Btn.vue', 'frontend/src/router/authGuard.js', 'frontend/package.json', 'backend/routes/api.js', 'backend/migrations/1.sql', 'frontend/src/scripts/x.sh'])
   { fs.mkdirSync(path.dirname(path.join(P, f)), { recursive: true }); fs.writeFileSync(path.join(P, f), '// x\n'); }
 fs.symlinkSync(path.join(P, 'backend'), path.join(P, 'frontend/src/back-link'));
+fs.writeFileSync(path.join(P, 'frontend/src/App.vue'), '<template><div>{{ user.name }}</div></template>\n<style>.a{color:red}</style>\n');
 
 test('범위 판정 — 안·밖·늘 빼는 것·링크·«..»', () => {
   const ok = (f) => sc.check(cfg, f, P).ok;
@@ -62,6 +63,8 @@ test('Bash 허용 목록 — 우회 12종 거절 · 평소 명령 통과', () =>
     'git commit backend/app.js -m x', 'git commit . -m x', 'git commit -nm x',
     'npm run lint:fix', 'npm run build:deploy', 'npm run build -- --outDir ../backend --emptyOutDir', 'npx vite build --outDir ../backend --emptyOutDir', 'npx eslint -o backend/x.js src',
     'curl -s -X POST http://127.0.0.1:8800/api/asks --data-binary @- <<EOF\n{"t":"$(rm -rf x)"}\nEOF', 'npm run build &', 'rm frontend/src/$P', 'cp --target-directory=backend frontend/src/App.vue', 'curl -D backend/x https://e.com',
+    // 데이터 잠금(15절) — 코드 파일을 지우거나 옛 사본으로 덮는 되돌리기
+    'rm frontend/src/components/Old.vue', 'cp /tmp/old/App.vue frontend/src/App.vue', 'mv frontend/src/App.vue frontend/src/App2.vue', 'git rm frontend/src/App.vue',
   ];
   for (const c of no) assert.ok(sc.bashWhy(c, cfg, P), '거절해야: ' + c);
   const yes = [
@@ -69,7 +72,7 @@ test('Bash 허용 목록 — 우회 12종 거절 · 평소 명령 통과', () =>
     'npm run build', 'cd frontend && npm run build 2>&1 | tail -5', '~/dev-server/bin/mem-slot run des 1500 -- npm run build', 'npx vue-tsc --noEmit',
     'git add frontend/src/App.vue frontend/src/components/Btn.vue', 'git commit -m "버튼 색"',
     'curl -s -X POST -H \'Content-Type: application/json\' -H \'Origin: http://localhost:8800\' --data-binary @- http://127.0.0.1:8800/api/asks <<EOF\n{"room":"$(basename "$CLAUDE_JOB_DIR")","title":"a > b"}\nEOF',
-    'curl -s https://dev.example.com/ | head', 'find frontend -name "*.vue"', 'rm frontend/src/components/Old.vue', 'ls >/dev/null 2>&1',
+    'curl -s https://dev.example.com/ | head', 'find frontend -name "*.vue"', 'rm frontend/src/assets/old.png', 'mv frontend/src/a.css frontend/src/b.css', 'ls >/dev/null 2>&1',
     "sed -n '10,20p' frontend/src/App.vue", "sed 's/a/b/g' frontend/src/App.vue", 'git commit -q -m "x"', 'npm run lint', 'npx vite build',
     "curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:8800' --data-binary @- http://127.0.0.1:8800/api/asks <<'EOF'\n{\"t\":\"$(x)\"}\nEOF",
   ];
@@ -78,7 +81,10 @@ test('Bash 허용 목록 — 우회 12종 거절 · 평소 명령 통과', () =>
 
 test('도구 허용 목록 — 모르는 도구·MCP·worktree 거절', () => {
   assert.equal(sc.toolCheck(cfg, 'Read', { file_path: '/etc/hosts' }, P).ok, true);
-  assert.equal(sc.toolCheck(cfg, 'Edit', { file_path: path.join(P, 'frontend/src/App.vue') }, P).ok, true);
+  assert.equal(sc.toolCheck(cfg, 'Edit', { file_path: path.join(P, 'frontend/src/App.vue'), old_string: '.a{color:red}', new_string: '.a{color:blue}' }, P).ok, true, 'Vue 스타일 블록');
+  assert.equal(sc.toolCheck(cfg, 'Edit', { file_path: path.join(P, 'frontend/src/App.vue'), old_string: '{{ user.name }}', new_string: '{{ user.phone }}' }, P).ok, false, 'Vue 화면 틀(파서 없음 → 잠금)');
+  assert.equal(sc.toolCheck(cfg, 'Write', { file_path: path.join(P, 'frontend/src/style.css'), content: '.b{}' }, P).ok, true, 'css');
+  assert.equal(sc.toolCheck(cfg, 'Write', { file_path: path.join(P, 'frontend/src/components/New.vue'), content: '<template/>' }, P).ok, false, '새 코드 파일 → 제안');
   assert.equal(sc.toolCheck(cfg, 'Write', { file_path: path.join(P, 'backend/routes/api.js') }, P).ok, false);
   assert.equal(sc.toolCheck(cfg, 'NotebookEdit', { notebook_path: path.join(P, 'backend/a.ipynb') }, P).ok, false);
   for (const t of ['mcp__workapp__create_task', 'EnterWorktree', 'Monitor', 'CronCreate', 'RemoteTrigger', 'SendMessage', 'Workflow', 'Nope']) assert.equal(sc.toolCheck(cfg, t, {}, P).ok, false, t);
@@ -91,7 +97,7 @@ test('훅 프로그램 — 거절 exit 2 · 통과 0 · 기록 · 설정 못 읽
   const run = (inp, c = cf) => spawnSync(process.execPath, [path.join(sb.dir, 'front-guard.js'), c], { input: JSON.stringify(inp), encoding: 'utf8' });
   const a = run({ session_id: 's1', tool_name: 'Edit', tool_input: { file_path: path.join(P, 'backend/routes/api.js') }, cwd: P });
   assert.equal(a.status, 2); assert.match(a.stderr, /바로 진행 범위/);
-  assert.equal(run({ session_id: 's1', tool_name: 'Edit', tool_input: { file_path: path.join(P, 'frontend/src/App.vue') }, cwd: P }).status, 0);
+  assert.equal(run({ session_id: 's1', tool_name: 'Edit', tool_input: { file_path: path.join(P, 'frontend/src/App.vue'), old_string: 'color:red', new_string: 'color:blue' }, cwd: P }).status, 0);
   assert.equal(run({ session_id: 's1', tool_name: 'Bash', tool_input: { command: 'git push' }, cwd: P }).status, 2);
   assert.equal(run({ tool_name: 'Read' }, path.join(sb.root, 'none.json')).status, 2, '설정 없음');
   const lines = fs.readFileSync(cf.replace(/\.json$/, '.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));

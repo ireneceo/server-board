@@ -98,7 +98,9 @@ function segWhy(seg, cfg, cwd) {
       const ps = args.filter((x) => !/^-/.test(x) && x !== '--');
       if (ps.some((p) => /[$~`*?[]/.test(p))) return 'git ' + sub + ' 경로에 $·~·* 는 안 됨 — 파일 경로를 그대로 적기';
       if (args.some((x) => /^(-A|--all|-u|--update|-f|--force|-r|\.)$/.test(x)) || !ps.length) return 'git ' + sub + ' 는 범위 안 파일 경로를 하나씩 적어서(-A·. 금지 — 다른 방 변경이 섞임)';
-      const bad = ps.find((p) => !inScope(p)); return bad ? 'git ' + sub + ' 범위 밖: ' + bad : null;
+      const bad = ps.find((p) => !inScope(p)); if (bad) return 'git ' + sub + ' 범위 밖: ' + bad;
+      if (sub === 'rm' && cfg.lock !== false) { const lk = ps.find((p) => require('./data-lock').lockKind(check(cfg, p, cwd).rel || p, cfg.free) !== 'free'); if (lk) return '데이터 잠금: 코드 파일 git rm 은 안 됨(' + lk + ')'; }
+      return null;
     }
     if (sub === 'commit') {   // 정해 둔 옵션만 — 경로·-a·-i·-o·-n·--amend 는 다른 방의 미커밋 변경을 섞거나 검사를 건너뜀 (Fable 완료 검증 3)
       for (let j = 0; j < args.length; j++) {
@@ -141,7 +143,10 @@ function segWhy(seg, cfg, cwd) {
     if (w.slice(1).some((x) => /^-[a-zA-Z]*[rRt]/.test(x) || /^--(recursive|target-directory)/.test(x))) return c + ' -r·-t(폴더 통째·대상 폴더)는 안 됨';
     if (ps.some((p) => /[$~`*?[]/.test(p))) return c + ' 경로에 $·~·* 는 안 됨 — 파일 경로를 그대로 적기';
     const need = c === 'cp' ? [ps[ps.length - 1]] : ps;
-    const bad = need.find((p) => !inScope(p)); return bad ? c + ' 범위 밖: ' + bad : null;
+    const bad = need.find((p) => !inScope(p)); if (bad) return c + ' 범위 밖: ' + bad;
+    // 데이터 잠금 — 코드 파일을 지우거나 옛 사본으로 덮는 되돌리기 (Fable 꼭 고칠 것 5)
+    if (cfg.lock !== false) { const lk = (c === 'mv' ? ps : need).find((p) => require('./data-lock').lockKind(check(cfg, p, cwd).rel || p, cfg.free) !== 'free'); if (lk) return '데이터 잠금: 코드 파일 ' + c + ' 는 안 됨(' + lk + ') — 스타일·그림 파일만'; }
+    return null;
   }
   return '«' + c + '» 명령은 바로 진행 방에서 안 됨 — 필요하면 그 부분을 제안으로 넘기세요';
 }
@@ -176,11 +181,27 @@ function bashWhy(cmd, cfg, cwd) {
   return null;
 }
 
+/** 잠금만 붙은 방('off'·승인된 'on' 디자이너 방) — 도구·Bash 는 그대로, 화면 파일·프론트엔드 경로 안 고치기만 데이터 잠금 (15절)
+ *  Bash 로 파일을 바꾸는 길은 막지 않음(이 방들엔 Bash 허용 목록이 없음) — «줄였다» 이지 «막았다» 가 아님 */
+function lockOnlyCheck(cfg, name, inp, cwd) {
+  if (!/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) return { ok: true };
+  const f = inp.file_path || inp.notebook_path;
+  if (!f || typeof f !== 'string') return { ok: false, why: 'no-path' };
+  const dir = realish(cfg.dir).replace(/\/+$/, ''), abs = realish(path.isAbsolute(f) ? f : path.join(cwd || cfg.dir, f));
+  if (!abs.startsWith(dir + '/')) return { ok: true, path: f };   // 솔루션 밖(방 메모 등)
+  const rel = abs.slice(dir.length + 1), dl = require('./data-lock');
+  if (/(^|\/)\.git\//.test(rel) || !dl.lockApplies(rel, cfg)) return { ok: true, path: rel };
+  if (name === 'NotebookEdit') return { ok: false, path: rel, why: '데이터 잠금: 화면 파일은 Edit·Write 로' };
+  const why = dl.lockWhy(name, inp, abs, rel, cfg.free);
+  return why ? { ok: false, path: rel, why } : { ok: true, path: rel };
+}
+
 // ── 도구 허용 목록 (Fable 꼭 고칠 것 2) — 모르는 도구는 거절
 const TOOLS_READ = new Set(['Read', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'TaskOutput', 'ToolSearch', 'AskUserQuestion', 'Skill', 'EnterPlanMode', 'ExitPlanMode', 'SubagentHandback', 'BashOutput', 'KillShell', 'KillBash']);
 /** 도구 호출 하나 — { ok, why?, path? } */
 function toolCheck(cfg, name, input, cwd) {
   const inp = input && typeof input === 'object' ? input : {};
+  if (cfg.mode === 'lock') return lockOnlyCheck(cfg, name, inp, cwd);
   if (TOOLS_READ.has(name)) return { ok: true };
   if (name === 'Agent' || name === 'Task') return inp.isolation ? { ok: false, why: '하위 에이전트 격리(worktree·remote)는 안 됨' } : { ok: true };
   if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) {
@@ -188,7 +209,9 @@ function toolCheck(cfg, name, input, cwd) {
     const job = process.env.CLAUDE_JOB_DIR;   // 이 방 자신의 임시 폴더(작업 메모) — 솔루션 코드가 아님
     if (f && job && /\/\.claude\/jobs\/[0-9a-f]{8}$/.test(job) && realish(f).startsWith(realish(job) + '/tmp/')) return { ok: true, path: f };
     const r = check(cfg, f, cwd);
-    return r.ok ? { ok: true, path: r.rel } : { ok: false, path: r.rel || f, why: r.why === 'always-deny' ? '늘 빼는 파일(로그인·권한·결제·빌드 설정·DB 구조 등)' : r.why === 'outside-project' ? '솔루션 폴더 밖' : '프론트엔드 경로 목록 밖' };
+    if (!r.ok) return { ok: false, path: r.rel || f, why: r.why === 'always-deny' ? '늘 빼는 파일(로그인·권한·결제·빌드 설정·DB 구조 등)' : r.why === 'outside-project' ? '솔루션 폴더 밖' : '프론트엔드 경로 목록 밖' };
+    if (cfg.lock !== false && name !== 'NotebookEdit') { const why = require('./data-lock').lockWhy(name, inp, realish(path.isAbsolute(f) ? f : path.join(cwd || cfg.dir, f)), r.rel, cfg.free); if (why) return { ok: false, path: r.rel, why }; }
+    return { ok: true, path: r.rel };
   }
   if (name === 'Bash') { const why = bashWhy(inp.command, cfg, cwd); return why ? { ok: false, why, path: String(inp.command || '').slice(0, 200) } : { ok: true }; }
   return { ok: false, why: '«' + name + '» 도구는 바로 진행 방에서 안 됨' };

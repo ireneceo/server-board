@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.61] - 2026-12-14
+
+- **Designer «data lock»** — sessions for tasks a designer puts in (direct start, «at once», approved proposals and their follow-ups) can restyle screens but can no longer add, remove, reorder or regroup items bound to data (form fields, table columns, lists), change code that loads or processes data, or create new code files, even inside the frontend paths — the board compares the file's structure before and after each edit, read with the project's own TypeScript parser (no parser = refused), with styles, class names, wrapper tags and wording masked out. Refused parts go up as that person's proposal. Approvers (owner or a developer-job reviewer) can tick «Also allow data changes» for one task; ⚙ Team has per-project «files free of the data lock» (theme, tokens). Remaining gaps: hiding or reordering with CSS, and sessions started from «at once» or approval can still edit with shell commands.
+
+- **🔎 Server files — search and download** — a new owner-only «🔎 Server files» box searches file names and paths in the home folder and registered project folders, and downloads one file as is or several picked files as one zip. Hidden files/folders, secrets (.env, keys, DB dumps, cookies, service files, board settings), backup folders and node_modules are never shown or served. Downloads need the SSH tunnel or Tailscale route, an authenticator and the 30-minute re-check, use a one-time 5-minute link, and are logged.
+
 ## [0.6.60] - 2026-12-14
 
 - **AI connection shows which account is logged in, and switching accounts is a terminal guide** — the AI box now shows the logged-in email (owner only) and re-reads the login within a minute after it changes in a terminal. «How to switch account» opens one panel with the copyable steps (server connect · `claude auth login` for a subscription or `claude auth login --console` for an API key · «Check the new account»). The in-board «Add account» flow wrapped `claude setup-token`; newer Claude Code hides that key on screen, so it kept failing and was removed. Account buttons no longer touch each other; button weight follows importance. Accounts are titled by their login email instead of a typed name, and an old open tab that still presses «Add account» now gets the terminal guide instead of the same failure.

@@ -137,6 +137,16 @@ function grade(o) {
     }
     if (w && (code || ed.db || ed.opaque || ed.act || !ed.lines)) why.push('word:' + w[1]);
   }
+  if (o.front && o.front.mode === 'lock') {
+    if (ed && ed.lines) {
+      const dl = require('./data-lock'), dir = String(o.dir || '').replace(/\/+$/, '');
+      const hit = ed.files.some((f) => { const rel = f.startsWith(dir + '/') ? f.slice(dir.length + 1) : f; return !f.startsWith('/') || f.startsWith(dir + '/') ? dl.lockApplies(rel, { paths: o.front.paths || [] }) : false; });
+      let hooked = false;
+      try { hooked = fs.readFileSync(o.front.hookLog, 'utf8').split('\n').some((l) => l && (!o.front.sid || l.includes('"sid":"' + o.front.sid))); } catch (_) { /* 기록 없음 */ }
+      if (hit && !hooked) why.unshift('data-lock-unverified');
+    }
+    return { need: why.length > 0, why: why.slice(0, 5) };
+  }
   if (o.front) {
     const fw = [];
     if (!ed) fw.push('direct-unverified');
