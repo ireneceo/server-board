@@ -105,6 +105,27 @@ test('연결·열쇠·들어온 길·일 나눔 (Fable 검증 목록)', async ()
     assert.equal((await run('/api/mac-jobs', { free: { text: 'x' } }, 'agent')).code, 403, 'AI 방은 직접 적은 일 못 만듦');
     assert.equal((await run('/api/mac-jobs', { free: { text: 'x', url: 'javascript:alert(1)' } }, 'terminal')).code, 400);
     assert.equal((await run('/api/mac-jobs', { free: { text: '  ' } }, 'terminal')).code, 400);
+    { const r0 = await run('/api/mac-jobs', { free: { text: '여기 있는 업무들 다 제대로 해' } }, 'terminal'); assert.equal(r0.code, 400); assert.match(r0.text, /주소/); }
+    r = await run('/api/mac-jobs', { free: { text: '이 화면 제목 읽기 https://dev.demo.test/a' } }, 'terminal'); assert.equal(r.code, 200, r.text);
+    { const s6 = board.loadState(); const fj = Object.values(s6.macJobs).find((j) => /^free:/.test(j.tid)); assert.deepEqual(fj.sites, ['dev.demo.test']); delete s6.macJobs[fj.mid]; board.saveState(s6); }
+    // 끝난 일 결과는 올린 AI 방으로 한 번 돌려보냄 · 방이 일하는 중이면 기다림 · 취소·오래된 것·✍ 은 안 보냄
+    {
+      const now = Date.now(), iso = new Date(now - 60e3).toISOString();
+      const st = { queue: [], userStopped: {}, macJobs: {
+        a: { mid: 'a', tid: 'todoA', room: 'abcd1234', project: 'workapp', title: 'T', state: 'held', result: '⏸ 로그인 필요', doneAt: iso },
+        b: { mid: 'b', tid: 'todoB', room: 'abcd1234', project: 'workapp', title: 'T', state: 'fail', result: '❌ 취소 — 카드가 없어졌어요', doneAt: iso },
+        c: { mid: 'c', tid: 'free:1', project: 'server', title: 'T', state: 'done', result: '✅', doneAt: iso },
+        d: { mid: 'd', tid: 'todoD', room: 'ffff0000', project: 'studyapp', title: 'T', state: 'done', result: '✅ 다 함', doneAt: new Date(now - 5 * 864e5).toISOString() },
+        e: { mid: 'e', tid: 'todoE', room: 'eeee1111', project: 'studyapp', title: 'T', state: 'done', result: '✅ 다 함 <x>', doneAt: iso } } };
+      const rooms = [{ id: 'abcd1234', sessionId: 'S1', cwd: '/x', kind: 'background', turnOpen: true }];
+      assert.equal(board.queueMacRelay(rooms, st, now), true);
+      assert.equal(st.queue.length, 1, '방이 없는 e 만 새 일로');
+      assert.equal(st.queue[0].macRelay, 'e'); assert.ok(!st.queue[0].resumeSessionId); assert.match(st.queue[0].task, /‹x›/);
+      assert.ok(!st.macJobs.a.relayed); assert.equal(st.macJobs.b.relayed, 'skip'); assert.ok(!st.macJobs.c.relayed); assert.equal(st.macJobs.d.relayed, 'skip');
+      rooms[0].turnOpen = false; board.queueMacRelay(rooms, st, now);
+      assert.equal(st.queue.length, 2); assert.equal(st.queue[1].resumeSessionId, 'S1'); assert.match(st.queue[1].task, /⏸/);
+      board.queueMacRelay(rooms, st, now); assert.equal(st.queue.length, 2, '한 번만');
+    }
     { const s2 = board.loadState(); const tj = Object.entries(s2.macJobs).filter(([, j]) => j.tid === 'mactest'); assert.equal(tj.length, 1, '시험 일은 하나만'); for (const [k] of tj) delete s2.macJobs[k]; board.saveState(s2); }
     const jobs = Object.values(board.loadState().macJobs);
     assert.equal(jobs.find((j) => j.tid === 'todom1').user, 'mem');

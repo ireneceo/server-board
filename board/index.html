@@ -104,6 +104,36 @@
   .statline .lim-sub { font-size: 12px; opacity: .85; flex: 1 1 220px; min-width: 0; }
   .statline .lim-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   .statline .lim-btn:disabled { opacity: .5; cursor: default; }
+  .statline .st > .lim-btn, .statline .st .ai-btns { margin-top: 8px; }   /* 단추가 위 글·옆 단추에 들러붙지 않게 */
+  .statline .st .ai-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .statline .acct-panel { grid-column: 1 / -1; margin: 12px 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; }
+  .acct-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
+  .acct-sub, .acct-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .acct-sec { margin-top: 14px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: none; }
+  .acct-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .acct-row:last-of-type { border-bottom: 0; }
+  .acct-name { min-width: 0; flex: 1 1 260px; } .acct-name b { font-size: 14px; }
+  .acct-acts { display: flex; gap: 6px; align-items: center; }
+  .acct-badge { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--green-bg); color: var(--green); vertical-align: 1px; }
+  .acct-msg { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+  .acct-msg.ok { background: var(--green-bg); color: var(--green); } .acct-msg.bad { background: var(--red-bg); color: var(--red); } .acct-msg.work { background: var(--amber-bg, #FFFBEB); color: var(--amber, #B45309); }
+  .acct-now { margin-top: 8px; font-weight: 700; font-size: 14px; }
+  .acct-step { display: flex; gap: 8px; align-items: baseline; margin-top: 10px; }
+  .acct-n { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .acct-line { margin-top: 10px; } .acct-line.ind { padding-left: 28px; }
+  .acct-in { flex: 1 1 200px; min-width: 0; max-width: 420px; }
+  .acct-cmd { display: flex; gap: 8px; align-items: center; margin-top: 6px; } .acct-cmd.ind { padding-left: 28px; }
+  .acct-cmd code { flex: 1 1 auto; min-width: 0; max-width: 520px; overflow-x: auto; white-space: pre; padding: 6px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+  @media (max-width: 760px) { .acct-cmd.ind { padding-left: 0; } }
+  .acct-seg { display: inline-flex; flex-wrap: wrap; margin-top: 10px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .acct-seg .seg { font: inherit; font-size: 13px; padding: 7px 12px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+  .acct-seg .seg + .seg { border-left: 1px solid var(--line); }
+  .acct-seg .seg.on { background: var(--blue-bg); color: var(--primary); font-weight: 700; cursor: default; box-shadow: inset 0 0 0 1.5px var(--primary); }   /* 고른 것 — 연한 바탕 · 채운 보라는 «다음 할 일» 단추 하나만 */
+  .btn.sm { font-size: 13px; padding: 5px 11px; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); font-weight: 500; }
+  .btn.danger { background: transparent; border-color: transparent; color: var(--red); font-weight: 500; }
+  .btn.danger:hover:not(:disabled) { background: var(--red-bg); }
+  @media (max-width: 760px) { .statline .acct-panel { margin: 12px 0 0; padding: 12px; } .acct-line.ind { padding-left: 0; } }
   .statline .meta-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; padding: 10px 16px 0; margin-top: 10px; border-top: 1px solid var(--line); color: var(--muted, inherit); }
   .statline .meta-g { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
   .statline .meta-t { font-size: 12px; color: var(--muted); }
@@ -3116,6 +3146,75 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (why) return { cls: 'bad', v: K('⚪ 실행기가 상황판에 못 오는 중', '⚪ Runner cannot reach the board'), h: why, again: !d.svc };
     return { cls: 'bad', v: K('⚪ 실행기 꺼짐', '⚪ Runner off'), h: d.svc ? K('«' + d.name + '» 가 꺼졌거나 잠자기 중 — 켜면 저절로 다시 와요', '«' + d.name + '» is off or asleep — it comes back by itself when it wakes') : K('아래 «🔗 이 컴퓨터 연결» 로 한 번만 다시 붙이면, 그다음부터는 맥이 켜질 때 저절로 켜져요', 'Reconnect once with «Reconnect this computer» below — after that it starts by itself whenever the Mac is on'), again: !d.svc };
   }   // 방금 받은 연결 코드·붙여 넣을 줄 — 이 화면에만(서버 자료·기록엔 없음)
+  // ── AI 계정 칸
+  //   한 칸에서: 계정 목록(사용 중 표시 · 바꾸기 · 빼기) → 새 계정 넣기(구독/API · 이름 칸 · 등록한 뒤) → 로그인 ①② 단계 · 결과는 칸 안에 그대로(토스트·prompt 창 없음)
+  //   단추 무게: 다음 할 일 하나만 채운 보라(primary) · 고르기는 테두리(btn) · 취소·접기는 글자만(ghost) · 빼기는 빨간 글자(danger)
+  var acctOpen = false, acctKind = 'sub', acctMode = 'use', acctName = '', acctCode = '', acctMsg = null, acctLoginMine = false, acctWork = '';
+  function acctPanel(AA, ai) {
+    var acctCan = AA.tool && OWN_NOW && !AA.split;
+    var box = el('div', 'acct-panel');
+    var hd = el('div', 'acct-hd'); hd.appendChild(el('b', null, K('AI 계정', 'AI accounts')));
+    var cls = el('button', 'btn ghost sm', K('접기', 'Close')); cls.type = 'button';
+    cls.onclick = function () { acctOpen = false; acctMsg = null; renderAgain(); };
+    if (!AA.adding && !(ai.login && acctLoginMine)) hd.appendChild(cls);
+    box.appendChild(hd);
+    box.appendChild(el('div', 'acct-sub', K('작업방은 Claude Code 로 일해서 Anthropic(Claude) 계정만 쓸 수 있어요 — 구독(Pro·Max) 또는 API 키(사용량 과금). GPT·Gemini 는 안 돼요.', 'Sessions run on Claude Code, so only Anthropic (Claude) accounts work — a Pro/Max subscription or an API key (usage billing). GPT/Gemini do not.')));
+    if (acctWork) { var wk = el('div', 'acct-msg work', '⏳ ' + acctWork); box.appendChild(wk); }
+    else if (acctMsg) box.appendChild(el('div', 'acct-msg ' + (acctMsg.ok ? 'ok' : 'bad'), (acctMsg.ok ? '✅ ' : '⚠ ') + acctMsg.text));
+    var run = function (url, body, working, okText) {
+      acctWork = working; acctMsg = null; renderAgain();
+      return post(url, body).then(function (j) {
+        acctWork = ''; acctMsg = { ok: !!j.ok, text: (j.ok && okText ? okText + (j.message ? ' · ' + j.message : '') : (j.message || (j.ok ? K('됐어요', 'Done') : K('안 됐어요', 'Failed')))) };
+        actedAt = Date.now(); renderAgain(); load(); return j;
+      }).catch(function () { acctWork = ''; acctMsg = { ok: false, text: K('상황판에 닿지 못했어요 — 잠시 뒤 다시', 'Could not reach the board — try again') }; renderAgain(); });
+    };
+    if (AA.split) { box.appendChild(el('div', 'acct-sub', K('이 서버는 상황판과 AI 가 다른 계정이라 서버 창(AI 계정)에서: ', 'Board and AI run as different accounts — in the server window (AI account): ') + AA.cmdAdd)); return box; }
+    // 1) 계정 목록
+    box.appendChild(el('div', 'acct-sec', K('계정', 'Accounts')));
+    (AA.list || []).forEach(function (x) {
+      var row = el('div', 'acct-row');
+      // 계정은 아이디(로그인 메일)로 부름 — 따로 붙인 이름은 헷갈림
+      var nm = el('div', 'acct-name'); nm.appendChild(el('b', null, x.id === 'login' ? (ai.email || K('기본 로그인', 'Default login')) : x.label));
+      if (x.current) nm.appendChild(el('span', 'acct-badge', K('사용 중', 'In use')));
+      var sub = x.id === 'login' ? (ai.loggedIn ? aiText(ai) : K('끊김', 'disconnected')) + K(' — 이 서버에 로그인된 계정', ' — the account this server is logged in with')
+        : K('구독 1년 열쇠', 'Subscription 1-year key') + (x.expectExpire ? K(' · 만료 ', ' · expires ') + x.expectExpire : '');
+      if (x.limitedUntil) sub += K(' · 한도 — ', ' · limited until ') + x.limitedText + K(' 에 풀림', '');
+      nm.appendChild(el('div', 'acct-meta', sub)); row.appendChild(nm);
+      var acts = el('div', 'acct-acts');
+      if (!x.current && acctCan && !acctWork) {
+        var use = el('button', 'btn sm', K('이 계정으로 바꾸기', 'Switch to this')); use.type = 'button';
+        use.onclick = function () { run('/api/ai-account', { use: x.id }, K('«' + (x.id === 'login' ? (ai.email || K('기본 로그인', 'Default login')) : x.label) + '» 로 짧게 시험하고 바꾸는 중… (1분쯤)', 'Testing and switching… (about a minute)')); };
+        acts.appendChild(use);
+      }
+      if (x.id !== 'login' && !x.current && acctCan && !acctWork) {
+        var rm = el('button', 'btn danger sm', K('빼기', 'Remove')); rm.type = 'button';
+        rm.onclick = function () { if (window.confirm(K('«' + x.label + '» 열쇠를 이 서버에서 지울까요? 다시 쓰려면 다시 로그인해 넣어야 해요.', 'Delete the «' + x.label + '» key from this server?'))) run('/api/ai-account/remove', { id: x.id }, K('빼는 중…', 'Removing…')); };
+        acts.appendChild(rm);
+      }
+      row.appendChild(acts); box.appendChild(row);
+    });
+    // 2) 계정 바꾸기·넣기 — 서버 창(터미널)에서
+    //   상황판 안 «계정 추가» 는 claude setup-token(장기 열쇠 명령)을 감싼 것이라 새 판에서 열쇠를 화면에 안 보여 계속 실패 → 걷어냄.
+    //   터미널의 claude auth login 은 Claude Code 의 보통 로그인 — 처음 연결과 같은 길이라 잘 됨.
+    box.appendChild(el('div', 'acct-sec', K('다른 계정으로 바꾸기 — 서버 창(터미널)에서', 'Switch to another account — in a server window (terminal)')));
+    box.appendChild(el('div', 'acct-meta', K('Claude Code 의 보통 로그인(처음 연결과 같은 길)으로 바꿔요. 바꾸면 이 칸의 계정 메일이 1분 안에 바뀌고, 다음에 시작·이어가는 방부터 새 계정을 써요.', 'Uses Claude Code\'s normal login (same as the first connection). The email above updates within a minute; sessions started or resumed afterwards use the new account.')));
+    var cmdRow = function (n, title, cmd) {
+      box.appendChild(step(n, title));
+      if (!cmd) return;
+      var r = el('div', 'acct-cmd ind');
+      var c = el('code', null, cmd); r.appendChild(c); r.appendChild(copyBtn(K('복사', 'Copy'), cmd)); box.appendChild(r);
+    };
+    var step = function (n, txt) { var d = el('div', 'acct-step'); d.appendChild(el('span', 'acct-n', n)); d.appendChild(el('span', null, txt)); return d; };
+    if (DEV_SSH) cmdRow('1', K('서버 접속 — 맥 터미널 새 탭(⌘+T)에 붙여 넣고 Enter · 메뉴가 뜨면 고르지 말고 Enter (이미 서버 창이면 건너뛰기)', 'Connect to the server — paste into a new terminal tab · if a menu appears press Enter (skip if already in a server window)'), DEV_SSH);
+    cmdRow(DEV_SSH ? '2' : '1', K('로그인 — 구독(Pro·Max) 계정이면 첫 줄, API 키(사용량 과금 · Anthropic Console)면 둘째 줄', 'Log in — first line for a Pro/Max subscription, second for an API key (Anthropic Console)'), 'claude auth login');
+    var c2 = el('div', 'acct-cmd ind'); c2.appendChild(el('code', null, 'claude auth login --console')); c2.appendChild(copyBtn(K('복사', 'Copy'), 'claude auth login --console')); box.appendChild(c2);
+    cmdRow(DEV_SSH ? '3' : '2', K('나온 주소를 브라우저에서 열어 바꿀 계정으로 로그인(다른 계정이 로그인돼 있으면 claude.ai 에서 먼저 로그아웃) → 마지막 화면의 코드를 터미널에 붙여 넣고 Enter', 'Open the printed link, sign in with the account to use (log out of claude.ai first if another is signed in) → paste the code back into the terminal'));
+    var rr = el('div', 'row acct-line ind');
+    var rc = el('button', 'btn primary', K('↻ 바뀐 계정 확인', '↻ Check the new account')); rc.type = 'button';
+    rc.onclick = function () { run('/api/setup/recheck', {}, K('로그인 상태 다시 읽는 중…', 'Re-reading the login…'), K('다시 읽었어요 — 위 «기본 로그인» 줄의 메일을 보세요', 'Re-read — see the email on «Default login» above')); };
+    rr.appendChild(rc); box.appendChild(rr);
+    return box;
+  }
   function macBox(m) {
     m = m || { jobs: [], devices: [] };
     var box = el('div', 'newtask'); box.id = 'macbox'; box.style.cssText = 'font-size:12px;';
@@ -3198,7 +3297,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var fh = el('div', null, K('예) «이 페이지 상품 이름·가격을 표로 모아 줘» · 내 로그인된 크롬에서 AI 가 하고, 결과가 아래 목록에 붙어요(읽기·모으기 위주 · 결제·발송·지우기는 안 함)', 'e.g. «collect product names and prices on this page as a table» · AI does it in my logged-in Chrome; the result shows in the list below (reading and collecting · no payments, sending or deleting)'));
       fh.style.cssText = 'color:var(--muted);margin-bottom:6px;'; fw.appendChild(fh);
       var ft = el('textarea'); ft.rows = 3; ft.placeholder = K('무엇을 할지', 'What to do'); ft.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);';
-      var fu = el('input'); fu.type = 'url'; fu.placeholder = K('열 주소 (https://…) — 없으면 비워 두기', 'Address to open (https://…) — optional'); fu.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;padding:6px;margin-top:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);';
+      var fu = el('input'); fu.type = 'url'; fu.placeholder = K('열 사이트 주소 (https://…) — 꼭 적기 · 이 사이트 안에서만 해요', 'Site address (https://…) — required · works only on this site'); fu.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;padding:6px;margin-top:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);';
       var fb = el('button', 'btn', K('💻 내 컴퓨터로 보내기', '💻 Send to my computer')); fb.type = 'button'; fb.style.cssText = 'font-size:12px;padding:4px 12px;margin-top:6px;';
       fb.addEventListener('click', function () { if (!ft.value.trim()) { ft.focus(); return; } act('/api/mac-jobs', { free: { text: ft.value, url: fu.value } }, fb).then(function (j) { if (j && j.ok) { ft.value = ''; fu.value = ''; } }); });
       [ft, fu].forEach(function (x) { x.addEventListener('click', function (ev) { ev.stopPropagation(); }); });
@@ -7379,84 +7478,17 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var ai = data.ai, as = el('div', 'st st-ai' + (ai && ai.loggedIn ? ' ok' : ai && ai.loggedIn === false ? ' bad' : ''));
       as.appendChild(el('div', 'k', K('AI 연결', 'AI connection')));
       as.appendChild(el('div', 'v', ai && ai.loggedIn ? '✔ ' + aiText(ai) : ai && ai.loggedIn === false ? K('끊김 — 로그인 필요', 'Disconnected — login needed') : K('확인 중', 'Checking')));
+      // AI 계정 — 칸엔 지금 계정 + «AI 계정 관리» 하나 · 바꾸기·넣기·빼기는 아래 «AI 계정» 칸 한 곳
       var AA = data.aiAccounts;
-      if (AA && (AA.registered || AA.current !== 'login' || (AA.tool && OWN_NOW && !AA.split))) {
-        var ah = el('div', 'h', K('계정: ', 'Account: ') + AA.currentLabel);
-        if (AA.list.some(function (x) { return x.expireSoon; })) ah.appendChild(el('span', null, K(' · ⚠ 만료 30일 안 계정 있음', ' · ⚠ an account key expires within 30 days')));
+      if (AA) {
+        var ah = el('div', 'h', K('계정: ', 'Account: ') + (AA.current === 'login' && data.ai && data.ai.email ? data.ai.email : AA.currentLabel));
+        if ((AA.list || []).some(function (x) { return x.expireSoon; })) ah.appendChild(el('span', null, K(' · ⚠ 만료 30일 안 계정 있음', ' · ⚠ an account key expires within 30 days')));
         as.appendChild(ah);
-        // 등록한 뒤 고르기 — ＋ 계정 추가 선택 창 · 추가 중 칸의 단추가 같은 목록을 씀
-        var acctModes = function () {
-          var curReg = /^a[0-9a-f]{7}$/.test(AA.current);
-          return [
-            { v: 'use', label: K('등록하고 바로 이 계정으로', 'Register and switch now'), desc: K('지금 «' + AA.currentLabel + '» 은 남아 «계정 바꾸기» 로 언제든 돌아올 수 있어요', '«' + AA.currentLabel + '» stays — switch back any time'), rec: true },
-            { v: 'keep', label: K('등록만(지금 계정 그대로)', 'Register only (keep the current account)'), desc: K('한도에 걸리면 «다른 계정으로 바꿀까요?» 카드에 나와요 · 평소엔 «계정 바꾸기»', 'Offered when the current account hits its limit · or use «Switch account»') },
-            curReg ? { v: 'replace', label: K('바로 바꾸고 지금 계정 빼기', 'Switch now and remove the current account'), desc: K('«' + AA.currentLabel + '» 열쇠를 이 서버에서 지워요 — 다시 쓰려면 그 계정으로 다시 로그인해 등록', 'Deletes the «' + AA.currentLabel + '» key from this server — log in again to re-add it'), warn: true }
-              : { v: 'replace', label: K('바로 바꾸고 지금 계정은 안 쓰기', 'Switch now and stop using the current login'), desc: AA.current === 'login' ? K('지금은 «' + AA.currentLabel + '» 이라 지울 열쇠는 없어요 — 바꾸면 방들은 새 계정만 써요(바로 바꾸기와 같음)', 'The current one is the basic login — nothing to delete; sessions use only the new account (same as switch now)')
-                : K('지금 열쇠는 장부에 없던 하나뿐인 사본이라 지우지 않고 «기본 1년 열쇠» 로 남겨요 — 필요 없으면 나중에 «계정 빼기»', 'The current key is the only copy, so it is kept as «기본 1년 열쇠» — remove it later if not needed') }
-          ].filter(function (o) { return !(o.v === 'replace' && AA.current === 'login'); });
-        };
-        // 새 계정 이름 받고 로그인 시작 — «계정 바꾸기 → 새 계정» · «＋ 계정 추가» 공통
-        var acctAddGo = function (mode, btn) {
-          var nm = window.prompt(K('새 계정 이름(1~30자 · 예: 회사, 개인2, 메일 주소)', 'Name for the account (1–30 chars, e.g. work, or the email)'), ''); if (nm == null || !nm.trim()) return;
-          var old = btn.textContent; btn.disabled = true; btn.textContent = K('주소 받는 중…', 'Getting the link…');
-          post('/api/ai-account/add/start', { label: nm.trim(), mode: mode }).then(function (j) {
-            btn.disabled = false; btn.textContent = old;
-            if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); return; }
-            load();
-          }).catch(function () { btn.disabled = false; btn.textContent = old; });
-        };
-        // 계정 바꾸기 — 등록한 계정이 없어도 늘 보임: 등록 계정 · ＋ 새 계정으로 바꾸기 · 기본 로그인 자체를 다른 계정으로
-        var acctCan = AA.tool && OWN_NOW && !AA.split;
-        if (AA.current === 'login' && acctCan) as.appendChild(el('div', 'h', K('«기본 로그인» = 이 서버에 로그인된 Claude 계정 — 다른 계정으로 바꾸려면 «계정 바꾸기»', '«Default login» = the Claude account this server is logged in with — use «Switch account» to change it')));
-        if ((AA.registered || acctCan) && OWN_NOW && !AA.adding) {
-          var swb = el('button', 'lim-btn', K('계정 바꾸기', 'Switch account'));
-          swb.onclick = function () {
-            var others = AA.registered ? AA.list.filter(function (x) { return !x.current; }) : [];
-            var opts = others.map(function (x) {
-              return { v: 'id:' + x.id, label: x.label + (x.id === 'login' ? K(' (서버에 로그인된 계정)', ' (the server login)') : ''), desc: (x.limitedUntil ? K('한도 — ', 'limited — until ') + x.limitedText + K(' 에 풀림', '') : K('먼저 짧게 시험하고 대답이 오면 바꿔요', 'Tested first; switches only if it answers')) + (x.expireSoon ? K(' · 열쇠 만료 ', ' · key expires ') + x.expectExpire : '') };
-            });
-            if (acctCan) opts.push({ v: 'new', label: K('＋ 다른 Claude 계정으로 바꾸기(새로 로그인)', '+ Switch to another Claude account (log in)'), rec: !others.length,
-              desc: K('그 계정으로 로그인 → 코드 붙여 넣기 → 시험 통과하면 바로 바꿔요. 지금 «' + AA.currentLabel + '» 은 남아서 언제든 다시 «계정 바꾸기» 로 돌아올 수 있어요', 'Log in with that account → paste the code → switches once the test passes. «' + AA.currentLabel + '» stays, so you can switch back any time') });
-            if (acctCan) opts.push({ v: 'relogin', label: K('«기본 로그인» 자체를 다른 계정으로 다시 로그인', 'Re-log the «Default login» with another account'),
-              desc: K('이 서버의 기본 로그인을 다른 Claude 계정으로 바꿔요(예전 기본 계정은 장부에 안 남음 — 돌아오려면 다시 로그인)' + (AA.current !== 'login' ? '. 지금 방들은 «' + AA.currentLabel + '» 을 쓰고 있어 기본 로그인은 터미널 창·예비로만 쓰여요' : ''), 'Logs this server\'s default login into another Claude account (the old one is not kept — log in again to return)' + (AA.current !== 'login' ? '. Sessions now use «' + AA.currentLabel + '»; the default login is only for terminal windows / fallback' : '')), warn: true });
-            choose(K('AI 계정 바꾸기', 'Switch AI account'), K('지금: ', 'Now: ') + AA.currentLabel + K(' — 다음에 시작·이어가는 방부터 바뀐 계정을 써요(지금 한 마디를 하던 방은 그 마디까지 옛 계정).', ' — sessions started or resumed from now on use the new one (a session mid-turn finishes that turn on the old account).'), opts).then(function (v) {
-              if (!v) return;
-              if (v.indexOf('id:') === 0) { swb.textContent = K('시험하고 바꾸는 중…', 'Testing and switching…'); act('/api/ai-account', { use: v.slice(3) }, swb); return; }
-              if (v === 'relogin') {
-                swb.disabled = true; swb.textContent = K('주소 받는 중…', 'Getting the link…');
-                post('/api/ai-login/start', { how: 'claudeai' }).then(function (j) {
-                  swb.disabled = false; swb.textContent = K('계정 바꾸기', 'Switch account');
-                  if (!j.ok) { toast(j.message || K('시작하지 못했어요', 'Could not start'), 9000); return; }
-                  toast(K('맨 위 «AI 다시 로그인» 칸 → «로그인 화면 열기» 에서 바꿀 계정으로 로그인 → 코드를 붙여 넣고 «연결»', 'Top «Logging in to AI again» box → «Open sign-in page», log in with the new account → paste the code and press «Connect»'), 12000);
-                  load(); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) {}
-                }).catch(function () { swb.disabled = false; swb.textContent = K('계정 바꾸기', 'Switch account'); });
-                return;
-              }
-              acctAddGo('use', swb);
-            });
-          };
-          as.appendChild(swb);
-        }
-        // ＋ 계정 추가 — 상황판에서 그 계정으로 로그인 → 코드 붙여 넣기
-        if (AA.tool && OWN_NOW && !AA.split && !AA.adding) {
-          var adb = el('button', 'lim-btn', K('＋ 계정 추가', '+ Add account'));
-          adb.title = K('다른 Claude 계정을 등록합니다 — 등록만 · 바로 바꾸기 · 바로 바꾸고 지금 계정 빼기 중에서 골라요. 본인 명의 유료 계정만', 'Registers another Claude account — register only, switch now, or switch now and remove the current one. Paid accounts in your own name only');
-          adb.onclick = function () {
-            choose(K('새 AI 계정 — 등록한 뒤', 'New AI account — after registering'), K('어느 쪽이든 먼저 새 계정으로 짧게 시험해서 대답이 올 때만 등록·바꿔요(안 되면 아무것도 안 바뀜). 코드를 넣기 전까지 칸에서 다시 고를 수 있어요.', 'Either way the board tests the new account first and registers/switches only if it answers. You can change this in the box until you paste the code.'), acctModes()).then(function (mode) {
-              if (mode) acctAddGo(mode, adb);
-            });
-          };
-          as.appendChild(adb);
-        }
-        // 계정 빼기 — 지금 안 쓰는 등록 계정만
-        var rmList = (AA.list || []).filter(function (x) { return x.id !== 'login' && !x.current; });
-        if (AA.registered && OWN_NOW && !AA.split && rmList.length) {
-          var rmb = el('button', 'lim-btn', K('계정 빼기', 'Remove account'));
-          rmb.onclick = function () {
-            choose(K('AI 계정 빼기', 'Remove AI account'), K('고른 계정의 열쇠를 이 서버에서 지워요(지금 쓰는 «' + AA.currentLabel + '» 은 그대로). 다시 쓰려면 «＋ 계정 추가» 로 그 계정에 다시 로그인.', 'Deletes the chosen account\'s key from this server (the current «' + AA.currentLabel + '» stays). To use it again, add it with «+ Add account».'),
-              rmList.map(function (x) { return { v: x.id, label: x.label, desc: K('만료 예상 ', 'key expires ') + (x.expectExpire || '-'), warn: true }; })).then(function (v) { if (v) act('/api/ai-account/remove', { id: v }, rmb); });
-          };
-          as.appendChild(rmb);
+        if (OWN_NOW) {
+          var acctBusyNow = AA.adding || (data.ai && data.ai.login && acctLoginMine);
+          var amb = el('button', 'lim-btn', acctOpen || acctBusyNow ? K('접기', 'Close') : K('계정 바꾸기 안내', 'How to switch account'));
+          amb.onclick = function () { acctOpen = !(acctOpen || acctBusyNow); if (!acctOpen) acctMsg = null; renderAgain(); };
+          as.appendChild(amb);
         }
       }
       stat.appendChild(as);
@@ -7485,45 +7517,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (fresh) { macJustPaired = fresh.name; runnerPair = null; macOpen = true; toast(K('✅ «' + fresh.name + '» 연결됐어요', '✅ «' + fresh.name + '» connected'), 6000); }
       }
       if (MC && MC.on && (macOpen || (runnerPair && runnerPair.until > Date.now()))) stat.appendChild(macBox(MC));
-      if (AA && AA.adding && OWN_NOW) {
-        var xb = el('div'); xb.style.cssText = 'grid-column:1 / -1;flex-basis:100%;width:100%;box-sizing:border-box;margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);';
-        xb.appendChild(el('b', null, K('AI 계정 «' + AA.adding.label + '» 추가', 'Add AI account «' + AA.adding.label + '»')));
-        xb.appendChild(el('div', null, K('① «로그인 화면 열기» → 등록할 Claude 계정으로 로그인(지금 다른 계정이 로그인돼 있으면 claude.ai 에서 먼저 로그아웃) → 마지막 화면의 코드 복사', '① «Open sign-in page» → log in with the Claude account to add (log out of claude.ai first if another account is signed in) → copy the code on the last page')));
-        var xr = el('div', 'row'); xr.style.marginTop = '6px';
-        var xo = el('a', 'btn primary', K('로그인 화면 열기', 'Open sign-in page')); xo.href = AA.adding.url; xo.target = '_blank'; xo.rel = 'noopener'; xo.style.textDecoration = 'none';
-        xr.appendChild(xo); xr.appendChild(copyBtn(K('주소 복사(휴대폰에서 열기)', 'Copy link (open on phone)'), AA.adding.url)); xb.appendChild(xr);
-        var xmode = AA.adding.mode || 'keep';
-        // 등록한 뒤 — 코드 넣기 전까지 여기서 바꿈
-        if (acctModes) {
-          var xm = el('div', 'row'); xm.style.cssText = 'margin-top:8px;flex-wrap:wrap;gap:6px;align-items:center;';
-          xm.appendChild(el('span', null, K('등록한 뒤:', 'After registering:')));
-          acctModes().forEach(function (o) {
-            var mb = el('button', 'btn' + (o.v === xmode ? ' primary' : ''), (o.v === xmode ? '● ' : '') + o.label); mb.type = 'button'; mb.title = o.desc || '';
-            if (o.v !== xmode) mb.onclick = function () { act('/api/ai-account/add/mode', { mode: o.v }, mb); };
-            xm.appendChild(mb);
-          });
-          xb.appendChild(xm);
-        }
-        var x2 = el('div', null, xmode === 'keep' ? K('② 코드를 붙여 넣고 «등록» — 그 계정으로 짧게 시험한 뒤 등록해요(1~2분 · 바로 바꾸지는 않음)', '② Paste the code and press «Register» — the board tests the account, then registers it (1–2 min · does not switch)')
-          : xmode === 'use' ? K('② 코드를 붙여 넣고 «등록하고 바꾸기» — 시험 통과하면 등록하고 바로 이 계정으로 바꿔요(1~2분)', '② Paste the code and press «Register and switch» — if the test passes it registers and switches right away (1–2 min)')
-          : K('② 코드를 붙여 넣고 «바꾸고 지금 계정 빼기» — 시험 통과하면 이 계정으로 바꾸고 «' + AA.currentLabel + '» 은 장부에서 빼요(1~2분 · 시험 실패면 아무것도 안 바뀜)', '② Paste the code and press «Switch and remove» — if the test passes it switches and removes «' + AA.currentLabel + '» (1–2 min · nothing changes if the test fails)')); x2.style.marginTop = '8px'; xb.appendChild(x2);
-        var xr2 = el('div', 'row'); xr2.style.cssText = 'margin-top:6px;flex-wrap:wrap;';
-        var xi = el('input'); xi.type = 'text'; xi.id = 'acct-add-code'; xi.autocomplete = 'off'; xi.placeholder = K('코드 붙여 넣기', 'Paste code'); xi.style.cssText = 'flex:1 1 160px;min-width:140px;max-width:420px;';
-        var xkText = xmode === 'keep' ? K('등록', 'Register') : xmode === 'use' ? K('등록하고 바꾸기', 'Register and switch') : K('바꾸고 지금 계정 빼기', 'Switch and remove');
-        var xk = el('button', 'btn primary', xkText);
-        var xsend = function () {
-          var v = xi.value.trim(); if (!v) { xi.focus(); return; }
-          xk.disabled = true; xk.textContent = K('시험하고 등록 중…', 'Testing and registering…');
-          post('/api/ai-account/add/code', { code: v }).then(function (j) {
-            toast(j.ok ? (j.switched ? K('새 계정으로 바꿨어요 — 다음에 시작·이어가는 방부터 이 계정', 'Switched to the new account — sessions started or resumed from now on use it') : K('계정을 등록했어요 — «계정 바꾸기» 로 바꿀 수 있어요', 'Account registered — switch with «Switch account»')) + (j.message ? ' · ' + j.message : '') : (j.message || K('등록 못 함', 'Not registered')), 12000);
-            xi.value = ''; load();
-          }).catch(function () { xk.disabled = false; xk.textContent = xkText; });
-        };
-        xk.onclick = xsend; xi.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); xsend(); } };
-        var xc = el('button', 'btn', K('취소', 'Cancel')); xc.onclick = function () { post('/api/ai-account/add/cancel', {}).then(function () { load(); }); };
-        xr2.appendChild(xi); xr2.appendChild(xk); xr2.appendChild(xc); xb.appendChild(xr2);
-        stat.appendChild(xb);
-      }
+      if (AA && OWN_NOW && (acctOpen || AA.adding || (data.ai && data.ai.login && acctLoginMine))) stat.appendChild(acctPanel(AA, data.ai || {}));
       // 처음 설정 끝남 · 작업방 자동 점검 — 둘 다 상태 한 줄이라 가로 한 행에 같이(좁으면 접혀 내려감). 조치 목록만 펼치면 아래로
       var mrow = el('div', 'meta-row'), mlist = null;
       if (data.setup && data.setup.done && data.setup.doneBy !== 'existing') {
@@ -7590,7 +7584,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       }
       if (mrow.firstChild) { if (mlist) mrow.appendChild(mlist); stat.appendChild(mrow); }
     }
-    if (data.ai && (data.ai.loggedIn === false || data.ai.login)) todo.insertBefore(aiLoginBox(data.ai), todo.firstChild);
+    if (data.ai && !data.ai.login) acctLoginMine = false;
+    if (data.ai && (data.ai.loggedIn === false || (data.ai.login && !acctLoginMine))) todo.insertBefore(aiLoginBox(data.ai), todo.firstChild);
     else if (data.ai && data.ai.loggedIn && aiOkAt && Date.now() - aiOkAt < 60000) {   // 연결 직후 1분 — 무엇이 바뀌었는지 보이게
       var okb = el('div', 'todo ok'); okb.style.cssText = 'margin:10px 0 0;padding:10px 12px;border-radius:8px;';
       okb.appendChild(el('div', 'rname', K('✓ AI 다시 연결됐어요', '✓ AI is connected again') + (data.ai.method ? ' · ' + data.ai.method + (data.ai.plan ? ' ' + data.ai.plan : '') : '')));

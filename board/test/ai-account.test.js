@@ -156,19 +156,20 @@ test('상황판에서 계정 더하기 — 주소 받기 → 코드 → 시험·
   await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
   port = board.server.address().port;
   try {
-    let [c, j] = await call('/api/ai-account/add/start', { label: '개인2' });
+    { const [c0, j0] = await call('/api/ai-account/add/start', { label: '개인2' }); assert.equal(c0, 410); assert.equal(j0.code, 'USE_TERMINAL'); }
+    let [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인2' });
     assert.equal(j.ok, true, j.message); assert.match(j.url, /^https:\/\/claude\.ai\/oauth\/authorize/);
     [c, j] = await call('/api/ai-account/add/code', { code: 'BAD#S1' });
     assert.equal(j.ok, false); assert.equal(j.code, 'BAD_CODE');
-    [c, j] = await call('/api/ai-account/add/start', { label: '개인2' });
+    [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인2' });
     assert.equal(j.ok, true);
     [c, j] = await call('/api/ai-account/add/code', { code: 'GOOD#S1' });
     assert.equal(j.ok, true, j.message);
     const led = JSON.parse(fs.readFileSync(path.join(ACC, 'accounts.json'), 'utf8')).list;
     assert.ok(led.some((a) => a.label === '개인2'), '장부에 올라감');
-    [c, j] = await call('/api/ai-account/add/start', { label: '개인2' });
+    [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인2' });
     assert.equal(c, 400, '같은 이름은 거절');
-    [c] = await call('/api/ai-account/add/start', { label: 'a"b' });
+    [c] = await call('/api/ai-account/add/start', { legacy: true, label: 'a"b' });
     assert.equal(c, 400);
     const logDir = path.join(sb.dir, 'log');
     const all = fs.readdirSync(logDir).map((n) => { try { return fs.readFileSync(path.join(logDir, n), 'utf8'); } catch (_) { return ''; } }).join('');
@@ -185,7 +186,7 @@ test('추가하면서 바로 바꾸기 · 바꾸고 지금 계정 빼기 · 안 
   const ledger = () => JSON.parse(fs.readFileSync(path.join(ACC, 'accounts.json'), 'utf8')).list;
   try {
     // 바로 바꾸기
-    let [c, j] = await call('/api/ai-account/add/start', { label: '개인3', mode: 'use' });
+    let [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인3', mode: 'use' });
     assert.equal(j.ok, true, j.message);
     [c, j] = await call('/api/ai-account/add/code', { code: 'GOOE#S1' });
     assert.equal(j.ok, true, j.message); assert.equal(j.switched, true, '바뀜');
@@ -193,7 +194,7 @@ test('추가하면서 바로 바꾸기 · 바꾸고 지금 계정 빼기 · 안 
     const i3 = ledger().find((a) => a.label === '개인3').id;
     assert.equal(board.acctNow(), i3);
     // 바꾸고 지금 계정(개인3) 빼기
-    [c, j] = await call('/api/ai-account/add/start', { label: '개인4', mode: 'replace' });
+    [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인4', mode: 'replace' });
     assert.equal(j.ok, true, j.message);
     [c, j] = await call('/api/ai-account/add/code', { code: 'GOOF#S1' });
     assert.equal(j.ok, true, j.message); assert.equal(j.switched, true);
@@ -202,7 +203,7 @@ test('추가하면서 바로 바꾸기 · 바꾸고 지금 계정 빼기 · 안 
     assert.ok(!fs.existsSync(path.join(ACC, i3 + '.key')), '하던 계정 열쇠 지움');
     const i4 = ledger().find((a) => a.label === '개인4').id;
     // 시험 실패(한도 계정 등)면 아무것도 안 바뀜 — 틀린 코드
-    [c, j] = await call('/api/ai-account/add/start', { label: '개인5', mode: 'replace' });
+    [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인5', mode: 'replace' });
     [c, j] = await call('/api/ai-account/add/code', { code: 'BAD#S1' });
     assert.equal(j.ok, false); assert.equal(board.acctNow(), i4, '그대로');
     // 계정 빼기 — 지금 계정은 거절 · 안 쓰는 계정은 빠짐
@@ -221,7 +222,7 @@ test('추가하면서 바로 바꾸기 · 바꾸고 지금 계정 빼기 · 안 
     const KU = 'U'.repeat(55);
     fs.writeFileSync(LK, KU, { mode: 0o600 });
     assert.equal(board.acctNow(), 'unregistered');
-    [c, j] = await call('/api/ai-account/add/start', { label: '개인6', mode: 'replace' });
+    [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인6', mode: 'replace' });
     [c, j] = await call('/api/ai-account/add/code', { code: 'GOOE#S1' });
     assert.equal(j.ok, true, j.message); assert.equal(j.switched, true);
     const kept = ledger().find((a) => a.label === '기본 1년 열쇠' && a.fp === fp(KU));
@@ -240,7 +241,7 @@ test('추가 중에 «등록만» → «바로 바꾸기» 로 고치면 코드 
   try {
     let [c, j] = await call('/api/ai-account/add/mode', { mode: 'use' });
     assert.equal(c, 409, '추가 중 아님');
-    [c, j] = await call('/api/ai-account/add/start', { label: '개인7' });
+    [c, j] = await call('/api/ai-account/add/start', { legacy: true, label: '개인7' });
     assert.equal(j.ok, true, j.message);
     assert.equal(board.acctView({}, Date.now()).adding.mode, 'keep');
     [c, j] = await call('/api/ai-account/add/mode', { mode: 'nope' });

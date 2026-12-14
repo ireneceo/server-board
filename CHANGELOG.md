@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.60] - 2026-12-14
+
+- **AI connection shows which account is logged in, and switching accounts is a terminal guide** — the AI box now shows the logged-in email (owner only) and re-reads the login within a minute after it changes in a terminal. «How to switch account» opens one panel with the copyable steps (server connect · `claude auth login` for a subscription or `claude auth login --console` for an API key · «Check the new account»). The in-board «Add account» flow wrapped `claude setup-token`; newer Claude Code hides that key on screen, so it kept failing and was removed. Account buttons no longer touch each other; button weight follows importance. Accounts are titled by their login email instead of a typed name, and an old open tab that still presses «Add account» now gets the terminal guide instead of the same failure.
+
+- **💻 Computer Chrome results go back to the AI** — when a Mac Chrome job finishes (done / person must finish / failed), the board sends the result once to the AI session that posted it (or a new task in that project if the session is closed), which updates the to-do card: «[AI did it — check]» or only the steps the owner still has to do. The «✍ Ask my Chrome» box now needs a site address (in the field or the text) — without one the runner could not open anything and failed.
+
 ## [0.6.59] - 2026-12-13
 - **«Switch account» is always visible** — the «AI connection» box now shows «Switch account» even with no other account registered (owner only). It offers registered accounts, «+ Switch to another Claude account (log in)» (adds it and switches once the test passes), and «Re-log the Default login with another account» (re-runs the board login). Under «Default login» a one-line hint says what it is. While adding an account, an «After registering:» row lets you change register-only / switch now / switch and remove until you paste the code (`POST /api/ai-account/add/mode`, owner only, authenticator re-check).
 
