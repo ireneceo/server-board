@@ -369,6 +369,7 @@
   .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
   .btn.lnk { font-size: 13px; font-weight: 500; padding: 6px 12px; color: var(--text); text-decoration: none; white-space: normal; text-align: left; overflow-wrap: anywhere; }   /* 확인할 곳 링크 — 연회색(선택) · 보통 글자색 */
   .todo.fyi { background: var(--panel); border-color: var(--line); }   /* 볼 것이 «끝났어요 — 보세요» 뿐 — 바탕을 깔지 않음 */
+  .qb-sep { align-self: stretch; width: 1px; background: var(--line, #ddd); margin: 2px 4px; }   /* 작업방 줄: 맨 위 카드와 같은 단추 │ 방 관리 */
   .btn.seen { background: var(--urgent); border-color: var(--urgent); color: var(--urgent-text); }   /* 👀 봤어요 — «권고대로» 와 같은 주황 */
   .btn.dep-on { border-color: var(--ok); color: var(--ok); }
   .dep-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; animation: depPulse 1.4s ease-in-out infinite; }
@@ -487,6 +488,13 @@
   .pgv-bar > i { display: block; height: 100%; background: var(--ok); border-radius: 3px; }
   .pgv-old { opacity: .55; }
   .pgv-iss { margin: 0; padding-left: 18px; font-size: 12px; }
+  .wg-mem { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 0; }
+  .wg-mem button { all: unset; cursor: pointer; font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .wg-mem button:hover { text-decoration: underline; }
+  .wg-mem .s { display: inline-block; width: 1.4em; color: var(--muted); }
+  .wg-acts { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .nt-plan { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .nt-plan small { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
   .prog-go { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px; }
   .prog-go select { flex: 1 1 auto; min-width: 0; max-width: 100%; font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
   .prog-go .btn { flex: 1 0 auto; padding: 6px 12px; white-space: nowrap; }
@@ -679,11 +687,10 @@
   .svc-link:hover, .svc-link:focus-visible { text-decoration: underline; }
   @media (max-width: 760px) { .more, .svc-link, .sched .lnk { min-height: 32px; display: inline-flex; align-items: center; } .sched .lnk { min-width: 32px; justify-content: center; } }
   /* 카드 머리 요약(개발·운영·백업) + «자세히» 상자 */
-  .csum { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 10px; row-gap: 3px; width: 100%; align-items: baseline; }
+  .csum { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: 3px; width: 100%; align-items: baseline; }
   .csum .k, .cmore > .k { font-size: 11px; font-weight: 600; color: var(--muted); opacity: .8; white-space: nowrap; }
   .csum .v { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
   .csum .v > span { display: inline-block; max-width: 100%; }
-  .csum .x { display: flex; gap: 10px; justify-self: end; }
   .cc-g { color: var(--green); } .cc-w { color: var(--amber); } .cc-b { color: var(--red); } .cc-n { color: var(--muted); font-style: italic; }
   .cmore { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: 10px; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--gray-bg); align-items: baseline; }
   .cmore[hidden] { display: none; }
@@ -901,6 +908,16 @@
   .nb-chk.on { color: var(--link); }
   .nt-gear { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; }
   .nt-gear[aria-expanded="true"] { color: var(--link); border-color: var(--link); }
+  /* 새 일 칸 정리 — 옵션 줄(첨부·끝나면 알리기·📐)은 같은 모양 작은 알약 · 단추 줄과 간격 · 상의는 단추 줄 오른쪽 */
+  .newtask .att-row { gap: 6px; margin-top: 8px; }
+  .newtask .att-row label.nt-notify { min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); white-space: nowrap; }
+  .newtask .att-row label.nt-notify input { width: 15px; height: 15px; }
+  .newtask .att-row label.nt-notify:has(input:checked) { border-color: var(--link); color: var(--text); }
+  .newtask .att-row label.nt-notify.locked { opacity: .75; }
+  .newtask .att-row .att-pick { min-height: 30px; border-radius: 999px; }
+  .newtask .att-row .nt-gear { min-width: 30px; min-height: 30px; border-radius: 999px; }
+  .newtask .nt-act { margin-top: 10px; }
+  .newtask .nt-act .nt-consult { margin-left: auto; font-size: 12px; }
   .nt-npop { margin: 6px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; }
   .nt-npop b { display: block; margin-bottom: 6px; font-size: 14px; }
   .nt-npop .nk { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 6px; }
@@ -1445,8 +1462,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li>방 이름을 누르면 <b>맡긴 일</b>과 <b>마지막 보고</b>가 펼쳐집니다.</li>
       <li><b>일 찾기:</b> «새 일 시키기» 바로 아래 칸에 낱말을 적으면 그 솔루션의 진행 중·대기·끝난 일(완료 목록 포함)을 이름·맡긴 일·보고 글에서 찾습니다. 낱말 여러 개 = 모두 들어간 것만 · 전체/진행 중/대기/끝남 으로 좁히기 · 누르면 아래로 내려가지 않고 <b>그 자리에서 펼쳐집니다</b> — 방은 마지막 보고와 «이 방에 더 할 말» 칸(같은 방으로 · 일하는 중이면 차례 끝나고 전달 · 대화 전체는 «방 전체 보기 ↓»), 대기 일은 맡긴 글 전체와 «＋ 말 덧붙이기» 칸, 끝난 일은 보고 글·확인할 곳.</li>
       <li><b>대기 중인 일에 말 덧붙이기:</b> 아직 시작 안 한 일에 더 할 말이 생기면 새 일을 넣지 말고 그 일 아래 <b>«＋ 말 덧붙이기»</b>. 맡긴 글 끝에 붙어 시작할 때 같이 전달됩니다(«＋ 덧붙인 말 N개» 표시). 선검사가 «필요 없는 것 같음» 으로 세워 둔 일은 덧붙인 말로 다시 검사합니다. 배포·개발완료 먼저·저장하고 멈춘 방은 상황판이 글을 만들어 덧붙일 수 없어요 — 시작한 뒤 그 방에.</li>
-      <li><b>개발 진행(📊):</b> 솔루션 카드에 진행 중인 설계 묶음별 «몇 중 몇» 막대 · 지금 위치 · 핵심 이슈 3개. 묶음은 솔루션 작업방이 /개발완료 때 적어 두는 진행표(.claude/progress.json — 커밋 근거 있는 «다 함» 만 셈)에서 옵니다. «📐 설계 문서로 개발» 로 돌리는 계획만 상황판이 git 으로 단계 통과를 직접 가려 «✓ 상황판 확인» 이 붙습니다. 솔루션 전체 % 는 근거가 없어 일부러 보이지 않습니다. 14일 넘게 안 고치면 «오래됨».</li>
-      <li><b>설계 문서로 개발(📐):</b> 솔루션 카드 «📐 설계 문서로 개발» 에서 설계를 고르고(📎 파일 올리기 · 💬 설계를 시킨 작업방 — 그 방이 쓴 문서나 대화 · 📄 솔루션 문서 목록) «계획 세우기» → 계획 방이 단계표를 만들면 맨 위 «개발 계획 승인» 카드 한 번 → 단계마다 새 방이 이어서 개발합니다. 상황판은 보고·커밋·고친 파일 범위만 읽어 통과를 가르고, 컨펌 지점·실패(고치기 1번 뒤)·질문에서만 멈춥니다. 반쯤 된 구간은 그 솔루션 운영 배포를 막아 둡니다. 하루 방 수 한도(기본 4) · 단계 사이엔 기다리던 유지보수 일 먼저.</li>
+      <li><b>개발 진행(📊):</b> 솔루션 카드에 ① 진행 중인 📐 계획(단계 막대 · 승인·다음 단계·멈춤·끝내기 — 손볼 때는 저절로 펼침) ② <b>같은 맥락의 일 묶음</b> — 시킨 일이 대기열에 들어오면 상황판이 같은 기능·같은 문제끼리 저절로 묶어(가벼운 AI 1회) 묶음마다 «끝남/전체» 막대 · 완료 처리 몇 개 · 하는 중·대기를 보여 줍니다(2개부터). 다 완료 처리되면 저절로 닫히고 3일 «✓» 로 보였다 사라짐 · 14일 조용하면 닫힘 · 끝난 방은 «✓ 끝난 n개 완료 처리»(목록을 보고 직접 누름 — 상황판이 대신 완료 처리하지 않음) · 잘못 묶인 일은 ✕ 로 빼기(다시 안 묶음) ③ 맨 아래 접힌 «큰 계획 — 작업방이 적음»(/개발완료 때 .claude/progress.json).</li>
+      <li><b>계획 세워 단계별로 개발(📐):</b> «새 일 시키기» 칸에 큰 일을 적고(설계 문서 첨부도 됨) <b>«📐 계획 세워 단계별로» 체크</b> 뒤 평소처럼 «대기열에 넣기» 또는 «우선 실행»(계획 방을 맨 앞에) → ① 계획 방이 적은 글을 설계로 읽고 단계표만 씀(코드 안 고침 · 글이 비면 첫 md·txt·pdf 첨부가 설계) → ② 맨 위 «개발 계획 승인» 카드 한 번 → ③ 단계마다 새 방이 이어서 개발. 설계를 시킨 작업방·솔루션 문서·파일에서 고르려면 체크했을 때 나오는 «다른 설계 고르기 ▾». 상황판은 보고·커밋·고친 파일 범위만 읽어 통과를 가르고, 컨펌 지점·실패(고치기 1번 뒤)·질문에서만 멈춥니다. 반쯤 된 구간은 그 솔루션 운영 배포를 막아 둡니다. 하루 방 수 한도(기본 4) · 단계 사이엔 기다리던 유지보수 일 먼저. 진행은 📊 개발 진행에서.</li>
       <li><b>일 시키기:</b> 카드 위쪽(버튼·정기 점검 아래) «＋ 새 일 시키기» 칸에 할 일을 적고 <b>«대기열에 넣기»</b>(Enter). 일하는 방이 없으면 곧바로 시작하고, 있으면 끝난 뒤 순서대로 시작합니다. 먼저 해야 하면 <b>«우선 실행»</b> — 다른 방이 일하는 중이어도, 일시정지·Claude 한도 중이어도 바로 시작합니다(손으로 누른 것이 가장 먼저 · 배포 버튼만 그보다 앞). «우선 실행» 이 없으면 들어온 고객 문의 일(📮)을 먼저, 그다음 금방 끝나는 일(⚡)부터 시작하고, 오래 기다린 일은 하루마다 한 칸씩 앞으로 와서 큰 일도 밀리지 않습니다. 제목은 자동.</li>
       <li><b>바로 상의(실시간 대화):</b> 맨 위 <b>«💬 AI 와 상의»</b> → 솔루션 고르기 → 물어보기. 글자가 바로 흘러나오고(첫 글자 약 2초), 코드·작업기록을 읽고 답합니다. 읽기만 하는 창이라 고치지 않고 비밀 파일도 안 읽어요 — 고칠 일은 «이 상의로 일 시키기»(고친 요약이 대기열 일이 됨). 한 번에 2개 · 20분 말이 없으면 쉬고 다시 열면 이어서. 휴대폰에서도 됩니다. <b>터미널</b>에서는 접속 → 메뉴 «c) AI 와 바로 대화» → 솔루션 번호. 그 솔루션 폴더에서 읽기만 하는 «계획 모드» 창이 열려 코드·작업기록을 읽고 바로 답합니다. 고치게 하려면 Shift+Tab, 정한 일은 «상황판 일로 넣어줘» 하면 그 창이 대기열에 넣습니다. 나가기 /exit.</li>
       <li><b>대화하기:</b> 방을 누르면 지금까지 대화가 채팅처럼 보입니다. 맨 아래 칸에 터미널에서 말하듯 적고 <b>«보내기»</b>(Enter). 방이 답을 마치면 대화에 뜹니다. <b>일하는 중인 방</b>에 보내도 새 방은 생기지 않습니다 — «하던 일 끝나면 이 방에 바로 전달»(권장 · 멈추지 않음) 또는 «지금 잠깐 멈추고 바로 전달»(지금 하는 일에 문제가 될 때)을 고릅니다. 끝나기 전에 더 보내면 한 번에 묶여 전달됩니다.</li>
@@ -1488,7 +1505,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>Just watch the top box.</b> Only the red «to answer» box is always open. The yellow «▶ In progress» line (top · view only), the blue «for you to do» and green «waiting» boxes start collapsed — click a heading to open it (remembered on this device). Green means nothing to answer; red means a session needs an answer. The blue «For __OWNER__ to do» box below holds hands-on tasks only you can do (run a command, change an outside setting) — sessions keep working meanwhile. Each card shows a bold «👉 What you need to do» line and the steps — press «✓ Done» when finished, or «💬 Ask before doing it» for a question first (the card steps aside while the session re-judges — it comes back updated, goes away if no longer needed, or returns as it was with the reply). The green «Later» list is work waiting for the right time.</li>
       <li>Click a session name to expand <b>its task</b> and <b>last report</b>.</li>
       <li><b>Find work:</b> type in the box right under «New task» to search that project's in-progress, queued and done work (incl. the done list) by name, task and report. Several words = must contain all · narrow with All/In progress/Queued/Done · click to open the session, or to read a done task's report and links.</li>
-      <li><b>Build from a design doc (📐):</b> put a doc path inside the project folder into «📐 Build from a design doc» and press «Plan it» → after the planning session writes the steps, approve once on the top card → each step runs in a new session. The board judges steps from the report, commits and changed-file scope only, and stops only at confirm points, failures (after one fix) and questions. Deploys for that project are held while the code is half-done. Sessions per day are capped (default 4); waiting maintenance tasks go first between steps.</li>
+      <li><b>Plan it and build step by step (📐):</b> write the big task in «New task» (a design doc attachment works too) and press <b>«📐 Plan it and build step by step»</b> → ① a planning session reads the text as the design and only writes steps (no code; with no text the first md/txt/pdf attachment is the design) → ② approve once on the top card → ③ each step runs in a new session. To pick a session's design, a project doc or a file use «Other design source ▾». The board judges steps from the report, commits and changed-file scope only, and stops only at confirm points, failures (after one fix) and questions. Deploys are held while code is half-done. Sessions per day are capped (default 4). Progress shows in 📊 Progress, which also groups tasks of the same context automatically (from 2 tasks · closes when all are marked done · you mark them done yourself).</li>
       <li><b>Give a task:</b> write it in «＋ New task» at the top of a card and press <b>«Add to queue»</b> (Enter). If no session is working it starts right away; otherwise it starts in order when the current one finishes. Need it first? <b>«Run now»</b>. Without «Run now», quick tasks (⚡) start first; a task that has waited moves up one step per day so big ones are not left behind. The title is generated automatically.</li>
       <li><b>Talk it through live:</b> <b>«💬 Chat with AI»</b> at the top → pick a project → ask. Text streams right away (first characters in ~2 s) and it reads code and notes. It is read-only — no edits, no secret files; for changes use «Give this as a task» (your edited summary becomes the queued task). Two at a time · rests after 20 idle minutes and continues when reopened. Works on phones. In the <b>terminal</b>: menu «c) Chat with AI now» → project number. A read-only «plan mode» chat opens in that project folder and answers right away from its code and notes. Shift+Tab to let it edit; say «put this on the board as a task» and it queues the agreed work. Leave with /exit.</li>
       <li><b>Chat:</b> open a session to see the conversation like a chat. Type in the box at the bottom as you would in the terminal and press <b>«Send»</b>. The reply appears when the session finishes its turn. Sending to a <b>working session</b> never creates a new one — choose «Deliver when the current work finishes» (recommended · does not interrupt) or «Pause briefly and deliver now» (when the current work would go wrong). Several messages before it finishes are delivered together.</li>
@@ -2950,6 +2967,22 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   // 서버 창에서 직접 쳐야 하는 명령 — 비밀번호를 묻는 sudo·su (방 입력칸의 «!» 로는 비밀번호를 칠 수 없다)
   //   설치 스크립트를 sh 로 받아 돌리는 줄(curl … | sh)도 안에서 sudo 로 비밀번호를 묻는다 — 서버 창에서
   //
+  // 서버 창 명령 감지 — 카드 명령을 친 것이 보이면 상황판이 «했어요» 를 대신 보냄.
+  //   오류(종료 코드 0 아님)로 끝났으면 보내지 않고 카드에 표시 — 다시 쳐서 오류 없이 끝나면 그때 넘어감
+  function shellRunNote(a) {
+    var s = a && a.shellRun; if (!s) return null;
+    var t = new Date(s.at), hm = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
+    var where = s.where === 'room' ? K('방 입력칸', 'the session input') : K('서버 창', 'the server window');
+    var w = el('div', 'ask-perm', s.code
+      ? K('⚠ ' + where + '에서 ' + hm + ' 에 실행됐지만 오류로 끝났어요(종료 코드 ' + s.code + ') — 화면의 오류를 보고 다시 쳐 주세요(오류 없이 끝나면 저절로 넘어가요). 모르겠으면 마지막 몇 줄을 «말로 답하기» 로 보내 주세요.',
+          '⚠ Ran in ' + where + ' at ' + hm + ' but ended with an error (exit code ' + s.code + ') — check the error and run it again (it moves on by itself once it ends without error). If unsure, send the last few lines with «Answer in words».')
+      : s.unsent ? K('✓ ' + where + '에서 ' + hm + ' 에 오류 없이 실행된 것을 봤어요 — 이어 줄 방이 없어 상황판이 대신 넘기지 못했어요. 결과를 «✓ 했어요»·답하기로 보내 주세요.', '✓ Seen running without error in ' + where + ' at ' + hm + ' — no session to pass it to, so send the result with «✓ Done» or a reply.')
+      : K('✓ ' + where + '에서 ' + hm + ' 에 실행된 것을 봤어요 — 상황판이 방에 넘겼어요(곧 목록에서 빠짐).', '✓ Seen running in ' + where + ' at ' + hm + ' — the board passed it to the session (leaves the list shortly).'));
+    if (s.code) { w.style.color = 'var(--red)'; }
+    else w.style.color = 'var(--green, inherit)';
+    return w;
+  }
+  function autoDoneHint() { return lastData && lastData.cmdlog ? K(' (서버 창에서 치면 상황판이 보고 저절로 넘겨요)', ' (once run in the server window, the board notices and passes it on)') : ''; }
   function isShellCmd(c) { c = String(c || ''); return /(^|[\s;&|('"])(sudo|su)(\s|$)/.test(c) || /\|\s*(sudo\s+)?(ba)?sh\b/.test(c); }
   function shellCmd(c) { return String(c || '').replace(/^\s*!\s*/, ''); }
   // 방 입력칸에 칠 줄 — 맨 앞 «!» 를 늘 붙여서 보여 주고 복사한다 ()
@@ -3003,7 +3036,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         w.appendChild(step(cmds.length > 1 ? '2-' + (i + 1) : 2, K('서버 명령 줄에 그대로 붙여 넣고 Enter — 방(claude attach)은 열지 않습니다. 비밀번호를 물으면 서버 비밀번호(화면에 안 보여도 입력됨)', 'Paste at the server command line and press Enter — do not open the session. If asked for a password, type the server password (it is not shown)'), shellCmd(c)));
       });
       var st3 = el('div'); st3.style.cssText = 'margin-top:10px;white-space:pre-wrap;';
-      st3.textContent = K('3. 끝나면 결과 마지막 줄을 복사해 이 질문의 «말로 답하기» 칸에 붙여 보내기 — 방이 결과를 보고 이어서 확인합니다', '3. When it finishes, copy the last line of the output into «Answer in words» on this question — the session checks it and continues');
+      st3.textContent = lastData && lastData.cmdlog ? K('3. 끝 — 오류 없이 끝나면 상황판이 보고 방에 «했어요» 를 넘겨요. 오류가 나면 마지막 몇 줄을 이 질문의 «말로 답하기» 칸에 붙여 보내기', '3. Done — if it ends without error the board notices and tells the session. On an error, paste the last few lines into «Answer in words» on this question')
+        : K('3. 끝나면 결과 마지막 줄을 복사해 이 질문의 «말로 답하기» 칸에 붙여 보내기 — 방이 결과를 보고 이어서 확인합니다', '3. When it finishes, copy the last line of the output into «Answer in words» on this question — the session checks it and continues');
       w.appendChild(st3);
       return w;
     }
@@ -3544,7 +3578,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     w.appendChild(el('span', null, parts.join(' · ') || K('결과 기다림', 'waiting for results')));
     var ql = Object.keys(qids);
     if (ql.length && OWN_NOW) w.appendChild(browseDropBtn(ql));
-    if (OWN_NOW) w.appendChild(browseAutoDoneChk());
+    if (OWN_NOW && !pk) w.appendChild(browseAutoDoneChk());   // 솔루션 카드에선 머리 «AI 테스트» 줄에 있음
     return w;
   }
   // 🤖 AI 자동 테스트 아침 요약 — «무엇인지 · 할 일이 있는지» 를 먼저 말함
@@ -3637,8 +3671,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return lb;
   }
   // «다 통과하면 완료 처리까지» — ⚙ 팀·권한 ③ 와 같은 값을 AI 테스트 자리에서 바로
-  function browseAutoDoneChk() {
-    var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;margin-left:auto;';
+  function browseAutoDoneChk(inHead) {
+    var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;' + (inHead ? '' : 'margin-left:auto;');
     var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!(lastData && lastData.browseAutoDone);
     lb.title = K('켜면 AI 테스트가 다 통과한 일(문제·사람 확인 없음 · 돈·로그인·권한·«최종 확인 필요» 일 아님 · 보고가 그대로)은 AI 가 «✓ 완료 처리» 까지 해요. 배포 전 «확인 완료» 는 그대로 사람이 해요. ⚙ 팀·권한 칸과 같은 설정이에요', 'When on, tasks whose AI test fully passed (no problems or person-needed lines · not money/login/permission or «final check needed» · report unchanged) are marked done by AI. The pre-deploy confirmation stays with a person. Same setting as in ⚙ Team');
     cb.addEventListener('click', function (ev) { ev.stopPropagation(); });
@@ -3646,15 +3680,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var want = cb.checked; cb.disabled = true;
       act('/api/browse-auto-done', { on: want }).then(function (j) { cb.disabled = false; if (!j || !j.ok) cb.checked = !want; else if (lastData) lastData.browseAutoDone = want; });
     });
-    lb.appendChild(cb); lb.appendChild(document.createTextNode(K('다 통과하면 완료 처리까지', 'Mark done when all pass')));
+    lb.appendChild(cb); lb.appendChild(document.createTextNode(inHead ? K('다 통과하면 완료 처리까지(모든 솔루션 같음)', 'Mark done when all pass (all projects)') : K('다 통과하면 완료 처리까지', 'Mark done when all pass')));
     return lb;
   }
   // 체크와 단추가 각각 무엇을 하는지 한 줄 — 체크 = 앞으로 끝나는 일을 저절로(72시간 안 · 한가할 때·밤 · 하루 2묶음) · 단추 = 지금 쌓인 일 전부 한 번에
   //
   function browseAutoHint(bb) {
     var a = bb.auto || 0, rest = bb.check - a, t;
-    if (!bb.autoOn) t = K('체크 꺼짐 — 저절로 안 해요. 테스트하려면 단추', 'Auto off — use the button to test');
-    else if (!rest) t = K('안 눌러도 돼요 — ' + a + '개 모두 체크로 저절로 차례를 기다려요(한가할 때·밤 · 하루 2묶음). 지금 바로 보려면 단추', 'No need to press — all ' + a + ' wait for the auto test (quiet time / night · 2 batches a day). Press to test now');
+    if (!bb.autoOn) t = K('위 «AI 테스트» 줄 체크 꺼짐 — 저절로 안 해요. 테스트하려면 단추', 'Auto test is off (top «AI test» row) — use the button to test');
+    else if (!rest) t = K('안 눌러도 돼요 — ' + a + '개 모두 위 체크로 저절로 차례를 기다려요(한가할 때·밤 · 하루 2묶음). 지금 바로 보려면 단추', 'No need to press — all ' + a + ' wait for the auto test (quiet time / night · 2 batches a day). Press to test now');
     else t = K((a ? a + '개는 체크로 저절로 차례 기다림 · ' : '') + rest + '개는 저절로 안 해요(끝난 지 72시간 넘음 등) — 이 ' + rest + '개는 단추를 눌러야 테스트해요', (a ? a + ' wait for the auto test · ' : '') + rest + ' are not auto-tested (finished over 72h ago etc.) — press the button for those');
     var d = el('div', 'rmeta', '💡 ' + t); d.style.cssText = 'flex:1 1 100%;overflow-wrap:anywhere;';
     return d;
@@ -3667,7 +3701,6 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (!bb.check && !bb.todo && !ps.length && !prog && !OWN_NOW) return null;
     var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
     if (prog) w.appendChild(prog);
-    if (OWN_NOW) w.appendChild(browseAutoTestChk(pk));
     var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:5px 10px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
     if (bb.check) mk(K('🤖 지금 끝난 일 ' + bb.check + '개 다 테스트', '🤖 Test all ' + bb.check + ' finished now'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n' + (lastData.browseAutoDone ? '· 다 통과하면 완료 처리까지(설정 «AI 통과면 완료 처리») — 돈·로그인·권한·«최종 확인 필요» 일은 «👀 AI 테스트로 충분» 표시만' : '· 다 통과하면 «👀 AI 테스트로 충분» 표시까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접(설정 ⚙ 팀·권한 ③ 에서 «완료 처리까지» 를 켤 수 있어요)'), 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n' + (lastData.browseAutoDone ? '· All passed → marked done too (setting) — money/login/permission and «final check needed» work only get «👀 AI test is enough»' : '· All passed → «👀 AI test is enough» only — mark done yourself with «Mark AI-passed done» (turn on «mark done too» in ⚙ Team ③)')))) act('/api/browse-check-all', { project: pk }, b); });
     if (bb.check && OWN_NOW) w.appendChild(browseAutoHint(bb));
@@ -3675,7 +3708,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (bb.todo) mk(K('🤖 직접 할 일 ' + psum.all + '개 중 ' + bb.todo + '개 AI 에게 맡기기', '🤖 Hand ' + bb.todo + ' of ' + psum.all + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
     if (psum && psum.all && psum.all !== (bb.todo || 0)) w.appendChild(todoSplitLine(psum, bb.todo || 0));
     if (ps.length) mk(K('✓ AI 테스트 통과 ' + ps.length + '개 완료 처리', '✓ Mark ' + ps.length + ' AI-test-passed done'), function (b) { bulkConfirm(ps, b, pk); }, 'btn ok');
-    return w;
+    return w.childNodes.length ? w : null;   // 체크가 머리 줄로 옮겨가 빈 줄이 남을 수 있음
   }
   function todoSplit(data, pk) {
     var all = (data.asks || []).filter(function (a) { return isMine(a) && !a.deferred && !a.waiting && (!pk || a.project === pk); }).length;
@@ -3839,16 +3872,33 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function quickBar(r) {
     var bar = el('div', 'row');
     bar.style.cssText = 'padding:0 16px 10px 16px;gap:6px;';
-    function mk(label, cls, fn) { var b = el('button', 'btn ' + (cls || ''), label); b.style.cssText = 'font-size:12px;padding:4px 10px;'; b.addEventListener('click', function (ev) { ev.stopPropagation(); fn(b); }); bar.appendChild(b); }
+    function mk(label, cls, fn) { var b = el('button', 'btn ' + (cls || ''), label); b.style.cssText = 'font-size:12px;padding:4px 10px;'; b.addEventListener('click', function (ev) { ev.stopPropagation(); fn(b); }); bar.appendChild(b); return b; }
     var c = r.status.code;
-    // 지금 바로 할 일(노랑): 답하기 / 터미널에서 답하기
-    if (c === 'waiting' && !r.permission && !r.termWin) mk(K('답하기', 'Reply'), 'urgent', function () { openRoom(r); });
+    //
+    //   순서: 답 단추 → 🕓 나중에 → 🤖 AI 테스트 → ✓ 완료 처리 │ 방 관리(⚡ 우선 진행 · 끝나면 알리기 · ↻ 상황 물어보기 · ■ 중지 — 작업방 줄에만)
+    var tc = r.kind === 'background' && r.id ? TOP[r.id] : null, nTag = tc && tc.n > 1 ? ' (' + tc.n + ')' : '';
+    var tip = function (b) { if (b) b.title = K('맨 위 카드와 같은 단추 — 답 칸은 맨 위 카드에서 열려요', 'Same as the card at the top — the answer box opens there'); return b; };
+    if (tc && tc.kind === 'ask' && !r.permission) {
+      var a = tc.a, k = tc.k, sp = askSpec(a, r);
+      if (sp.term) { var shO = a.terminal && a.terminal.length && a.terminal.every(isShellCmd); tip(mk('▸ ' + (shO ? K('서버 창에서 하기', 'Do it in the server window') : K('터미널에서 하기', 'Do it in the terminal')), 'urgent', function () { jumpAsk(r, k, a.terminal && a.terminal.length ? { look: true } : { term: true }); })); }
+      if (sp.done) mk(K('✓ 했어요', '✓ Done'), a.recommend ? '' : 'urgent', function (b) { sendDone(a, r, k, b); });
+      if (a.act && !sp.perm) tip(mk(K('✗ 안 됐어요·막혔어요', '✗ Did not work / stuck'), '', function () { jumpAsk(r, k, { draft: NOTDONE_DRAFT() }); }));
+      if (sp.rec) mk(K('권고대로', 'As recommended'), sp.term ? 'primary' : 'urgent', function (b) { sendRec(a, r, k, b); }).title = K('권고: ', 'Recommendation: ') + a.recommend;
+      tip(mk(sp.abLabel + nTag, sp.abHot ? 'urgent' : '', function () { jumpAsk(r, k); }));
+      var dfb = { target: a.aid ? 'ask' : 'state', aid: a.aid || undefined, project: a.project, text: a.aid ? undefined : (a.stateText || a.question) };
+      mk(K('🕓 나중에', '🕓 Later'), '', function (b) { deferIt(dfb, b); });
+    } else if (tc && tc.kind === 'watch') {
+      mk(K('👀 봤어요', '👀 Seen'), 'seen', function (b) { act('/api/rooms/' + r.id + '/review', { on: true }, b); });
+    } else if (tc && tc.kind === 'rep') {
+      tip(mk(K('답하기', 'Reply'), 'urgent', function () { jumpAsk(r, tc.k); }));
+    } else if (c === 'waiting' && !r.permission && !r.termWin) mk(K('답하기', 'Reply'), 'urgent', function () { openRoom(r); });
+    // 지금 바로 할 일(노랑): 터미널에서 답하기
     if (r.permission) mk(K('열어서 답하기 («예» 는 터미널)', 'Open to answer («Yes» in the terminal)'), 'urgent', function () { openRoom(r); });
     if (c === 'blocked') mk(K('다시 시도', 'Retry'), '', function (b) {
       act('/api/rooms/' + r.id + '/reply', { text: K('하던 일을 이어서 진행해 줘. 이미 다 끝났으면 무엇을 했는지 첫 줄 ✅ 완료 로 짧게 보고만 해.', 'Continue the work. If it is already done, just report briefly what you did with first line ✅ Done.'), confirm: true }, b);
     });
     // 🕓 나중에 할 일: 때가 되면 한 번 눌러 이어서 (선택이라 흰색)
-    if ((c === 'waiting' || c === 'blocked') && r.id && r.kind === 'background' && !r.turnOpen) mk(K('🕓 나중에', '🕓 Later'), '', function (b) { deferIt({ target: 'room', room: r.id }, b); });
+    if ((c === 'waiting' || c === 'blocked') && r.id && r.kind === 'background' && !r.turnOpen && !(tc && tc.kind === 'ask')) mk(K('🕓 나중에', '🕓 Later'), '', function (b) { deferIt({ target: 'room', room: r.id }, b); });
     // 상황판에서 미룬 방은 아직 답이 필요한 방 — «답하기» 와 «지금 볼 것으로»
     if (c === 'later' && r.status.deferred) {
       mk(K('답하기', 'Reply'), 'primary', function () { openRoom(r); });
@@ -3859,6 +3909,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (!r.status.tooLong) mk(K('▶ 재개', '▶ Resume'), 'primary', function (b) { act('/api/rooms/' + r.id + '/resume', {}, b); });   // 대화가 너무 긴 방은 같은 대화로 못 이음 — 상황판이 새 방으로 넘김
       mk(K('✕ 삭제', '✕ Delete'), '', function (b) { delRoom(r, b); });
     }
+    { var abt = browseRoomBtn(r, true); if (abt) bar.appendChild(abt); }
+    bar.appendChild(roomDoneBtn(r, true));
+    if (tc && tc.kind === 'watch') tip(mk(K('💬 덧붙여 말하기', '💬 Add a note'), '', function () { jumpAsk(r, tc.k); }));
+    // ── 방 관리 꼬리 — 맨 위 카드에는 없는 것(작업방 줄에만) · 세로 줄로 나눔
+    var tailAt = bar.childNodes.length;
     // ⚡ 우선 진행 켜기·끄기 — 켜 두면 답한 뒤에도 대기열 뒤로 가지 않고 바로 이어서
     if (r.id && r.kind === 'background' && c !== 'done') {
       if (r.priority) mk(K('⚡ 우선 진행 중 · 끄기', '⚡ Run first · turn off'), 'primary', function (b) { act('/api/rooms/' + r.id + '/priority', { on: false }, b); });
@@ -3884,12 +3939,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r.alive && c !== 'done' && c !== 'off' && c !== 'later' && c !== 'stopped') mk(K('■ 중지', '■ Stop'), '', function (b) {
       if (window.confirm(EN ? 'Stop «' + r.name + '»? It stays as «Stopped»; «▶ Resume» continues where it stopped.' : '«' + r.name + '» 을 중지할까요? «중지됨» 으로 남아 있다가 «▶ 재개» 를 누르면 멈춘 곳부터 이어서 합니다.')) act('/api/rooms/' + r.id + '/stop', {}, b);
     });
-    { var abt = browseRoomBtn(r, true); if (abt) bar.appendChild(abt); }
-    mk(K('✓ 완료 처리', '✓ Mark done'), c === 'done' ? 'ok' : '', function (b) {
-      var msg = c === 'working' || c === 'stuck' ? (EN ? '«' + r.name + '» is still working. Stop it and move it to the done list?' : '«' + r.name + '» 은 아직 일하는 중입니다. 멈추고 완료 목록으로 옮길까요?') : null;
-      if (msg && !window.confirm(msg)) return;
-      confirmNow([r.id], '/api/rooms/' + r.id + '/confirm', {}, b);
-    });
+    if (bar.childNodes.length > tailAt && tailAt) { var sep = el('span', 'qb-sep'); sep.setAttribute('aria-hidden', 'true'); bar.insertBefore(sep, bar.childNodes[tailAt]); }
     { var brl = browseRowLine(r); if (brl) bar.appendChild(brl); }   // 🤖 결과·사진 — 방을 펼치지 않아도, 단추들 아래 (BROWSE_PLAN 9절 B4)
     return bar;
   }
@@ -3921,7 +3971,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function roomRow(r) {
     var row = el('div', 'room' + (open[key(r)] ? ' open' : ''));
     if (r.id) row.setAttribute('data-id', r.id);
-    row.setAttribute('data-v', vsig([r, r.sessionId ? browseInfo(r.sessionId) : null]));   // 🤖 확인 결과가 바뀌어도 다시 그림 · 방 내용이 같을 때만 화면 줄을 그대로 둔다(눌렀을 때 쓰는 값까지 같게)
+    var tcv = TOP[r.id] ? [TOP[r.id].kind, TOP[r.id].k, TOP[r.id].n, TOP[r.id].a.recommend, TOP[r.id].a.act, TOP[r.id].a.terminal, TOP[r.id].a.question] : null;   // 맨 위 카드가 생기거나 빠지면 단추도 다시
+    row.setAttribute('data-v', vsig([r, r.sessionId ? browseInfo(r.sessionId) : null, tcv]));   // 🤖 확인 결과가 바뀌어도 다시 그림 · 방 내용이 같을 때만 화면 줄을 그대로 둔다(눌렀을 때 쓰는 값까지 같게)
     var btn = el('button');
     btn.setAttribute('aria-expanded', open[key(r)] ? 'true' : 'false');
     var rtop = el('span', 'rtop');
@@ -3947,6 +3998,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     // 일하는 중인데 대화에 새 말이 없을 때 — 지금 무엇을, 언제부터
     if (r.doing && r.doing.text) btn.appendChild(el('span', 'doing', K('지금: ', 'Now: ') + r.doing.text + (r.doing.at ? (EN ? ' · since ' + hm(r.doing.at) + ' (' + since(r.doing.at) + ')' : ' · ' + hm(r.doing.at) + '부터(' + since(r.doing.at) + ')') : '')));
     if (r.status.hint && NEED[r.status.code]) btn.appendChild(el('span', 'rhint', r.status.hint));
+    if (TOP[r.id] && TOP[r.id].kind === 'ask' && !NEED[r.status.code]) btn.appendChild(el('span', 'rhint', K('❓ 맨 위에 이 방 질문 카드가 있어요 — 방은 막히지 않은 일을 계속하는 중 · 아래 단추로 답해도 같아요', '❓ This session has a question card at the top — it keeps working meanwhile · the buttons below answer it too')));
     if (r.status.code === 'stopped') btn.appendChild(el('span', 'rmeta', r.status.hint));   // 급한 일이 아니라 빨강 대신 회색
     if (r.status.resolve && (r.status.code === 'stopped' || r.status.code === 'later')) btn.appendChild(resolveLine(r.status.resolve));
     if (r.status.stopNote) btn.appendChild(el('span', 'rmeta', K('방이 꺼진 까닭: ', 'Why the session ended: ') + r.status.stopNote));
@@ -4865,6 +4917,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (cmds.length) {
         // 처음 접속부터 끝까지 줄마다 «어느 서버 · 어느 창(명령 줄 / 어느 작업방 입력칸)» + 복사 — 답하기 «터미널에서 하기» 와 같은 순서를 카드에 바로
         //
+        { var srn2 = shellRunNote(a); if (srn2) it.appendChild(srn2); }
         it.appendChild(todoCmdSteps(r, cmds, remote));
       } else if (/명령|붙여\s*넣|command|paste/i.test(steps.join(' '))) {
         // 순서에는 «명령을 붙여 넣기» 가 있는데 방이 명령(terminal)을 안 올림 — 빈칸 대신 물어보라고
@@ -5028,16 +5081,19 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
   }
   var askFull = {};   // 펼친 긴 질문
-  // 방이 보고(⏸·❌·멈춤)로 띄운 «답 기다림» 카드 — 삭제 = 그 방 완료 처리(완료 목록에서 다시 꺼낼 수 있음)
-  //   전엔 답하기·방 열기만 있어, 올린 질문을 지우면 같은 방이 이 카드로 바뀌어 또 떴다
-  function needDelBtn(r) {
-    var dx = el('button', 'xdel', K('삭제', 'Remove'));
-    dx.title = K('안 하기로 — 이 방을 완료 목록으로 옮겨 목록에서 빼기(방에는 아무것도 안 보냄 · 완료 목록에서 다시 꺼낼 수 있음)', 'Not doing it — move this session to the done list (nothing is sent · can be restored)');
-    dx.addEventListener('click', function () {
-      if (!window.confirm(K('«' + r.name + '» 방을 완료 처리하고 목록에서 뺄까요? (방에는 아무것도 보내지 않아요)', 'Mark «' + r.name + '» done and remove it from the list? (nothing is sent)'))) return;
-      confirmNow([r.id], '/api/rooms/' + r.id + '/confirm', {}, dx);
+  function roomDoneBtn(r, small) {
+    var c = r.status.code, pend = !!TOP[r.id] && c !== 'done';
+    var b = el('button', 'btn' + (c === 'done' ? ' ok' : ''), K('✓ 완료 처리', '✓ Mark done'));
+    if (small) b.style.cssText = 'font-size:12px;padding:4px 10px;';
+    b.title = K('이 방을 완료 목록으로 옮깁니다 — 걸린 카드도 같이 빠짐 · 방에는 아무것도 안 보냄 · 완료 목록에서 다시 꺼낼 수 있음', 'Moves this session to the done list — its card goes too · nothing is sent · can be restored');
+    b.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var msg = c === 'working' || c === 'stuck' ? (EN ? '«' + r.name + '» is still working. Stop it and move it to the done list?' : '«' + r.name + '» 은 아직 일하는 중입니다. 멈추고 완료 목록으로 옮길까요?')
+        : pend ? (EN ? 'Mark «' + r.name + '» done without answering? (nothing is sent to it)' : '«' + r.name + '» 방을 답하지 않고 완료 처리할까요? (방에는 아무것도 보내지 않아요)') : null;
+      if (msg && !window.confirm(msg)) return;
+      confirmNow([r.id], '/api/rooms/' + r.id + '/confirm', {}, b);
     });
-    return dx;
+    return b;
   }
   // 팀원 제안 카드 — 최종 컨펌자: 문구를 고칠 수 있는 칸 + 하기(고쳤으면 «고쳐서 하기») · 안 하기(까닭) / 팀원: 승인 기다림 · 거두기 / 결정 결과
   var propEdit = {};
@@ -5194,9 +5250,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           var wv = el('button', 'btn seen', K('👀 봤어요', '👀 Seen'));
           wv.title = K('끝난 걸 알았다는 표시 — 카드가 빠지고 방은 «끝남» 에 «확인 남음» 으로 남아요(확인·완료 처리는 나중에)', 'Marks that you saw it finished — the card goes and the session stays in «Finished» as «check pending»');
           wv.addEventListener('click', function () { act('/api/rooms/' + a.room + '/review', { on: true }, wv); });
-          var wk = el('button', 'btn ok', K('✓ 완료 처리', '✓ Mark done'));
-          wk.title = K('이 방을 완료 목록으로 옮깁니다(카드도 같이 빠짐)', 'Moves the session to the done list (the card goes too)');
-          wk.addEventListener('click', function () { confirmNow([a.room], '/api/rooms/' + a.room + '/confirm', {}, wk); });
+          var wr0 = ((lastData && lastData.rooms) || []).filter(function (x) { return x.id === a.room; })[0];
+          var wk = wr0 ? roomDoneBtn(wr0) : el('button', 'btn ok', K('✓ 완료 처리', '✓ Mark done'));
+          if (!wr0) { wk.title = K('이 방을 완료 목록으로 옮깁니다(카드도 같이 빠짐)', 'Moves the session to the done list (the card goes too)'); wk.addEventListener('click', function () { confirmNow([a.room], '/api/rooms/' + a.room + '/confirm', {}, wk); }); }
           // 덧붙여 말하기 — 고칠 것·더 시킬 것을 그 방에 보내면 같은 대화로 이어서 함(카드는 빠지고, 다시 끝나면 새 카드)
           var wn = el('button', 'btn', K('💬 덧붙여 말하기', '💬 Add a note'));
           wn.title = K('이 방에 덧붙일 말을 보냅니다 — 방이 같은 대화로 이어서 하고, 끝나면 다시 알려요', 'Sends a note to this session — it continues in the same conversation and tells you again when done');
@@ -5276,12 +5332,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var term = !perm && !!((a.terminal && a.terminal.length) || a.terminalHint);
       if (term) {
         var shellOnly = a.terminal && a.terminal.length && a.terminal.every(isShellCmd);
-        it.appendChild(el('div', 'ask-perm', shellOnly ? (r ? K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 방 안(«!»)에서는 실행되지 않습니다. 아래 순서대로 서버 명령 줄에 붙여 넣고, 끝나면 ' + (a.act ? '«✓ 했어요»' : '결과를 «말로 답하기» 로') + ' 보내 주세요.', 'Server window task — the command asks for a password, so it cannot run inside the session («!»). Paste it at the server command line as below, then ' + (a.act ? 'press «✓ Done».' : 'send the result with «Answer in words».'))
+        it.appendChild(el('div', 'ask-perm', shellOnly ? (r ? K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 방 안(«!»)에서는 실행되지 않습니다. 아래 순서대로 서버 명령 줄에 붙여 넣고, 끝나면 ' + (a.act ? '«✓ 했어요»' : '결과를 «말로 답하기» 로') + ' 보내 주세요.', 'Server window task — the command asks for a password, so it cannot run inside the session («!»). Paste it at the server command line as below, then ' + (a.act ? 'press «✓ Done».' : 'send the result with «Answer in words».')) + autoDoneHint()
                                                          : K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 __OWNER__ 님이 서버 명령 줄에서 직접 해요(작업방 필요 없음). 아래 순서대로 붙여 넣고, 끝나면 ' + (a.act ? '«✓ 했어요» — 이 솔루션 방이 새로 열려 됐는지 확인하고 마무리해요.' : '결과를 «답하기» 로 보내 주세요 — 이 솔루션 방이 새로 열려 이어받아요.'), 'Server window task — the command asks for a password, so you run it at the server command line yourself (no session needed). Paste as below, then ' + (a.act ? 'press «✓ Done» — a new session checks and finishes.' : 'send the result with «Reply» — a new session picks it up.')))
                                              : r ? K('터미널에서 할 일 — 붙일 곳: ' + projName(a.project) + ' «' + r.name + '» 작업방(방 번호 ' + r.id + ')을 맥 터미널에서 열어 그 입력칸에. 상황판 «답하기» 칸에 붙이면 실행되지 않고 글로만 전달돼요.', 'Terminal task — paste into the ' + projName(a.project) + ' «' + r.name + '» session (id ' + r.id + ') opened in your Mac terminal. Pasting into the board reply box does not run it.')
                                              : K('터미널에서 할 일 — 연결된 방이 없어 이 솔루션 방을 새로 열어야 합니다. 답하기로 «터미널 명령 다시 알려 줘» 라고 보내면 새 방이 이어받아요.', 'Terminal task — no linked session, so a new one is needed. Reply «tell me the terminal command again» and a new session picks it up.')));
         // 명령이 있으면 접지 않고 카드에 바로 — 줄마다 «어느 서버 · 어느 창(어느 작업방 입력칸)» + 복사
         //
+        { var srn = shellRunNote(a); if (srn) it.appendChild(srn); }
         if ((r || shellOnly) && a.terminal && a.terminal.length) it.appendChild(todoCmdSteps(r, a.terminal, null));
         else if (r) {
           var tb2 = el('button', 'btn ' + (a.deferred ? 'primary' : 'urgent'), (askTerm[ak] ? '▾ ' : '▸ ') + (shellOnly ? K('서버 창에서 하기', 'Do it in the server window') : K('터미널에서 하기', 'Do it in the terminal')));
@@ -5297,12 +5354,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (!ae.reply) {
           var db = el('button', 'btn' + (a.recommend ? '' : ' urgent'), K('✓ 했어요', '✓ Done'));
           db.title = K('이 방에 «했어요» 를 보냅니다 — 방이 됐는지 확인하고 이어서 마무리합니다', 'Sends «done» to this session — it checks and finishes the task');
-          db.addEventListener('click', function () { sendAnswer(a, r, ak, db, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»')); });
+          db.addEventListener('click', function () { sendDone(a, r, ak, db); });
           bar.appendChild(db);
         }
         var nb2 = el('button', 'btn', K('✗ 안 됐어요·막혔어요', '✗ Did not work / stuck'));
         nb2.title = K('어디서 막혔는지 적어 이 방에 보냅니다', 'Write where it got stuck and send it to this session');
-        nb2.addEventListener('click', function () { if (!drafts['ask:' + ak]) drafts['ask:' + ak] = K('안 됐어요 — ', 'Did not work — '); askOpen[ak] = true; renderAgain(); focusAsk(ak); });
+        nb2.addEventListener('click', function () { if (!drafts['ask:' + ak]) drafts['ask:' + ak] = NOTDONE_DRAFT(); askOpen[ak] = true; renderAgain(); focusAsk(ak); });
         bar.appendChild(nb2);
       }
       // 권고가 있으면 «권고대로» 한 번에 — 글을 안 써도 된다
@@ -5311,23 +5368,22 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (rec) {
         var rb = el('button', 'btn' + (a.deferred || (term && r) ? ' primary' : ' urgent'), K('권고대로', 'As recommended'));
         rb.title = K('권고: ', 'Recommendation: ') + a.recommend;
-        rb.addEventListener('click', function () {
-          sendAnswer(a, r, ak, rb, K('권고대로 진행해 줘. (권고: ', 'Go ahead as recommended. (Recommendation: ') + a.recommend + ')', false, false, K('✓ 권고대로 보냄', '✓ Sent «as recommended»'));
-        });
+        rb.addEventListener('click', function () { sendRec(a, r, ak, rb); });
         bar.appendChild(rb);
       }
-      var abHot = !perm && !a.deferred && !rec && (ae.reply || (!(term && r) && !a.act));
-      var ab = el('button', 'btn' + (abHot ? ' urgent' : ''), perm ? K('아니오 · 다른 지시', 'No + other instruction') : ae.reply ? K('답하기 — 결과 적기', 'Reply — write the result') : term && r ? K('말로 답하기', 'Answer in words') : K('답하기', 'Reply'));
+      var asp = askSpec(a, r);
+      var ab = el('button', 'btn' + (asp.abHot ? ' urgent' : ''), asp.abLabel);
       ab.setAttribute('aria-expanded', askOpen[ak] ? 'true' : 'false');
       ab.addEventListener('click', function () { askOpen[ak] = !askOpen[ak]; renderAgain(); if (askOpen[ak]) focusAsk(ak); });
       bar.appendChild(ab);
-      if (r) bar.appendChild(openBtn(r));
       var dfb = { target: a.aid ? 'ask' : 'state', aid: a.aid || undefined, project: a.project, text: a.aid ? undefined : (a.stateText || a.question) };
       var lt = el('button', 'btn', a.deferred ? K('↩ 지금 볼 것으로', '↩ Back to «needs you»') : K('🕓 나중에', '🕓 Later'));
       lt.title = a.deferred ? K('맨 위 «지금 볼 것» 으로 되돌리기', 'Move back to «needs you now» at the top') : K('답은 나중에 — 초록 «나중에 할 일» 로 내림(방은 그대로 쉼)', 'Answer later — moves it to the green «Later» list (the session stays idle)');
       lt.addEventListener('click', function () { if (a.deferred) undefer(dfb, lt); else deferIt(dfb, lt); });
       bar.appendChild(lt);
-      var dx = el('button', 'xdel', K('삭제', 'Remove'));
+      if (r && r.id && r.kind === 'background' && !a.deferred) bar.appendChild(roomDoneBtn(r));
+      if (r) bar.appendChild(openBtn(r));   // 순서: 답 단추 → 🕓 나중에 → 방 열기 → 카드 빼기 (작업방 줄과 같은 순서 · 위 카드에만 «방 열기»)
+      var dx = el('button', 'xdel', K('카드 빼기', 'Remove card'));
       dx.title = a.from === 'room' ? K('목록에서 빼기(방은 그대로)', 'Remove from the list (the session stays)') : K('상황판 목록에서 빼기(작업기록 파일은 그대로)', 'Remove from the board list (the session log file is unchanged)');
       dx.addEventListener('click', function () {
         if (!window.confirm(K('이 항목을 목록에서 뺄까요?', 'Remove this item from the list?'))) return;
@@ -5345,6 +5401,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return wrap;
   }
   var askOpen = {}, askTerm = {};
+  var TOP = {};   // 방 번호 → 맨 위 칸의 그 방 카드 {kind: ask|watch|rep|stuck|look, a, k, n} — 작업방 줄이 같은 단추를 그리게 (render 에서 채움)
   // 답을 보낸 질문·방은 서버 답을 기다리지 않고 맨 위 목록에서 바로 뺀다 — 보낸 뒤 2~3초 남아 있어 «된 건지» 헷갈렸음
   //. 보내기 실패면 되돌린다.
   //   질문: 3분 안에 서버 목록에서도 빠져야 정상 — 그래도 남아 있으면 다시 보인다. 방: 새 보고가 생기면(lastReportAt 바뀜) 다시 판단
@@ -5366,6 +5423,35 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function hideSentRoom(r) { var s = sentRoom[r.id]; return !!s && Date.now() - s.t < SENT_HIDE_MS && s.rep === (r.lastReportAt || null); }
   function askKey(a) { return a.aid || ('s:' + a.project + ':' + (a.stateText || a.title || '').slice(0, 80)); }
+  // ── 맨 위 카드 ↔ 작업방 줄 같은 버튼
+  //   설계 BUTTON_UNIFY_PLAN.md · Fable 설계 검토 PASS-with-changes. 답 단추 이름·색·보내는 길(sendAnswer → answerAsk)은 아래 하나로
+  function askSpec(a, r) {
+    var perm = !!(r && r.permission), term = !perm && !!((a.terminal && a.terminal.length) || a.terminalHint);
+    var ae = askEnd(a), rec = !perm && !!a.recommend;
+    return { perm: perm, term: term, ae: ae, rec: rec, done: !!a.act && !perm && !ae.reply,
+      abHot: !perm && !a.deferred && !rec && (ae.reply || (!(term && r) && !a.act)),
+      abLabel: perm ? K('아니오 · 다른 지시', 'No + other instruction') : ae.reply ? K('답하기 — 결과 적기', 'Reply — write the result') : term && r ? K('말로 답하기', 'Answer in words') : K('답하기', 'Reply') };
+  }
+  function NOTDONE_DRAFT() { return K('안 됐어요 — ', 'Did not work — '); }
+  function sendDone(a, r, k, b) { sendAnswer(a, r, k, b, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»')); }
+  function sendRec(a, r, k, b) { sendAnswer(a, r, k, b, K('권고대로 진행해 줘. (권고: ', 'Go ahead as recommended. (Recommendation: ') + a.recommend + ')', false, false, K('✓ 권고대로 보냄', '✓ Sent «as recommended»')); }
+  // 맨 위 카드의 답 칸으로 가서 열기 — 작업방 줄의 «답하기» 도 같은 칸·같은 쓰던 글(두 곳에 답 칸을 띄우지 않음)
+  //   카드가 접힌 칸에 있으면 펼침 · 팀 거르기 등으로 카드가 안 보이면 방을 펼친다(눌렀는데 아무 일 없지 않게)
+  function jumpAsk(r, k, o) {
+    o = o || {};
+    if (o.draft && !drafts['ask:' + k]) drafts['ask:' + k] = o.draft;
+    if (o.term) askTerm[k] = true; else if (!o.look) askOpen[k] = true;
+    var sel = '#todo .ask[data-room="' + r.id + '"], #todoside .ask[data-room="' + r.id + '"]';
+    if (!document.querySelector(sel) && (folded('mine') || folded('later'))) { setFold('mine', false, true); setFold('later', false, true); }
+    renderAgain();
+    setTimeout(function () {
+      var c = document.querySelector('[data-ask="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]');
+      c = c ? c.closest('.ask') : document.querySelector(sel);
+      if (!c) { askOpen[k] = false; openRoom(r); return; }
+      c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit');
+      if (askOpen[k] && !o.look && !o.term) focusAsk(k); else c.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 60);
+  }
   function focusAsk(k) {
     setTimeout(function () {
       var t = document.querySelector('[data-ask="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"] textarea');
@@ -6057,7 +6143,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
 
   // 업무 추가 칸 — 카드 맨 위(방이 몇 개든 같은 자리). 열고 접은 상태는 이 기기에 기억해 모든 탭·새로 고침에 그대로
   //
-  function taskFormOpen() { try { return localStorage.getItem('board.newtaskOpen') !== '0'; } catch (_) { return true; } }
+  // 솔루션마다 따로 접고 펼침 — 따로 값이 없으면 옛 공용 값
+  function taskFormOpen(pk) { try { var v = localStorage.getItem('board.newtaskOpen.' + pk); if (v === null) v = localStorage.getItem('board.newtaskOpen'); return v !== '0'; } catch (_) { return true; } }
   var NK_KEYS = ['ask', 'waiting', 'blocked', 'done'];
   var NK_LABEL = { ask: K('새 질문·할 일', 'New question/to-do'), waiting: K('답 필요', 'Needs answer'), blocked: K('막힘', 'Blocked'), done: K('끝남', 'Done') };
   var npopOpen = {};
@@ -6089,7 +6176,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return box;
   }
   function newTaskBox(p) {
-    var isOpen = taskFormOpen() || !!(drafts['task:' + p.key] || '').trim();   // 써 둔 글이 있으면 접혀 있어도 보이게
+    var isOpen = taskFormOpen(p.key) || !!(drafts['task:' + p.key] || '').trim();   // 써 둔 글이 있으면 접혀 있어도 보이게
     var box = el('div', 'newtask top' + (isOpen ? ' open' : ''));
     box.setAttribute('data-nt', p.key);
     var head = el('button', 'nt-head');
@@ -6098,23 +6185,27 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     head.appendChild(el('span', 'nt-plus', '＋'));
     head.appendChild(el('span', 'nt-title', K('새 일 시키기', 'New task')));
     head.appendChild(el('span', 'nt-fold', isOpen ? K('접기 ▴', 'Collapse ▴') : K('펼치기 ▾', 'Expand ▾')));
-    head.title = isOpen ? K('접어 두면 모든 솔루션 탭에서 접힌 채로 보입니다', 'Collapsed here = collapsed on every project tab') : K('펼쳐 두면 모든 솔루션 탭에서 펼친 채로 보입니다', 'Expanded here = expanded on every project tab');
+    head.title = isOpen ? K('이 솔루션만 접힙니다', 'Collapses this project only') : K('이 솔루션만 펼쳐집니다', 'Expands this project only');
     head.addEventListener('click', function () {
       var next = !isOpen;
-      try { localStorage.setItem('board.newtaskOpen', next ? '1' : '0'); } catch (_) {}
+      try { localStorage.setItem('board.newtaskOpen.' + p.key, next ? '1' : '0'); } catch (_) {}
       renderAgain();
       // 컴퓨터에서 펼치면 바로 쓸 수 있게 커서 — 휴대폰은 키보드가 갑자기 올라오지 않게 두기
       if (next && !window.matchMedia('(max-width: 760px)').matches) setTimeout(function () { var t = document.querySelector('[data-nt="' + p.key + '"] textarea'); if (t) t.focus({ preventScroll: true }); }, 30);
     });
     box.appendChild(head);
     var f = el('div', 'form');
-    var taskArea = draftArea('task:' + p.key, enterLabel(EN ? 'Write the task and press Enter (Shift+Enter for a new line) · commands like /' + CMD.devstart + ' work too' : '할 일을 적고 Enter (줄바꿈 Shift+Enter) · /개발시작 같은 명령도 됨'));
+    var taskArea = draftArea('task:' + p.key, enterLabel(EN ? 'Write the task, press Enter (Shift+Enter for a new line)' : '할 일을 적고 Enter (줄바꿈 Shift+Enter)'));
+    taskArea.title = EN ? 'Commands like /' + CMD.devstart + ' work too · paste or drop screenshots/files here' : '/개발시작 같은 명령도 됨 · 캡처·파일은 여기에 붙여 넣기·끌어다 놓기';   // 칸 안 글은 짧게
     f.appendChild(taskArea);
     var attRow = attBox('task:' + p.key, function () { return p.key; }, taskArea, f); f.appendChild(attRow);
-    var go = el('button', 'btn', K('우선 실행 (지금 바로)', 'Run now (first)'));
+    var go = el('button', 'btn', K('우선 실행', 'Run now'));
+    go.title = K('대기열 맨 앞 — 지금 바로 시작', 'Ahead of the queue — starts right away');
     var later = el('button', 'btn primary', enterLabel(K('대기열에 넣기 (Enter)', 'Add to queue (Enter)')));
     enterToSubmit(taskArea, later);
+    var planOn = OWN_NOW && p.key !== 'other' && !!planChk[p.key] && !planLiveOf(p.key);   // 📐 체크 — 두 단추가 일 대신 개발 계획을 넣음
     later.addEventListener('click', function () {
+      if (planOn) { planSubmit(p, taskArea, false, later); return; }
       var task = (drafts['task:' + p.key] || '').trim(), atts = attIds('task:' + p.key);
       if (attBusy('task:' + p.key)) { toast(K('첨부를 올리는 중이에요 — 끝나면 다시 눌러 주세요', 'Still uploading — press again when done')); return; }
       if (!task && atts.length) task = K('첨부를 보고 할 일을 정리해 주세요', 'Look at the attachments and work out the task');
@@ -6124,6 +6215,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       sendTask(p.key, task, false, later, function (t) { drafts['task:' + p.key] = t; taskArea.value = t; }, ntWant(), atts); ntChk.checked = false;
     });
     go.addEventListener('click', function () {
+      if (planOn) { planSubmit(p, taskArea, true, go); return; }
       var task = (drafts['task:' + p.key] || '').trim(), atts = attIds('task:' + p.key);
       if (attBusy('task:' + p.key)) { toast(K('첨부를 올리는 중이에요 — 끝나면 다시 눌러 주세요', 'Still uploading — press again when done')); return; }
       if (!task && atts.length) task = K('첨부를 보고 할 일을 정리해 주세요', 'Look at the attachments and work out the task');
@@ -6146,16 +6238,69 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       ntWrap.appendChild(gb);
     }
     attRow.insertBefore(ntWrap, attRow.querySelector('.att-chips'));
+    if (OWN_NOW && p.key !== 'other') attRow.insertBefore(planCheck(p), attRow.querySelector('.att-chips'));
     if (OWN_NOW && npopOpen[p.key]) f.appendChild(notifyPop(p));
-    var r = el('div', 'row'); r.appendChild(later); r.appendChild(go); f.appendChild(r);
-    // 일 맡기기가 아니라 바로 상의 — 터미널 dev 메뉴 «c»
-    var cs = el('small', 'nt-consult', K('💬 일 맡기기 말고 실시간으로 상의하려면: 맨 위 «💬 AI 와 상의» (터미널에서는 메뉴 «c»)', '💬 To talk it through live instead of giving a task: «💬 Chat with AI» at the top (terminal: menu «c»)'));
-    cs.style.cssText = 'display:block;margin-top:6px;color:var(--muted);font-size:12px;line-height:1.5;';
-    f.appendChild(cs);
+    if (planOn) { later.textContent = enterLabel(K('📐 계획 대기열에 (Enter)', '📐 Queue plan (Enter)')); go.textContent = K('📐 계획 우선 실행', '📐 Run plan now'); }
+    var r = el('div', 'row nt-act'); r.appendChild(later); r.appendChild(go);
+    // 상의 안내 두 줄 → 단추 줄 오른쪽 작은 «💬 상의하기» 하나 — 누르면 맨 위 상의 창이 이 솔루션으로 열림
+    var csb = el('button', 'svc-link nt-consult', K('💬 상의하기', '💬 Chat instead')); csb.type = 'button';
+    csb.title = K('일 맡기기 말고 실시간으로 상의 — 맨 위 «💬 AI 와 상의» 창을 이 솔루션으로 엶 (터미널은 메뉴 «c»)', 'Talk it through live instead — opens «💬 Chat with AI» at the top for this project (terminal: menu «c»)');
+    csb.addEventListener('click', function () {
+      togglePanel('t-consult', true); consultShow();
+      if (cs.project !== p.key) { var pb = [].filter.call(document.querySelectorAll('#cs-pick button'), function (b) { return b.textContent === p.name; })[0]; if (pb) pb.click(); }
+    });
+    r.appendChild(csb); f.appendChild(r);
+    if (planOn) f.appendChild(planMore(p));   // 체크했을 때만 — 단계 풀이 한 줄 + «다른 설계 고르기 ▾»
     var ob = el('div', 'nt-ob'); ob.setAttribute('data-p', p.key); fillNtOb(ob, outboxGet()); f.appendChild(ob);   // 이 솔루션의 못 보낸 일 (휴대폰은 맨 위 노랑 줄이 안 보여서)
     box.appendChild(f);
     setTimeout(renderOutbox, 0);
     return box;
+  }
+
+  // 📐 «계획 세워 단계별로 개발» — 새 일 칸의 체크 하나. 켜면 «대기열에 넣기»·«우선 실행» 이 적은 글(+첨부)을 설계로 개발 계획을 넣음
+  //
+  //   글이 있으면 글이 주 문서·첨부는 참고 / 글이 비면 첫 md·txt·pdf 첨부(Fable ⑨) · 우선 실행 = 계획 방을 맨 앞에 · 진행 중 계획이 있으면 체크 대신 📊 로 안내
+  var progPick = {}, planChk = {};
+  function planLiveOf(k) { return ((lastData && lastData.programs) || []).filter(function (g) { return g.project === k && progLive(g); })[0]; }
+  function planCheck(p) {
+    var k = p.key, live = planLiveOf(k);
+    if (live) {
+      var b = el('button', 'svc-link nt-plan-live', K('📐 계획 진행 중 — 📊 보기', '📐 Plan running — see 📊')); b.type = 'button';
+      b.title = K('한 솔루션에 개발 계획은 하나씩 — 끝나거나 «✕ 끝내기» 뒤 새 계획을 넣을 수 있어요', 'One plan per project at a time');
+      b.addEventListener('click', function () {
+        var x = document.querySelector('.card[data-p="' + k + '"] .pgv-box'); if (!x) return;
+        if (!x.classList.contains('open')) { var h = x.querySelector('.nt-head'); if (h) h.click(); }
+        setTimeout(function () { x.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
+      });
+      return b;
+    }
+    var l = el('label', 'nt-notify nt-plan-chk'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!planChk[k];
+    l.appendChild(c); l.appendChild(document.createTextNode(K('📐 계획 세워 단계별로', '📐 Plan step by step')));
+    l.title = K('큰 일일 때 체크 — 아래 두 단추가 바로 일하는 대신 계획 방이 단계표를 쓰고, 승인 뒤 단계마다 새 방이 개발해요', 'For big work — the buttons below start a plan (steps, approve once, one session per step) instead of a single task');
+    c.addEventListener('change', function () { planChk[k] = c.checked; renderAgain(); });
+    return l;
+  }
+  function planMore(p) {
+    var k = p.key, w = el('div', 'nt-plan');
+    // 풀이는 한 줄 — 자세한 건 마우스 올림
+    var ex = el('small', null, K('① 계획 방이 단계표만 씀 → ② 맨 위 카드에서 승인 → ③ 단계마다 새 방이 개발 · 진행은 📊', '① a planning session writes steps only → ② approve on the top card → ③ one session per step · progress in 📊'));
+    ex.title = K('글·첨부를 설계로 읽고 코드는 안 고쳐요 · 돈·로그인·권한·삭제·실패에서만 멈춤 · «우선 실행» 은 계획 방을 맨 앞에', 'Reads the text/attachments as the design, no code · stops only at money/login/permission/delete and failures · «Run now» puts the planning session first');
+    w.appendChild(ex);
+    var more = el('button', 'svc-link', progPick[k] ? K('다른 설계 고르기 ▴', 'Other design source ▴') : K('다른 설계 고르기 ▾', 'Other design source ▾')); more.type = 'button';
+    more.title = K('작업방이 쓴 설계·솔루션 문서·파일에서 고르기', 'Pick a session\'s design, a project doc or a file');
+    more.addEventListener('click', function () { progPick[k] = !progPick[k]; renderAgain(); });
+    w.appendChild(more);
+    if (progPick[k]) w.appendChild(progForm(p));
+    return w;
+  }
+  function planSubmit(p, taskArea, first, btn) {
+    var k = p.key;
+    if (attBusy('task:' + k)) { toast(K('첨부를 올리는 중이에요 — 끝나면 다시 눌러 주세요', 'Still uploading — press again when done')); return; }
+    var text = (drafts['task:' + k] || '').trim(), atts = attIds('task:' + k), u = progUi(k);
+    if (!text && !atts.length) { toast(K('설계로 쓸 글을 위 칸에 적거나 설계 문서를 첨부해 주세요', 'Write the design in the box above or attach a design doc')); return; }
+    if (!window.confirm(K((text ? '적은 글' + (atts.length ? '과 첨부 ' + atts.length + '개' : '') : '첨부한 설계 문서') + '로 개발 계획을 세울까요?' + (first ? ' (계획 방 우선 실행)' : '') + '\n\n① 계획 방이 이것을 설계로 읽고 단계표만 써요(코드 안 고침)\n② 맨 위 «개발 계획 승인» 카드에서 한 번 승인\n③ 단계마다 새 방이 이어서 개발 — 하루 방 ' + u.limit + '개까지 · 돈·로그인·권한·삭제 같은 곳과 실패에서만 멈춰요\n\n· «끝나면 알리기» 체크는 계획에는 적용되지 않아요',
+      'Plan development from ' + (text ? 'the text' + (atts.length ? ' and ' + atts.length + ' attachment(s)' : '') : 'the attached design doc') + '?' + (first ? ' (planning session first)' : '') + '\n\n① A planning session reads it as the design and only writes steps (no code)\n② Approve once on the card at the top\n③ Each step runs in a new session — up to ' + u.limit + ' a day · stops only at money/login/permission/delete and failures\n\n· «Alert when done» does not apply to plans'))) return;
+    act('/api/programs', { project: k, src: { kind: 'text', text: text, atts: atts }, limit: u.limit, priority: !!first }, btn).then(function (j) { if (j && j.ok) { delete drafts['task:' + k]; taskArea.value = ''; attClear('task:' + k); planChk[k] = false; renderAgain(); } });
   }
 
   // 솔루션별 일 찾기 — 진행 중·대기·끝난 일을 이름·맡긴 일·보고 글로
@@ -6929,11 +7074,14 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function progFromRoom(r) {
     if (((last && last.programs) || []).some(function (g) { return g.project === r.project && progLive(g); })) { toast(K('이 솔루션에 진행 중인 개발 계획이 있어요 — 끝난 뒤 넣을 수 있어요', 'A plan is already running for this project'), 5000); return; }
     var u = progUi(r.project); u.mode = 'room'; u.room = r.id; u.roomName = r.name; u.roomDocs = null; u.pick = null;
-    var f = progForms[r.project];
-    if (!f || !document.body.contains(f)) { toast(K('그 솔루션 카드를 찾지 못했어요', 'Project card not found')); return; }
-    f._paint();
-    var box = f.closest('.sched'); if (box && !box.classList.contains('open')) { var h = box.querySelector('.nt-head'); if (h) h.click(); }
-    setTimeout(function () { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
+    progPick[r.project] = true;
+    try { localStorage.setItem('board.newtaskOpen.' + r.project, '1'); } catch (_) {}
+    renderAgain();
+    setTimeout(function () {
+      var f = progForms[r.project];
+      if (!f || !document.body.contains(f)) { toast(K('그 솔루션 카드를 찾지 못했어요', 'Project card not found')); return; }
+      f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 80);
   }
   function progForm(p) {
     var k = p.key, u = progUi(k);
@@ -7031,19 +7179,29 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return f;
   }
   var progForms = {};
-  // 📊 진행 — 솔루션 개발 진행 안내(읽기만). 숫자는 묶음별 «몇 중 몇» 뿐 · 솔루션 전체 % 는 일부러 없음
-  function pgvBox(p) {
-    var g = p.progress || { none: true };
+  var WG_MARK = { queued: '⏳', working: '▶', waiting: '‖', resting: '◷', finished: '✓', confirmed: '☑' };
+  var WG_WORD = { queued: ['대기', 'queued'], working: ['하는 중', 'working'], waiting: ['답 기다림', 'waiting'], resting: ['멈춤·나중에', 'paused/later'], finished: ['끝남 · 완료 처리 전', 'finished · not marked done'], confirmed: ['완료 처리됨', 'marked done'] };
+  var PROG_NEED = { approval: 1, confirm: 1, paused: 1, stopped: 1 };
+  function pgvBox(p, plans) {
+    var g = p.progress || { none: true }, groups = p.workGroups || [];
+    var self = (g.tracks || []).filter(function (t) { return t.kind !== 'machine'; });
+    var live = plans.filter(progLive);
+    var attn = plans.some(function (x) { return PROG_NEED[x.status] || x.held; });   // 손볼 계획은 접혀 있어도 펼침 (Fable ⑩)
     var stored = null; try { stored = localStorage.getItem('board.pgvOpen.' + p.key); } catch (_) {}
-    var isOpen = stored === null ? !g.none : stored === '1';
-    var box = el('div', 'sched' + (isOpen ? ' open' : '') + (g.stale ? ' pgv-old' : '')); box.setAttribute('data-v', vsig(g));
+    var isOpen = attn || (stored === null ? !!(live.length || groups.length) : stored === '1');
+    var box = el('div', 'sched pgv-box' + (isOpen ? ' open' : '')); box.setAttribute('data-v', vsig([g, groups, plans]));
     var head = el('button', 'nt-head'); head.type = 'button'; head.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     head.appendChild(el('span', 'nt-plus', '📊'));
     head.appendChild(el('span', 'nt-title', K('개발 진행', 'Progress')));
-    var t0 = (g.tracks || []).filter(function (t) { return t.total; })[0];
-    var sum = g.none ? K('아직 정리 없음', 'Not set up yet') : g.err ? K('진행 파일 읽기 실패', 'Progress file unreadable') : (g.now || (t0 ? t0.name + ' ' + t0.done + '/' + t0.total : ''));
-    if (g.stale) sum = K('오래됨 · ', 'Stale · ') + sum;
-    head.appendChild(el('span', 'sched-sum', sum));
+    var openG = groups.filter(function (x) { return !x.closed; });
+    var sum = [];
+    if (live.length) { var lv = live[0]; sum.push('📐 ' + K(PROG_STATE[lv.status][0], PROG_STATE[lv.status][1]) + (lv.steps.length ? ' ' + Math.min(lv.cur + 1, lv.steps.length) + '/' + lv.steps.length : '') + (lv.held ? K(' · 배포 막음', ' · deploy held') : '')); }
+    if (openG.length) {
+      var wk = openG.filter(function (x) { return x.working || x.queued; }).length, fw = openG.filter(function (x) { return x.finished && !x.working && !x.queued; }).length;
+      sum.push(K('묶음 ' + openG.length + '개', openG.length + ' group(s)') + (wk ? K(' · 진행 ' + wk, ' · active ' + wk) : '') + (fw ? K(' · 완료 처리 기다림 ' + fw, ' · awaiting done ' + fw) : ''));
+    }
+    if (!sum.length) sum.push(self.length ? K('큰 계획 ' + self.length + '개(작업방이 적음)', self.length + ' big plan(s)') : K('아직 묶인 일 없음', 'No groups yet'));
+    head.appendChild(el('span', 'sched-sum', sum.join(' · ')));
     var fold = el('span', 'nt-fold', isOpen ? K('접기', 'Collapse') : K('펼치기', 'Expand')); head.appendChild(fold);
     head.addEventListener('click', function () {
       var next = !box.classList.contains('open'); box.classList.toggle('open', next);
@@ -7052,80 +7210,98 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
     box.appendChild(head);
     var body = el('div', 'sched-body');
-    if (g.none) body.appendChild(el('div', 'sched-meta', K('이 솔루션 방이 /개발완료 때 .claude/progress.json(진행 중 설계 묶음·지금 위치·이슈)을 쓰면 여기 보입니다. «📐 설계 문서로 개발» 로 돌리는 계획은 저절로 보입니다.', 'Shows once the project session writes .claude/progress.json at dev-done. Plans run via «Build from a design doc» show automatically.')));
-    if (g.err) body.appendChild(el('div', 'sched-meta', K('.claude/progress.json — ', '.claude/progress.json — ') + g.err));
-    if (g.now) { var nw = el('div', ''); nw.appendChild(el('b', '', K('지금 위치 ', 'Now '))); nw.appendChild(document.createTextNode(g.now)); body.appendChild(nw); }
-    (g.tracks || []).forEach(function (t) {
-      var it = el('div', 'sched-item pgv-trk');
-      var row = el('div', 'pgv-row');
-      row.appendChild(el('span', 'pgv-name', t.name));
-      if (t.kind === 'machine') row.appendChild(el('span', 'pgv-tag m', K('✓ 상황판 확인', 'Verified')));   // 기본(작업방이 적은 진행표)은 표시 없음 — 늘 같은 표시는 뜻이 없음
-      row.appendChild(el('span', 'pgv-num', t.total ? t.done + '/' + t.total : K('범위 미정', 'No scope')));
-      it.appendChild(row);
-      if (t.total) { var bar = el('div', 'pgv-bar'); var fill = el('i', ''); fill.style.width = Math.round(100 * t.done / t.total) + '%'; bar.appendChild(fill); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', t.done + '/' + t.total); it.appendChild(bar); }
-      var meta = [];
-      if (t.doc) meta.push(K('설계 ', 'Design ') + t.doc.split('/').pop());   // 이름만 — 전체 경로는 좁은 카드에서 줄을 많이 먹음
-      if (t.next) meta.push(K('다음: ', 'Next: ') + t.next);
-      if (t.uncounted) meta.push(K('커밋 근거 없어 안 센 «다 함» ', 'Done without a commit, not counted: ') + t.uncounted);
-      if (meta.length) it.appendChild(el('div', 'sched-meta', meta.join(' · ')));
-      body.appendChild(it);
-    });
-    if (g.issues && g.issues.length) {
-      body.appendChild(el('div', 'sched-meta', K('핵심 이슈', 'Key issues')));
-      var ul = el('ul', 'pgv-iss'); g.issues.forEach(function (x) { ul.appendChild(el('li', '', x)); }); body.appendChild(ul);
+    plans.forEach(function (x) { body.appendChild(progCard(x)); });
+    if (!groups.length && !plans.length) body.appendChild(el('div', 'sched-meta', K('이 솔루션에 맡긴 일을 같은 기능·같은 문제끼리 저절로 묶어 여기 보여요(2개부터). 큰 일은 «새 일 시키기» 에서 «📐 계획 세워 단계별로» 체크.', 'Tasks for this project are grouped by feature/problem automatically and shown here (from 2). For big work use «📐 Plan it» in «New task».')));
+    var shown = 0;
+    groups.forEach(function (x) { if (!x.closed && shown >= 6 && !wgMore[p.key]) return; shown++; body.appendChild(wgCard(p, x)); });
+    if (groups.length > shown) { var mb = el('button', 'svc-link', K('묶음 ' + (groups.length - shown) + '개 더 보기', 'Show ' + (groups.length - shown) + ' more')); mb.type = 'button'; mb.addEventListener('click', function () { wgMore[p.key] = true; renderAgain(); }); body.appendChild(mb); }
+    if (self.length) {   // 작업방이 /개발완료 때 적는 큰 계획 — 맨 아래 접힌 한 줄 (Fable 안 A)
+      var det = el('details', 'sched-item'); var smr = el('summary', 'sched-meta', K('큰 계획 ' + self.length + '개 — 작업방이 적음', self.length + ' big plan(s) — written by sessions') + (g.updatedAt ? K(' · 고친 날 ', ' · updated ') + g.updatedAt : '') + (g.stale ? K(' · 오래됨', ' · stale') : ''));
+      det.appendChild(smr);
+      self.forEach(function (t) {
+        var it = el('div', 'pgv-trk'); var row = el('div', 'pgv-row');
+        row.appendChild(el('span', 'pgv-name', t.name)); row.appendChild(el('span', 'pgv-num', t.total ? t.done + '/' + t.total : K('범위 미정', 'No scope')));
+        it.appendChild(row);
+        if (t.total) { var bar = el('div', 'pgv-bar'); var fl = el('i', ''); fl.style.width = Math.round(100 * t.done / t.total) + '%'; bar.appendChild(fl); it.appendChild(bar); }
+        if (t.next) it.appendChild(el('div', 'sched-meta', K('다음: ', 'Next: ') + t.next));
+        det.appendChild(it);
+      });
+      if (g.now) det.appendChild(el('div', 'sched-meta', K('지금 위치: ', 'Now: ') + g.now));
+      body.appendChild(det);
     }
-    if (g.updatedAt) body.appendChild(el('div', 'sched-meta', K('방이 고친 날 ', 'Updated ') + g.updatedAt + ' (' + (g.ageDays ? K(g.ageDays + '일 전', g.ageDays + 'd ago') : K('오늘', 'today')) + ')' + (g.stale ? K(' — 14일 넘게 안 고쳐짐, 오래된 정보', ' — over 14 days old') : '')));
+    if (g.err) body.appendChild(el('div', 'sched-meta', '.claude/progress.json — ' + g.err));
     box.appendChild(body);
     return box;
   }
-  function progBox(p, list) {
-    var stored = null; try { stored = localStorage.getItem('board.progOpen.' + p.key); } catch (_) {}
-    var isOpen = stored === null ? list.some(progLive) : stored === '1';
-    var box = el('div', 'sched' + (isOpen ? ' open' : '')); box.setAttribute('data-v', vsig(list));
-    var head = el('button', 'nt-head'); head.type = 'button'; head.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-    head.appendChild(el('span', 'nt-plus', '📐'));
-    head.appendChild(el('span', 'nt-title', K('설계 문서로 개발', 'Build from a design doc')));
-    var lv = list.filter(progLive)[0];
-    head.appendChild(el('span', 'sched-sum', lv ? (lv.title || progSrcText(lv)) + ' · ' + K(PROG_STATE[lv.status][0], PROG_STATE[lv.status][1]) + (lv.steps.length ? ' ' + Math.min(lv.cur + 1, lv.steps.length) + '/' + lv.steps.length : '') : K('없음', 'none')));
-    var fold = el('span', 'nt-fold', isOpen ? K('접기', 'Collapse') : K('펼치기', 'Expand')); head.appendChild(fold);
-    head.addEventListener('click', function () {
-      var next = !box.classList.contains('open'); box.classList.toggle('open', next);
-      fold.textContent = next ? K('접기', 'Collapse') : K('펼치기', 'Expand'); head.setAttribute('aria-expanded', next ? 'true' : 'false');
-      try { localStorage.setItem('board.progOpen.' + p.key, next ? '1' : '0'); } catch (_) {}
+  var wgMore = {};
+  function wgCard(p, x) {
+    var card = el('div', 'sched-item pgv-trk' + (x.closed ? ' off' : ''));
+    var row = el('div', 'pgv-row');
+    row.appendChild(el('span', 'pgv-name', (x.closed ? '✓ ' : '') + x.name));
+    var dn = x.finished + x.confirmed;
+    row.appendChild(el('span', 'pgv-num', dn + '/' + x.total));
+    card.appendChild(row);
+    var bar = el('div', 'pgv-bar'); var fl = el('i', ''); fl.style.width = Math.round(100 * dn / x.total) + '%'; bar.appendChild(fl); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', dn + '/' + x.total); card.appendChild(bar);
+    var meta = [K('완료 처리 ' + x.confirmed + '/' + x.total, 'marked done ' + x.confirmed + '/' + x.total)];
+    if (x.working) meta.push(K('하는 중 ' + x.working, 'working ' + x.working));
+    if (x.queued) meta.push(K('대기 ' + x.queued, 'queued ' + x.queued));
+    if (x.resting) meta.push(K('멈춤·나중에 ' + x.resting, 'paused/later ' + x.resting));
+    if (x.closed) meta.push(K('다 완료 — 저절로 닫힘', 'all done — closed'));
+    card.appendChild(el('div', 'sched-meta', meta.join(' · ')));
+    var ml = el('div', 'wg-mem');
+    x.members.forEach(function (m) {
+      var line = el('div'); if (m.state === 'confirmed') line.style.opacity = '.5';   // 완료 처리된 것은 흐리게 — ☑ 가 ✓ 로 바뀌어 «끝남» 과 같아 보였음
+      var bt = el('button'); bt.type = 'button'; bt.title = K(WG_WORD[m.state][0], WG_WORD[m.state][1]);
+      bt.appendChild(el('span', 's', WG_MARK[m.state] || '·')); bt.appendChild(document.createTextNode(m.title || m.id || ''));
+      bt.addEventListener('click', function () {
+        var r = m.id && last && last.rooms.filter(function (y) { return y.id === m.id; })[0];
+        if (r) openRoom(r); else toast(m.state === 'confirmed' ? K('완료 목록에 있어요 — 맨 위 «완료 목록» 에서', 'In the done list') : m.state === 'queued' ? K('아직 대기열 — 방이 열리면 여기서 열려요', 'Still queued') : K('방을 찾지 못했어요', 'Session not found'));
+      });
+      line.appendChild(bt);
+      if (OWN_NOW && !x.closed) { var xb = el('button', null, ' ✕'); xb.type = 'button'; xb.title = K('이 묶음에서 빼기(다시 묶지 않음)', 'Remove from this group (not regrouped)'); xb.style.cssText = 'color:var(--muted);margin-left:6px;'; xb.addEventListener('click', function () { if (window.confirm(K('«' + (m.title || '') + '» 를 «' + x.name + '» 묶음에서 뺄까요? 다시 묶지 않아요.', 'Remove «' + (m.title || '') + '» from «' + x.name + '»?'))) act('/api/workgroups/' + x.gid + '/drop', { key: m.key }, xb); }); line.appendChild(xb); line.style.display = 'flex'; }
+      ml.appendChild(line);
     });
-    box.appendChild(head);
-    var body = el('div', 'sched-body');
-    list.forEach(function (g) {
-      var card = el('div', 'sched-item' + (progLive(g) ? '' : ' off'));
-      var top = el('div', 'sched-top');
-      top.appendChild(el('span', 'sched-time', g.title || progSrcText(g)));
-      top.appendChild(el('span', 'sched-state ' + (progLive(g) ? 'on' : 'off'), K(PROG_STATE[g.status][0], PROG_STATE[g.status][1])));
-      card.appendChild(top);
-      card.appendChild(el('div', 'sched-meta', K('설계 ', 'Design ') + progSrcText(g) + K(' · 오늘 방 ', ' · sessions today ') + g.today + '/' + g.limit + (g.held ? K(' · 배포 막음 중', ' · deploy held') : '')));
-      if (g.steps.length) {
-        var ol = el('div', 'sched-steps');
-        g.steps.forEach(function (s) {
-          var ln = el('div', '', (STEP_MARK[s.state] || '·') + ' ' + s.n + '. ' + s.title + (s.confirm ? K(' — ⏸ 컨펌', ' — ⏸ confirm') : '') + (s.safe ? '' : K(' — 배포 막음', ' — deploy held')) + (s.fix ? K(' (고치기)', ' (fix)') : '') + (s.room ? ' · ' : ''));
-          if (s.room) { var rl = el('a', '', K('방 ', 'session ') + s.room); rl.href = '#room=' + s.room; ln.appendChild(rl); }
-          ol.appendChild(ln);
-        });
-        card.appendChild(ol);
-      }
-      if (g.note || g.why) card.appendChild(el('div', 'sched-meta', (g.why ? K('멈춘 까닭: ', 'Why: ') + g.why : K('지금: ', 'Now: ') + g.note)));
-      var acts = el('div', 'sched-acts'), b;
-      var lnk = function (txt, fn) { var x = el('button', 'lnk', txt); x.addEventListener('click', function () { fn(x); }); acts.appendChild(x); };
-      if (g.status === 'approval') { lnk(K('✓ 승인하고 시작', '✓ Approve and start'), function (x) { progAct(g.pid, 'approve', {}, x); }); lnk(K('✎ 고쳐 달라고 하기', '✎ Ask for changes'), function (x) { progRevise(g.pid, x); }); }
-      if (g.status === 'confirm') lnk(K('▶ 다음 단계', '▶ Next step'), function (x) { progAct(g.pid, 'next', {}, x); });
-      if (['planning', 'running', 'confirm', 'approval'].indexOf(g.status) >= 0) lnk(K('⏸ 멈춰 두기', '⏸ Pause'), function (x) { progAct(g.pid, 'pause', {}, x); });
-      if (g.status === 'paused' || g.status === 'stopped') lnk(K('▶ 이어 가기', '▶ Continue'), function (x) { progAct(g.pid, 'resume', {}, x); });
-      if (g.held) lnk(K('배포 막음 풀기', 'Lift deploy hold'), function (x) { if (window.confirm(K('반쯤 된 코드가 다음 배포에 나갈 수 있어요. 풀까요?', 'Half-done code may ship. Lift?'))) progAct(g.pid, 'unhold', {}, x); });
-      if (progLive(g)) { var xb = el('button', 'lnk del', K('✕ 끝내기', '✕ End plan')); xb.addEventListener('click', function () { progEnd(g.pid, xb); }); acts.appendChild(xb); }
-      if (acts.childNodes.length) card.appendChild(acts);
-      body.appendChild(card);
-    });
-    if (!list.some(progLive)) body.appendChild(progForm(p));
-    box.appendChild(body);
-    return box;
+    card.appendChild(ml);
+    if (OWN_NOW && !x.closed) {
+      var acts = el('div', 'wg-acts');
+      var fin = x.members.filter(function (m) { return m.state === 'finished'; }).map(function (m) { return last && last.rooms.filter(function (y) { return y.id === m.id && y.status && (y.status.code === 'done' || y.status.code === 'off') && !y.pendingReply && !y.turnOpen; })[0]; }).filter(Boolean);   // ✅ 끝남 방만 (Fable ⑪)
+      if (fin.length) { var cb = el('button', 'btn ok', K('✓ 끝난 ' + fin.length + '개 완료 처리', '✓ Mark ' + fin.length + ' finished done')); cb.type = 'button'; cb.style.cssText = 'font-size:12px;padding:4px 10px;'; cb.addEventListener('click', function () { bulkConfirm(fin, cb, p.key); }); acts.appendChild(cb); }
+      var cl = el('button', 'lnk del', K('✕ 묶음 닫기', '✕ Close group')); cl.type = 'button'; cl.addEventListener('click', function () { if (window.confirm(K('«' + x.name + '» 묶음을 닫을까요? 일은 그대로예요.', 'Close «' + x.name + '»? The tasks stay.'))) act('/api/workgroups/' + x.gid + '/close', {}, cl); });
+      acts.appendChild(cl);
+      card.appendChild(acts);
+    }
+    return card;
+  }
+  function progCard(g) {
+    var card = el('div', 'sched-item' + (progLive(g) ? '' : ' off'));
+    var top = el('div', 'sched-top');
+    top.appendChild(el('span', 'sched-time', '📐 ' + (g.title || progSrcText(g))));
+    top.appendChild(el('span', 'sched-state ' + (progLive(g) ? 'on' : 'off'), K(PROG_STATE[g.status][0], PROG_STATE[g.status][1])));
+    card.appendChild(top);
+    var pass = g.steps.filter(function (s) { return s.state === 'passed'; }).length;
+    if (g.steps.length) { var bar = el('div', 'pgv-bar'); var fl = el('i', ''); fl.style.width = Math.round(100 * pass / g.steps.length) + '%'; bar.appendChild(fl); card.appendChild(bar); }
+    card.appendChild(el('div', 'sched-meta', K('단계 ', 'Steps ') + pass + '/' + (g.steps.length || '?') + K(' · ✓ 상황판 확인 · 설계 ', ' · ✓ verified · design ') + progSrcText(g) + K(' · 오늘 방 ', ' · sessions today ') + g.today + '/' + g.limit + (g.held ? K(' · 배포 막음 중', ' · deploy held') : '')));
+    if (g.steps.length) {
+      var ol = el('div', 'sched-steps');
+      g.steps.forEach(function (st) {
+        var ln = el('div', '', (STEP_MARK[st.state] || '·') + ' ' + st.n + '. ' + st.title + (st.confirm ? K(' — ⏸ 컨펌', ' — ⏸ confirm') : '') + (st.safe ? '' : K(' — 배포 막음', ' — deploy held')) + (st.fix ? K(' (고치기)', ' (fix)') : '') + (st.room ? ' · ' : ''));
+        if (st.room) { var rl = el('a', '', K('방 ', 'session ') + st.room); rl.href = '#room=' + st.room; ln.appendChild(rl); }
+        ol.appendChild(ln);
+      });
+      card.appendChild(ol);
+    }
+    if (g.note || g.why) card.appendChild(el('div', 'sched-meta', (g.why ? K('멈춘 까닭: ', 'Why: ') + g.why : K('지금: ', 'Now: ') + g.note)));
+    if (!OWN_NOW) return card;
+    var acts = el('div', 'sched-acts');
+    var lnk = function (txt, fn) { var x = el('button', 'lnk', txt); x.addEventListener('click', function () { fn(x); }); acts.appendChild(x); };
+    if (g.status === 'approval') { lnk(K('✓ 승인하고 시작', '✓ Approve and start'), function (x) { progAct(g.pid, 'approve', {}, x); }); lnk(K('✎ 고쳐 달라고 하기', '✎ Ask for changes'), function (x) { progRevise(g.pid, x); }); }
+    if (g.status === 'confirm') lnk(K('▶ 다음 단계', '▶ Next step'), function (x) { progAct(g.pid, 'next', {}, x); });
+    if (['planning', 'running', 'confirm', 'approval'].indexOf(g.status) >= 0) lnk(K('⏸ 멈춰 두기', '⏸ Pause'), function (x) { progAct(g.pid, 'pause', {}, x); });
+    if (g.status === 'paused' || g.status === 'stopped') lnk(K('▶ 이어 가기', '▶ Continue'), function (x) { progAct(g.pid, 'resume', {}, x); });
+    if (g.held) lnk(K('배포 막음 풀기', 'Lift deploy hold'), function (x) { if (window.confirm(K('반쯤 된 코드가 다음 배포에 나갈 수 있어요. 풀까요?', 'Half-done code may ship. Lift?'))) progAct(g.pid, 'unhold', {}, x); });
+    if (progLive(g)) { var xb = el('button', 'lnk del', K('✕ 끝내기', '✕ End plan')); xb.addEventListener('click', function () { progEnd(g.pid, xb); }); acts.appendChild(xb); }
+    if (acts.childNodes.length) card.appendChild(acts);
+    return card;
   }
   // 🔍 점검 — 정리 정찰·코드 보안·서버 보안 · 서버 카드에만 · 주인만 (AUDIT_PLAN.md · Fable 설계 PASS-with-changes)
   function auditBox(rows) {
@@ -7474,6 +7650,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var askRoom = {}; asks.forEach(function (a) { if (a.room) askRoom[a.room] = true; });
     var need = rooms.filter(function (r) { return NEED[r.status.code] && !askRoom[r.id] && !r.pendingReply && !hideSentRoom(r); });
     var ownerTodos = asks.filter(function (a) { return !a.deferred; });
+    // 작업방 줄이 맨 위 카드와 같은 단추를 그리게 — 방 번호 → 그 방의 맨 위 카드 (roomRow·quickBar 가 이 render 안에서 나중에 그림)
+    TOP = {};
+    asks.concat(mineAll).forEach(function (a) {
+      if (!a.room || a.sent || a.deferred || a.waiting || a.kind === 'todo') return;
+      if (!(a.watch || (!a.seen && !a.program && !a.proposal && !a.propDone && !a.manual && !a.acct && !a.noai))) return;
+      if (TOP[a.room]) { TOP[a.room].n++; return; }
+      TOP[a.room] = { kind: a.watch ? 'watch' : 'ask', a: a, k: askKey(a), n: 1 };
+    });
+    need.forEach(function (r) { if (r.id && !TOP[r.id]) TOP[r.id] = { kind: r.status.fromReport ? 'rep' : r.status.code === 'stuck' ? 'stuck' : 'look', a: { title: r.name, project: r.project, live: true }, k: 'rep:' + r.id, n: 1 }; });
     var me = data.me || { role: 'owner' }, OWN = me.role === 'owner' || me.role === 'system'; OWN_NOW = OWN; ME = me; TODO_TEAM = data.todoTeam || null;
     // 👁 AI 보기 전용 시험 로그인(bin/browse --project server --as owner) — 주인 화면을 보기만, 버튼은 서버가 막음
     var vStrip = document.getElementById('viewstrip');
@@ -7575,12 +7760,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             ab.addEventListener('click', function () { askOpen[k] = !askOpen[k]; renderAgain(); if (askOpen[k]) focusAsk(k); });
             bar.appendChild(ab);
           }
+          if (r.id && r.kind === 'background' && !r.turnOpen) { var nl = el('button', 'btn', K('🕓 나중에', '🕓 Later')); nl.addEventListener('click', function () { deferIt({ target: 'room', room: r.id }, nl); }); bar.appendChild(nl); }
+          if (r.id && r.kind === 'background') bar.appendChild(roomDoneBtn(r));
           bar.appendChild(openBtn(r));
-          if (r.id && r.kind === 'background') bar.appendChild(needDelBtn(r));
           it.appendChild(bar);
           if (r.id && askOpen[k]) it.appendChild(askForm({ title: r.name, project: r.project, live: true }, r, k, false));
         } else if (preview) it.appendChild(needPreview(r));
-        else { var b0 = el('div', 'ask-bar'); b0.appendChild(openBtn(r)); if (r.id && r.kind === 'background' && !stuck) b0.appendChild(needDelBtn(r)); it.appendChild(b0); }
+        else { var b0 = el('div', 'ask-bar'); if (r.id && r.kind === 'background' && !stuck) b0.appendChild(roomDoneBtn(r)); b0.appendChild(openBtn(r)); it.appendChild(b0); }
         nw.appendChild(it);
       });
       todo.appendChild(nw);
@@ -7970,7 +8156,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             else { var c = el('span', 'cc-' + x[0], x[1]); if (x[2]) c.title = x[2]; v.appendChild(c); }
           });
           sum.appendChild(v);
-          var r = el('span', 'x'); if (right) r.appendChild(right); sum.appendChild(r);
+          if (right) v.appendChild(right);
           return v;
         }
         var devTxt = EN ? (p.lastDevDone ? 'Dev-done ' + fmt(Date.parse(p.lastDevDone.at)) + (p.lastDevDone.by === 'git' ? '' : ' (in progress?)') : 'No dev-done yet') : p.lastDevDone ? '개발완료 ' + fmt(Date.parse(p.lastDevDone.at)) + (p.lastDevDone.by === 'git' ? '' : '(진행 중?)') : '개발완료 기록 없음';
@@ -7982,7 +8168,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         }
         var devParts = [devTxt, K('이후 확인 ' + p.confirmedSince + '건', 'confirmed since: ' + p.confirmedSince)];
         if (p.devdone) devParts.push([p.devdone.waiting ? 'b' : 'w', ddText(p), ddLong(p)]);
-        var devV = sumRow(K('개발', 'Dev'), devParts, sv);
+        // 외부 서비스는 따로 이름표 줄 — 전에는 셋째 칸(오른쪽)에 두어 그 칸이 모든 줄에 비어 남고 글이 좁아져 아래로 떨어짐
+        var devV = sumRow(K('개발', 'Dev'), devParts);
         devV.title = p.lastDevDone ? (p.lastDevDone.by === 'git' ? K('git 기록의 개발완료 커밋 기준', 'Based on the dev-done commit in git history') : K('상황판 버튼으로 시작 — 아직 진행 중일 수 있음', 'Started from the board button — may still be running')) : '';
         // 운영 배포 시각 — 회색 정보 줄(빨강·⚠ 없음) · 손볼 것(승인 전·지난 실행 실패·막음)만 색
         if (p.prodDeploy || p.runner) {
@@ -7994,6 +8181,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             'Build time the production site publishes (checked every 10 min' + (pd.checkedAt ? ' · last ' + fmt(Date.parse(pd.checkedAt)) : '') + ') · «commits since» = commits after that time (approx.)' + (pd.error ? ' · last check failed: ' + pd.error : ''));
         }
         if (p.backup || OWN_NOW) sumRow(K('백업', 'Backup'), backupSum(p));
+        if (sv) sumRow(K('서비스', 'Services'), [], sv);
+        // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
+        if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
         dv.appendChild(sum);
         if (p.paused) dv.appendChild(el('span', null, K('⏸ 작업 일시정지 중', '⏸ Work paused') + (p.pausedAll ? K('(모든 솔루션)', ' (all projects)') : '') + (p.parkedCount ? (EN ? ' · ' + p.parkedCount + ' session(s) saved and stopped' : ' · 저장하고 멈춘 방 ' + p.parkedCount + '개') : '')));
         if (!p.noDevDone) {
@@ -8124,19 +8314,26 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (p.key === 'server' && OWN_NOW) card.appendChild(auditBox(data.audits || []));   // 🔍 점검 — 서버 카드에만 · 주인만
         var inqQ = (data.inquiries || []).filter(function (x) { return x.project === p.key; })[0];
         if (p.inquiries || (inqQ && (inqQ.items.length || inqQ.failAt))) card.appendChild(inquiryBox(p, inqQ || null));
-        if (p.key !== 'server' || (p.progress && !p.progress.none)) card.appendChild(pgvBox(p));   // 📊 개발 진행 — 설계 묶음별 몇 중 몇
-        if (OWN_NOW) card.appendChild(progBox(p, (data.programs || []).filter(function (g) { return g.project === p.key; })));   // 📐 설계 문서로 개발 — 주인만
+        { var pPlans = (data.programs || []).filter(function (g) { return g.project === p.key; });
+          if (p.key !== 'server' || pPlans.length || (p.workGroups || []).length || (p.progress && !p.progress.none)) card.appendChild(pgvBox(p, pPlans)); }
         card.appendChild(newTaskBox(p));
         card.appendChild(searchBox(p));   // 일 찾기 — «새 일 시키기» 바로 아래
       }
       if (!mine.length) card.appendChild(el('div', 'empty', K('작업방 없음', 'No sessions')));
-      mine.forEach(function (r) { card.appendChild(roomRow(r)); });
+      // 순서: 손댈 것 → 일하는 중 → 답 받음·순서 대기 방 → 멈춤·나중에 → 대기열(아직 방이 안 열린 일)·작업기록 할 일 → 끝남·지난 방(맨 아래)
+      //
+      var soon = mine.filter(function (r) { return ord(r) < STATE_ORDER.done; }), restR = mine.filter(function (r) { return ord(r) >= STATE_ORDER.done; });
+      soon.forEach(function (r) { card.appendChild(roomRow(r)); });
 
-      if (p.pending && p.pending.some(function (x) { return !x.ask; })) card.appendChild(pendingBox(p));
       // 보낸 답은 그 방 줄에 보인다 — 새 일처럼 대기열에 한 번 더 띄우지 않는다
       var shownReply = {}; data.rooms.forEach(function (r) { if (r.pendingReply) shownReply[r.pendingReply.qid] = true; });
       var qd = (data.queue || []).filter(function (x) { return x.project === p.key && !shownReply[x.qid]; });
       if (qd.length) card.appendChild(queueBox(qd, p.queueHold));
+      if (p.pending && p.pending.some(function (x) { return !x.ask; })) card.appendChild(pendingBox(p));
+      // 🤖 솔루션 단위 — 끝난 일 다 테스트 · 직접 할 일 AI 에게 맡기기 · AI 통과 완료 처리 — 끝남 방 첫 줄 바로 위(끝남 목록 맨 아래에 묻혀 있었음)
+      //
+      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }
+      restR.forEach(function (r) { card.appendChild(roomRow(r)); });
       // 끝난 방(✅ 끝남)·지난 방을 한 번에 완료 목록으로 — 방마다 «✓ 완료 처리» 누르지 않게
       //   «답 받음 · 순서 대기» 방은 빼고 센다
       var fin = finishedRooms(mine);
@@ -8147,7 +8344,6 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         obb.addEventListener('click', function () { bulkConfirm(fin, obb, p.key); });
         ob.appendChild(obb); card.appendChild(ob);
       }
-      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }   // 🤖 솔루션 단위 — 모두 AI 테스트 · 모두 AI 에게 · AI 통과 완료 처리
       grid.appendChild(card);
     });
     patchInto(statLive, stat); patchInto(todoLive, todo); patchInto(sideLive, side); patchInto(ptLive, pt); patchInto(gridLive, grid);

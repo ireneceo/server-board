@@ -318,6 +318,12 @@ elif [ -f "$DIR/kit/bin/dev" ] && { [ -n "${SB_MENU:-}" ] || { [ -z "${SB_YES:-}
   fi
   MENU=yes; say "✔ $(t '터미널 메뉴 (~/bin/dev · ~/.bashrc) — 다음 SSH 접속부터' 'terminal menu (~/bin/dev · ~/.bashrc) — from your next SSH login')"
 fi
+# 13-b. server-window command detection — with the menu: one line in ~/.bashrc sources kit/templates/cmdlog-hook.sh
+#   (logs only time · exit code · a hash of each command's first 40 chars, so the board can mark «run this in the server window» cards done)
+if [ "$MENU" = yes ] && [ -f "$DIR/kit/templates/cmdlog-hook.sh" ] && ! grep -q "cmdlog-hook.sh" "$HOME/.bashrc" 2>/dev/null; then
+  printf '\n# server board — server-window command detection · off: touch ~/.dev-cmdlog-off\n[ -f "%s" ] && . "%s"\n' "$DIR/kit/templates/cmdlog-hook.sh" "$DIR/kit/templates/cmdlog-hook.sh" >> "$HOME/.bashrc"
+  say "✔ $(t '서버 창 명령 감지 (~/.bashrc 한 줄 · 끄기: touch ~/.dev-cmdlog-off)' 'server-window command detection (one line in ~/.bashrc · off: touch ~/.dev-cmdlog-off)')"
+fi
 
 # 9. install-info.json (the board reads it for the checklist)
 VER=$(git -C "$DIR" describe --tags --always 2>/dev/null || echo dev)

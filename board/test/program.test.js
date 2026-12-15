@@ -142,6 +142,21 @@ test('설계 문서가 바뀌면 멈춤 · 하루 방 한도면 기다림 · 유
   board.programTick(st, [], now); assert.equal(c.steps[0].state, 'queued');
 });
 
+test('📐 체크 + «우선 실행» — 계획 방만 대기열 맨 앞(priority) · 보통은 뒤에', () => {
+  const st = board.loadState(); const now = Date.now();
+  st.queue.push({ qid: 'other1', project: 'demo', task: '다른 일' });
+  const mk = (pid, extra) => { st.programs[pid] = Object.assign({ pid, project: 'demo', doc: 'docs/design.md', docHash: PRG.sha(path.join(repo, 'docs/design.md')), status: 'planning', createdAt: new Date().toISOString(), limit: 4, day: { d: PRG.today(now), n: 0 }, steps: [], cur: 0 }, extra); return st.programs[pid]; };
+  const a = mk('gfirst01', { first: true });
+  board.programTick(st, [], now);
+  assert.equal(st.queue[0].qid, a.planQid); assert.equal(st.queue[0].priority, true);
+  a.status = 'ended'; st.queue = st.queue.filter((q) => q.qid !== a.planQid);
+  const b = mk('gplain01');
+  board.programTick(st, [], now);
+  const bq = st.queue.find((q) => q.qid === b.planQid);
+  assert.ok(bq && !bq.priority); assert.notEqual(st.queue[0].qid, b.planQid);
+  b.status = 'ended'; st.queue = st.queue.filter((q) => q.qid !== b.planQid && q.qid !== 'other1'); board.saveState(st);
+});
+
 test('주소 — 주인만 넣기·승인(작업방·팀원 403) · 잘못된 문서 400 · 같은 솔루션 두 개 409 · 승인 · 끝내기', async () => {
   const ai = board.decideWho({ kind: 'agent' }, null);
   for (const u of ['/api/programs', '/api/programs/gabc123/approve', '/api/programs/gabc123/next', '/api/programs/gabc123/unhold'])
@@ -285,6 +300,16 @@ test('설계 자료 — progSource: 📄 문서는 원본 참조 · 📎 파일�
   r = await board.progSource(proj, 'gsrc04', { kind: 'file' }, who); assert.ok(r.err);
   r = await board.progSource(proj, 'gsrc05', { kind: 'room', room: 'ffffffff', file: 'docs/x.md' }, who); assert.ok(r.err);
   PRG.designDrop(proj, 'gsrc02'); assert.ok(!fs.existsSync(path.join(repo, '.claude/programs/gsrc02')));
+  // 📝 새 일 칸에 적은 글 — 글이 있으면 글이 주 문서·첨부는 전부 참고 / 글이 비면 첫 md·txt·pdf 첨부 (Fable ⑨)
+  r = await board.progSource(proj, 'gsrc06', { kind: 'text', text: '주문 화면 개편\n- 목록 정렬', atts: ['a1', 'a2'] }, who);
+  assert.equal(r.doc, '.claude/programs/gsrc06/design/request.md'); assert.equal(r.src.kind, 'text'); assert.equal(r.src.refs, 2);
+  assert.match(fs.readFileSync(path.join(repo, r.doc), 'utf8'), /주문 화면 개편/);
+  assert.ok(fs.existsSync(path.join(repo, '.claude/programs/gsrc06/design/설계.md')), '글이 있으면 md 첨부도 참고 자료');
+  r = await board.progSource(proj, 'gsrc07', { kind: 'text', text: '  ', atts: ['a2', 'a1'] }, who);
+  assert.equal(r.doc, '.claude/programs/gsrc07/design/설계.md'); assert.equal(r.src.kind, 'file'); assert.equal(r.src.refs, 1);
+  r = await board.progSource(proj, 'gsrc08', { kind: 'text', text: '', atts: ['a2'] }, who); assert.match(r.err, /md·txt·pdf/);
+  r = await board.progSource(proj, 'gsrc09', { kind: 'text', text: '' }, who); assert.ok(r.err);
+  ['gsrc06', 'gsrc07'].forEach((x) => PRG.designDrop(proj, x));
 });
 
 test('설계 자료 — 대화 출처 계획·단계 지시: 계획 방은 «확정 설계» 로 정리 · 단계 방은 대화 원본 대신 plan.md', () => {

@@ -52,3 +52,15 @@ test('대화가 너무 긴 방은 예전 글 그대로', () => {
   assert.match(t, /Prompt is too long/);
   assert.doesNotMatch(t, /belongs to another account/);
 });
+
+test('넘긴 방은 «다음 차례» 로 같은 대화를 다시 깨우지 않음 (2026-12-15 WorkApp a863c308 — 넘긴 13초 뒤 다시 깨워 다른 계정 창에서 대기열을 4시간 잡음)', () => {
+  const now = Date.now();
+  const r = { kind: 'background', id: SID.slice(0, 8), sessionId: SID, alive: false, project: 'demo', name: '넘긴 방', cwd: sb.root, lastReportAt: now - 3600e3,
+    status: { code: 'later', wait: 'card', cardGone: { tid: 't1', title: '카드', at: new Date(now).toISOString() } } };
+  const st = { queue: [], completed: {}, userStopped: {}, parked: {}, fableWait: {}, laterResume: {}, handover: { [SID]: { at: new Date(now).toISOString(), qid: 'h1', id: SID.slice(0, 8) } } };
+  board.queueLaterRooms([r], st, now);
+  assert.equal(st.queue.length, 0);
+  delete st.handover[SID];   // 넘기지 않은 방이면 그대로 깨움(기존 동작)
+  board.queueLaterRooms([r], st, now);
+  assert.equal(st.queue.length, 1);
+});

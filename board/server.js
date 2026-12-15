@@ -234,7 +234,8 @@ const GATE_NAME_RE = new RegExp('^\\/(' + CMD.deploy + '|' + CMD.devdone + ')');
 const DEPLOY_NAME_RE = new RegExp('^\\/' + CMD.deploy);
 const runner = require('./deploy-runner');
 const PRG = require('./program');   // 설계 문서 → 자동 연속 개발 (AUTO_DEV_PLAN.md 6절)
-const PGV = require('./progress');   // 솔루션 개발 진행 안내 — 묶음별 «몇 중 몇» (PROGRESS_VIEW_PLAN.md)
+const PGV = require('./progress');
+const WG = require('./workgroups');   // 📊 같은 맥락 일 저절로 묶기 (DEV_FLOW_V2_PLAN.md)   // 솔루션 개발 진행 안내 — 묶음별 «몇 중 몇» (PROGRESS_VIEW_PLAN.md)
 const backup = require('./backup');
 const auth = require('./auth');
 const gate = require('./gate');
@@ -3819,12 +3820,120 @@ function markAnsweredState(st, project, title, stateText, question) {
 }
 
 const cmdSig = (c) => String(c || '').replace(/^\s*!\s*/, '').replace(/\s+/g, '').slice(0, 40);
-function todoRanInRoom(a, r) {
-  const sigs = (a.terminal || []).filter((c) => /^\s*!/.test(c)).map(cmdSig).filter((x) => x.length >= 8);
-  if (!sigs.length || !r.sessionId) return false;
-  const msgs = readMessages(transcriptPath(r.cwd, r.sessionId), 40) || [];
-  return msgs.some((m) => m.bash && m.at && m.at > a.createdAt && sigs.some((g) => cmdSig(m.text).startsWith(g)));
+function cmdLines(a) {
+  const out = [];
+  for (const c of a.terminal || []) {
+    for (const ln of String(c).replace(/^\s*!/, '').split('\n')) {
+      const t = ln.trim();
+      if (!t || /^(claude\s+(attach|--resume)\b|exit$|cd\s+\S+$|ssh(\s+-\S+(\s+\d+)?)*\s+[\w.@-]+$)/.test(t)) continue;   // 접속·방 열기·나가기 줄
+      const g = cmdSig(t);
+      if (g.length >= 8) out.push(g);
+    }
+  }
+  return [...new Set(out)];
 }
+// 돌려줌: null(아직 안 한 줄 있음·명령 없음) | { room(전부 방 안), at(서버 창 마지막 실행), code(서버 창 0 아닌 종료 코드), n }
+function cmdRunState(a, r, rows) {
+  const sigs = cmdLines(a);
+  if (!sigs.length) return null;
+  const since = Date.parse(a.createdAt) || 0;
+  const bash = r && r.sessionId && r.cwd ? (readMessages(transcriptPath(r.cwd, r.sessionId), 60) || []).filter((m) => m.bash && m.at && m.at > a.createdAt).map((m) => cmdSig(m.text)) : [];
+  let inRoom = 0, last = 0, code = 0;
+  for (const g of sigs) {
+    if (bash.some((b) => b.startsWith(g))) { inRoom++; continue; }
+    const h = cmdHash(g);
+    let hit = null;
+    for (const x of rows || []) if (x.h === h && x.at >= since - 1000) hit = x;
+    if (!hit) return null;
+    last = Math.max(last, hit.at);
+    if (hit.code !== 0) code = hit.code;
+  }
+  return { room: inRoom === sigs.length, at: last ? new Date(last).toISOString() : null, code, n: sigs.length };
+}
+function todoRanInRoom(a, r) { const s = cmdRunState(a, r, []); return !!(s && s.room); }
+
+const CMDLOG_FILE = process.env.BOARD_CMDLOG || path.join(os.homedir(), '.local/state/dev-board/cmd.log');
+const cmdHash = (sig) => crypto.createHash('sha256').update(sig, 'utf8').digest('hex').slice(0, 16);
+let cmdlogMemo = { key: '', rows: [] };
+function cmdlogRows() {
+  let s; try { s = fs.statSync(CMDLOG_FILE); } catch (_) { return []; }
+  const key = s.size + ':' + s.mtimeMs;
+  if (cmdlogMemo.key === key) return cmdlogMemo.rows;
+  const rows = [];
+  try {
+    for (const ln of readSlice(CMDLOG_FILE, true, 64 * 1024).split('\n')) {
+      const m = ln.match(/^(\d{9,11})\t(\d{1,3})\t([0-9a-f]{16})$/);
+      if (m) rows.push({ at: +m[1] * 1000, code: +m[2], h: m[3] });
+    }
+  } catch (_) { /* 못 읽음 — 감지 안 함 */ }
+  cmdlogMemo = { key, rows };
+  return rows;
+}
+// 감지가 켜져 있나 — 훅이 ~/.bashrc 에 있거나 기록 파일이 있음(끄기 파일이 없을 때)
+let cmdlogOnMemo = { at: 0, on: false };
+function cmdlogOn() {
+  if (Date.now() - cmdlogOnMemo.at < 60e3) return cmdlogOnMemo.on;
+  let on = false;
+  try { if (!fs.existsSync(path.join(os.homedir(), '.dev-cmdlog-off'))) on = fs.existsSync(CMDLOG_FILE) || /cmdlog-hook|__dev_cmdlog/.test(fs.readFileSync(path.join(os.homedir(), '.bashrc'), 'utf8')); } catch (_) {}
+  cmdlogOnMemo = { at: Date.now(), on };
+  return on;
+}
+// 감지 → 사람이 «했어요» 누른 것과 같은 길(상황판 자신의 요청 = system)로 보낸다. 5초마다 · 로그 파일이 안 바뀌었으면 아무것도 안 함
+let shellTickBusy = false, shellTickKey = '', shellTickAt = 0;
+async function shellTick() {
+  if (shellTickBusy) return;
+  const rows = cmdlogRows();
+  const st0 = peekState();
+  const key = cmdlogMemo.key + '|' + Object.keys(st0.asks || {}).join(',');
+  if (key === shellTickKey && Date.now() - shellTickAt < 30e3) return;   // 셸 기록·카드가 그대로면 30초에 한 번만(방 안 «!» 는 대화 기록이라 여기 안 잡힘)
+  shellTickAt = Date.now();
+  shellTickBusy = true;
+  try {
+    const st = loadState();
+    const fire = [];
+    let changed = false;
+    const agents = await agentsRecent();
+    for (const a of Object.values(st.asks)) {
+      if (['seen', 'need', 'program'].includes(a.kind) || a.program || a.noai || a.manual || a.noaiCmd || !(a.terminal || []).length) continue;   // AI 없이 직접 배포 카드는 사람이 결과를 보고 뺌
+      const r = a.room ? agents.list.find((x) => x.id === a.room || (a.sessionId && x.sessionId === a.sessionId)) : null;
+      const s0 = cmdRunState(a, r, rows);
+      if (!s0 || (s0.room && !(a.kind === 'todo' && a.then))) continue;   // 아직 · 전부 방 안(«!»)에서 함 — 방이 결과를 받아 이어서 하고 카드는 목록 만들 때 빠짐(then 있는 할 일만 여기서)
+      const run = { at: s0.at || new Date().toISOString(), code: s0.code, n: s0.n, where: s0.room ? 'room' : 'shell' };
+      const prev = a.shellRun;   // 카드에 붙여 둔다 — 화면이 «서버 창에서 실행됨 · 오류 N» 을 보여 줌
+      if (prev && prev.code === run.code && (prev.at === run.at || run.where === 'room')) continue;   // 이미 본 실행 — 보내기에 실패했어도 다시 보내지 않음(표시만)
+      a.shellRun = run; changed = true;
+      writeLog({ action: 'shell-run-seen', aid: a.aid, project: a.project, room: a.room || null, code: run.code, title: String(a.title || '').slice(0, 80) });
+      if (run.code === 0 && (a.kind === 'todo' || a.room)) fire.push(a); else if (run.code === 0) run.unsent = true;   // 방 없는 질문은 답을 들고 새 방이 열림 — 사람이 보고 답함(표시만)
+    }
+    if (changed) { saveState(st); cache.at = 0; }
+    for (const a of fire) await shellDone(a, a.shellRun);
+    shellTickKey = cmdlogMemo.key + '|' + Object.keys(peekState().asks || {}).join(',');
+  } catch (e) { writeLog({ action: 'shell-tick-error', err: String(e && e.message || e).slice(0, 200) }); }
+  finally { shellTickBusy = false; }
+}
+async function shellDone(a, run) {
+  const tp = tzParts(Date.parse(run.at)), hm = String(tp.h).padStart(2, '0') + ':' + String(tp.mi).padStart(2, '0');
+  const post = async (u, b) => {
+    try {
+      const r = await fetch('http://127.0.0.1:' + PORT + u, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ORIGIN, Host: 'localhost:' + PORT }, body: JSON.stringify(b) });
+      return await r.json().catch(() => ({ ok: r.ok }));
+    } catch (e) { return { ok: false, message: e.message }; }
+  };
+  const said = run.where === 'room'
+    ? K('안내한 명령' + (run.n > 1 ? ' ' + run.n + '줄' : '') + '이 이 방 입력칸(«!»)에서 실행된 것을 상황판이 봤어요 — 결과는 이 대화에 있어요. ' + OWNER + ' 가 «했어요» 를 누르기 전에 상황판이 대신 넘김',
+      'The board saw the command' + (run.n > 1 ? 's (' + run.n + ' lines)' : '') + ' run in this session\'s input («!») — the output is in this conversation. Sent by the board before ' + OWNER + ' pressed «Done»')
+    : K('상황판이 서버 창에서 안내한 명령' + (run.n > 1 ? ' ' + run.n + '줄' : '') + '이 실행된 것을 봤어요(' + hm + ' · 오류 없이 끝남 · 출력은 상황판이 못 봄) — ' + OWNER + ' 가 «했어요» 를 누르기 전에 상황판이 대신 넘김',
+      'The board saw the command' + (run.n > 1 ? 's (' + run.n + ' lines)' : '') + ' run in a server window (' + hm + ' · exited without error · the board cannot see the output) — sent by the board before ' + OWNER + ' pressed «Done»');
+  let j;
+  if (a.kind === 'todo') j = await post('/api/todos/done', { tid: a.aid, note: said });
+  else {
+    j = await post('/api/rooms/' + a.room + '/reply', { text: K('했어요 — ', 'Done — ') + said + K('. 실제로 됐는지 읽기로 확인하고 이어서 마무리해 줘.', '. Check read-only that it took effect and finish the task.'), when: 'after' });
+    if (j && j.ok) await post('/api/asks/answered', { aid: a.aid, project: a.project });
+  }
+  if (!(j && j.ok)) { const st = loadState(); if (st.asks[a.aid] && st.asks[a.aid].shellRun) { st.asks[a.aid].shellRun.unsent = true; saveState(st); cache.at = 0; } }   // 화면: «봤어요 — ✓ 했어요 로 넘겨 주세요»
+  writeLog({ action: 'shell-auto-done', aid: a.aid, kind: a.kind || 'ask', project: a.project, room: a.room || null, ok: !!(j && j.ok), message: j && !j.ok ? String(j.message || '').slice(0, 200) : undefined });
+}
+
 const TODO_REVIEW_MAX_MS = 6 * 3600 * 1000;
 const TODO_REVIEW_GRACE_MS = 10 * 60 * 1000;   // 대기열에서 빠져 방이 다시 차례를 잡기까지의 틈
 function todoReview(st, rooms, tk) {
@@ -4140,7 +4249,7 @@ function collectAsks(projects, rooms, st, side) {
     const sid = (r && r.sessionId) || a.sessionId;
     if (a.expiresAt && Date.parse(a.expiresAt) <= Date.now()) { delete st.asks[a.aid]; dirty = true; writeLog({ action: 'ask-expire', aid: a.aid, title: a.title }); continue; }
     if (a.kind === 'todo') {
-      if (r && todoRanInRoom(a, r)) {
+      if (r && !a.then && todoRanInRoom(a, r)) {   // «이어서 할 일(then)» 이 있으면 shellTick 이 «했어요» 길로 보냄(then 이 방에 가게)
         const p = projects.find((y) => y.key === a.project);
         if (p) markAnsweredState(st, p, a.title, null, a.question);
         delete st.asks[a.aid]; dirty = true;
@@ -5216,6 +5325,7 @@ async function buildBoard0(gen) {
   const side = {};
   const data = {
     limit,
+    cmdlog: cmdlogOn(),   // 서버 창 명령 감지가 켜져 있나 — 카드 문구 «치면 저절로 넘어가요»
     asks: collectAsks(projects, rooms, st, side).map((a) => (a && a.room && !a.addedBy && roomAuthor(st, a.room) ? Object.assign({}, a, { addedBy: roomAuthor(st, a.room) }) : a)).map((a) => { const as = a && a.aid ? (a.kind === 'todo' ? todoAssignee(st, a) : askAssignee(st, a)) : null; const ok = !!a && a.kind !== 'todo' && askAssignOk(a); return as ? Object.assign({}, a, { assignee: { user: as.user, name: as.name, by: as.by, at: as.at } }, ok ? { assignable: true } : {}) : ok ? Object.assign({}, a, { assignable: true }) : a; }),
     todoTeam: todoTeamOn() ? { owner: { user: OWNER_ID, name: OWNER }, people: todoTeamPick() } : undefined,   // 직접 할 일 맡기기·거르기 — 팀원이 없으면 없음(화면 예전 그대로)
     todoReview: side.reviewing || [],
@@ -5272,6 +5382,7 @@ async function buildBoard0(gen) {
       runner: runner.conf(p) ? runner.summary(p) : null,
       backup: backupView(p, st, rooms),
       progress: PGV.view(p, Object.values(st.programs || {}).filter((g) => g.project === p.key && (PROG_LIVE.has(g.status) || g.status === 'stopped')), now),   // 📊 진행 — 설계 묶음별 몇 중 몇 · 지금 위치 · 이슈 3개
+      workGroups: WG.view(st, p.key, rooms, now),   // 📊 같은 맥락 일 묶음
       devdone: p.noDevDone ? null : devdoneState(st, rooms, p.key, now),
       prodDeploy: p.prodMarker ? Object.assign({}, (st.prodSeen || {})[p.key] || {}, prodErr[p.key] ? { error: prodErr[p.key].error } : {}) : null,
       ...devInfo[p.key] })),
@@ -7031,13 +7142,13 @@ function parseCheck(out) {
   } catch (_) { return null; }
 }
 // haiku 한 번 — 프롬프트가 커서(커밋 수백 줄·한글) 인자 대신 표준 입력으로 넘긴다
-function runCheckModel(prompt) {
+function runCheckModel(prompt, ms) {
   return new Promise((resolve) => {
-    
+
     const p = acct.spawn('claude', claudeBin(), ['-p', '--model', 'haiku', '--permission-mode', 'plan', '--no-session-persistence'], { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', err = '', done = false;
     const fin = (x) => { if (done) return; done = true; clearTimeout(t); resolve(x); };
-    const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch (_) {} fin({ err: 'timeout' }); }, CHECK_TIMEOUT_MS);
+    const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch (_) {} fin({ err: 'timeout' }); }, ms || CHECK_TIMEOUT_MS);
     p.stdout.on('data', (c) => { if (out.length < 64 * 1024) out += c; });
     p.stderr.on('data', (c) => { if (err.length < 4096) err += c; });
     p.on('error', (e) => fin({ err: String(e.message || e) }));
@@ -7055,6 +7166,37 @@ async function precheck(proj, q, st, rooms) {
     : { verdict: null, err: r.err || K('판정 글을 못 읽음', 'could not parse the verdict') + ': ' + String(r.out || '').slice(-120), at: new Date().toISOString(), ms: Date.now() - t0 };
   Object.defineProperty(c, 'ctx', { value: ctx, enumerable: false });   // 판정을 적용할 때만 씀(state 에는 안 남김)
   return c;
+}
+// ── 📊 같은 맥락 일 저절로 묶기 (DEV_FLOW_V2_PLAN.md · Fable 설계 PASS-with-changes) — 솔루션마다 한 줄로 차례(한 번에 하나) ──
+let wgBusy = false;
+async function workGroupTick() {
+  if (wgBusy) return; wgBusy = true;
+  try {
+    const rooms = cache.allRooms; if (!rooms) return;   // 방 목록을 아직 못 읽음 — 닫기 판단을 틀리게 하지 않게
+    { const st = loadState(); if (WG.closeTick(st, rooms)) { saveState(st); cache.at = 0; } }
+    if (limitActive()) return;
+    const projects = loadProjects();
+    // 처음 한 번 — 솔루션마다 지난 7일 일 (Fable ⑧ · 실패해도 다시 하지 않고 넘어감)
+    for (const p of projects) {
+      const st0 = loadState(); if ((st0.wgBackfill || {})[p.key]) continue;
+      const items = WG.backfillItems(st0, p.key, rooms);
+      let parsed = [];
+      if (items.length >= 2) { const r = await runCheckModel(WG.backfillPrompt(p.name, items, EN), 120000); parsed = r.out ? WG.parseBackfill(r.out, items.length) : null; if (!parsed) writeLog({ action: 'workgroup-backfill-fail', project: p.key, err: String(r.err || '').slice(0, 120) }); }
+      const st = loadState(); const made = WG.applyBackfill(st, p.key, items, parsed || []); saveState(st); cache.at = 0;
+      writeLog({ action: 'workgroup-backfill', project: p.key, items: items.length, made });
+      return;   // 한 틱에 한 솔루션
+    }
+    for (let k = 0; k < 3; k++) {
+      const st0 = loadState(); const it = WG.nextItem(st0); if (!it) return;
+      const proj = projects.find((p) => p.key === it.project);
+      if (!proj) { const st = loadState(); WG.applyAssign(st, it, null); saveState(st); continue; }
+      const cands = WG.candidates(st0, it.project);
+      const r = await runCheckModel(WG.assignPrompt(proj.name, it, cands, EN));
+      const v = r.out ? WG.parseAssign(r.out, cands.map((g) => g.gid)) : null;
+      const st = loadState(); const gid = WG.applyAssign(st, it, v); saveState(st); cache.at = 0;   // 기다린 뒤 새로 읽은 상태에 (Fable ⑤)
+      writeLog({ action: 'workgroup-assign', project: it.project, qid: it.qid, gid, v: v ? v.group : null, err: r.err ? String(r.err).slice(0, 80) : undefined });
+    }
+  } finally { wgBusy = false; }
 }
 function roomWorking(r) { return !!(r && (r.turnOpen || (r.status && (r.status.code === 'working' || r.status.code === 'stuck')))); }
 
@@ -7470,6 +7612,28 @@ async function progSource(proj, pid, src, who) {
       for (const a of r.list.slice(1)) PRG.designCopy(proj, pid, a.file, a.name);
       return { doc, src: { kind, label: main.name, refs: r.list.length - 1 } };
     } catch (e) { return { err: K('파일을 계획 폴더에 옮기지 못했어요: ', 'Could not copy the file: ') + (e.code || e.message) }; }
+  }
+  // 📝 «새 일 시키기» 칸에 적은 글(+첨부) — 정해진 규칙(Fable ⑨): 글이 있으면 글이 주 문서(design/request.md)·첨부는 전부 참고 /
+  //   글이 비면 첫 md·txt·pdf 첨부가 주 문서(📎 file 과 같음)
+  if (kind === 'text') {
+    const text = String(src.text || '').trim();
+    if (text.length > 20000) return { err: K('적은 글이 너무 길어요(2만 자 이하) — 긴 설계는 md·pdf 파일로 첨부해 주세요', 'Text too long (max 20,000 characters) — attach long designs as an md/pdf file') };   // 자르면 뒷부분이 조용히 사라짐 (Fable 완료 검증 ①)
+    const ids = (Array.isArray(src.atts) ? src.atts.map(String) : []).filter(Boolean).slice(0, 20);
+    if (!text) {
+      if (!ids.length) return { err: K('할 일(설계)을 적거나 설계 문서를 첨부해 주세요', 'Write the work (design) or attach a design doc') };
+      const each = [];
+      for (const id of ids) { const r1 = attachResolve(proj.key, [id], who); if (r1.err) return { err: r1.err }; each.push({ id, a: r1.list[0] }); }
+      const main = each.find((x) => !PRG.docRefuse(x.a.name, x.a.size));
+      if (!main) return { err: K('글이 비어 있으면 md·txt·pdf 설계 문서를 첨부해 주세요(워드·한글은 PDF 로)', 'With no text, attach an md, txt or pdf design doc') };
+      return progSource(proj, pid, { kind: 'file', main: main.id, refs: each.filter((x) => x !== main).map((x) => x.id) }, who);
+    }
+    const r = ids.length ? attachResolve(proj.key, ids, who) : { list: [] };
+    if (r.err) return { err: r.err };
+    try {
+      const doc = PRG.designWrite(proj, pid, 'request.md', K('# 적은 요청 (상황판 «새 일 시키기» · ', '# Written request (board «New task» · ') + new Date().toISOString().slice(0, 10) + ')\n\n' + text + '\n');
+      for (const a of r.list) PRG.designCopy(proj, pid, a.file, a.name);
+      return { doc, src: { kind, label: K('적은 글', 'written text') + ' «' + text.split('\n')[0].replace(/\s+/g, ' ').slice(0, 40) + '»', refs: r.list.length } };
+    } catch (e) { return { err: K('설계 자료를 만들지 못했어요: ', 'Could not prepare the design source: ') + (e.code || e.message) }; }
   }
   if (kind === 'room' || kind === 'talk') {
     const f = await findRoom(String(src.room || ''));
@@ -8631,6 +8795,7 @@ async function handleAction(req, res, url, who) {
       markStartedQ([fromQueue.qid]);
       const st = loadState(); st.queue = st.queue.filter((q) => q.qid !== fromQueue.qid);
       markPriorityRoom(st, m[1], 'run');   // 대기열의 «우선 실행» 으로 시작한 방 — 답한 뒤에도 우선
+      WG.started(st, [fromQueue], m[1]);   // 📊 묶음 일원에 방 번호
       if (fromQueue.fromPending) st.startedPending[proj.key] = Array.from(new Set([...(st.startedPending[proj.key] || []), fromQueue.fromPending]));
       saveState(st);
     }
@@ -9668,7 +9833,7 @@ async function handleAction(req, res, url, who) {
       { const live = liveOf(st); if (live) { if (made.src.kind !== 'doc') PRG.designDrop(proj, pid); return busy(live); } }
       const docHash = PRG.sha(path.join(proj.dir, doc));
       if (!docHash) { PRG.designDrop(proj, pid); return send(res, 400, { ok: false, message: K('설계 문서를 읽지 못했어요 — 다시 골라 주세요', 'Could not read the design doc — pick it again') }); }
-      st.programs[pid] = { pid, project: proj.key, doc, src: made.src, docHash, status: 'planning', createdAt: now, by: actorOf(who) || who.role, limit, day: { d: PRG.today(Date.now(), TZ), n: 0 }, steps: [], cur: 0 };
+      st.programs[pid] = { pid, project: proj.key, doc, src: made.src, docHash, status: 'planning', createdAt: now, by: actorOf(who) || who.role, limit, first: body.priority === true || undefined, day: { d: PRG.today(Date.now(), TZ), n: 0 }, steps: [], cur: 0 };
       saveState(st); writeLog({ action: 'program-add', pid, project: proj.key, doc, src: made.src.kind, limit });
       setTimeout(() => queueTick().catch(() => {}), 300); cache.at = 0;
       return send(res, 200, { ok: true, pid, message: K('개발 계획을 넣었어요 — 계획 방이 단계표를 만들면 맨 위에 승인 카드가 떠요', 'Plan added — an approval card appears once the plan is written') });
@@ -9724,6 +9889,15 @@ async function handleAction(req, res, url, who) {
     setTimeout(() => queueTick().catch(() => {}), 300); cache.at = 0;
     const heldNow = !!(((st.deployHold || {})[p.project] || {})['p' + p.pid]);
     return send(res, 200, { ok: true, message: act === 'stop' && heldNow ? K('계획을 닫았어요 — 배포 막음은 남겨 뒀어요(반쯤 된 코드). 괜찮으면 «배포 막음 풀기»', 'Plan closed — the deploy hold stays; lift it if the code is fine') : K('됐어요', 'Done') });
+  }
+  // 📊 묶음 — 닫기 /api/workgroups/:gid/close · 일원 빼기 /api/workgroups/:gid/drop { key } — 주인만(permit 기본 거절)
+  const mwg = url.match(/^\/api\/workgroups\/(w[0-9a-z]{6,24})\/(close|drop)$/);
+  if (mwg) {
+    const st = loadState();
+    const ok = mwg[2] === 'close' ? WG.closeGroup(st, mwg[1]) : WG.dropMember(st, mwg[1], String(body.key || ''));
+    if (!ok) return send(res, 404, { ok: false, message: K('그 묶음·일을 찾지 못했어요', 'Group or item not found') });
+    saveState(st); cache.at = 0; writeLog({ action: 'workgroup-' + mwg[2], gid: mwg[1], key: body.key || undefined });
+    return send(res, 200, { ok: true, message: mwg[2] === 'close' ? K('묶음을 닫았어요', 'Group closed') : K('묶음에서 뺐어요 — 다시 묶지 않아요', 'Removed — it will not be grouped again') });
   }
   // 정기 점검 — 추가 { project, steps:[devdone|deploy|devstart], time:"HH:MM", days:[0-6]? } · 고치기 /api/schedules/:sid { on?, time?, days?, steps? } · 지우기 /api/schedules/:sid/delete
   const msc = url.match(/^\/api\/schedules(?:\/(s[0-9a-z]+))?(\/delete)?$/);
@@ -11494,7 +11668,8 @@ function progRoom(st, rooms, qid, sid) {
 }
 function progQueue(st, p, proj, task, title, extra) {
   const qid = 'prg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  st.queue.push(Object.assign({ qid, project: proj.key, task, title: title.slice(0, 80), program: p.pid, createdAt: new Date().toISOString() }, extra || {}));
+  const item = Object.assign({ qid, project: proj.key, task, title: title.slice(0, 80), program: p.pid, createdAt: new Date().toISOString() }, extra || {});
+  if (item.priority) st.queue.unshift(item); else st.queue.push(item);
   p.day.n++;
   writeLog({ action: 'program-queue', pid: p.pid, project: proj.key, qid, title });
   return qid;
@@ -11534,7 +11709,7 @@ function programTick(st, rooms, now) {
     if (p.status === 'planning') {
       if (!p.planQid) {
         if (PRG.dayLeft(p, now, TZ) <= 0 || limitActive()) { p.note = K('오늘 방 한도·Claude 한도 — 풀리면 계획 방을 엶', 'daily/Claude limit — waits'); }
-        else { p.planQid = progQueue(st, p, proj, PRG.planTask(proj, p), K('개발 계획 세우기: ', 'Dev plan: ') + progLabel(p)); p.note = ''; }
+        else { p.planQid = progQueue(st, p, proj, PRG.planTask(proj, p), K('개발 계획 세우기: ', 'Dev plan: ') + progLabel(p), p.first ? { priority: true } : undefined); p.note = ''; }
       } else if (!st.queue.some((q) => q.qid === p.planQid) && !startingQ.has(p.planQid)) {
         const r = progRoom(st, rooms, p.planQid, p.planSid);
         if (r && r.sessionId) p.planSid = r.sessionId;
@@ -12376,7 +12551,7 @@ async function startQueuedNow(next, proj) {
     next = directCarry(Object.assign({}, next, { resumeSessionId: undefined, resumeCwd: undefined, note: undefined, freshFromUntrusted: true }), next.resumeSessionId);
   }
   // 이을 방이 대화가 너무 길어 멈춘 방이면 같은 대화로는 못 잇는다 — 이미 넘김 일이 줄 서 있으면 거기에 합치고, 아니면 이 일을 넘김 글을 붙여 새 방으로
-  if (next.resumeSessionId && (jobTooLong(next.resumeSessionId) || jobAcctOther(next.resumeSessionId))) {   // 다른 계정 대화도 같은 대화로는 못 잇는다
+  if (next.resumeSessionId && (jobTooLong(next.resumeSessionId) || jobAcctOther(next.resumeSessionId) || (loadState().handover || {})[next.resumeSessionId])) {   // 이미 넘긴 방도(멈춘 뒤 작업 상태 글이 바뀌어 위 둘이 false 일 수 있음)   // 다른 계정 대화도 같은 대화로는 못 잇는다
     const sid = next.resumeSessionId;
     const s7 = loadState(); s7.handover = s7.handover || {};
     const h = s7.handover[sid], hq = h && s7.queue.find((q) => q.qid === h.qid);
@@ -12446,6 +12621,7 @@ async function startQueuedNow(next, proj) {
     // 어느 일이 어느 방에서 시작했는지 — 할 일 «묻기» 를 받은 방을 묶음 배정 뒤에도 찾게 (todoReview)
     st2.qStarted = st2.qStarted || {};
     for (const g of gone) st2.qStarted[g] = { id: m[1], at: new Date().toISOString() };
+    WG.started(st2, [next].concat(next.batch || []), m[1]);   // 📊 묶음 일원에 방 번호 (Fable ②)
     { const ks = Object.keys(st2.qStarted); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete st2.qStarted[k]; }
     for (const b of next.batch || []) if (b.fromPending && b.qid !== next.qid) st2.startedPending[proj.key] = Array.from(new Set([...(st2.startedPending[proj.key] || []), b.fromPending]));
     if (next.priority) markPriorityRoom(st2, m[1], 'run');
@@ -12824,6 +13000,7 @@ function queueLaterRooms(rooms, st, now) {
     const s = r.status || {};
     if (r.kind !== 'background' || !r.sessionId || r.project === 'other' || s.code !== 'later' || s.limit || s.deferred || s.todoWait || r.turnOpen) continue;
     if (st.userStopped[r.sessionId] || st.parked[r.sessionId] || st.completed[r.sessionId] || st.queue.some((q) => q.resumeSessionId === r.sessionId)) continue;
+    if ((st.handover || {})[r.sessionId]) continue;   // 새 방으로 넘긴 방(대화가 너무 김·다른 계정) — 같은 대화로 다시 깨우지 않는다(넘김 일이 이어 함)
     if (s.wait === 'fable' && (fwRoom.has(r.id) || fwRoom.has(r.sessionId))) continue;   // Fable 대기 목록에 있으면 fableTick 이
     if (s.wait === 'card' && s.cardGone) {   // 기다리던 할 일 카드가 빠짐 — 빠진 기록 하나에 한 번, 까닭을 붙여 바로 깨운다(하루 3번·한 보고 한 번 규칙과 따로)
       const rec = st.laterResume[r.sessionId] || {};
@@ -13036,7 +13213,7 @@ async function autoResumeTick() {
     const st = loadState(); st.autoResume = st.autoResume || {};
     const now = Date.now();
     for (const r of board.rooms) {
-      if (!r.alive || !r.status || !r.status.acctOther || !r.id || (st.handover || {})[r.sessionId]) continue;
+      if (!r.alive || !r.status || !r.status.acctOther || !r.id) continue;
       const s1 = await stopRoom(r.id, r.cwd);
       writeLog({ action: 'acct-other-stop', id: r.id, name: r.name, project: r.project, ok: s1.ok, err: s1.err });
       if (s1.ok) { r.alive = false; noteStop(st, r.sessionId, 'acct-other'); waitSince.delete(r.id); }
@@ -14167,6 +14344,8 @@ if (require.main === module) {
   setInterval(prodTick, PROD_TICK_MS); setTimeout(prodTick, 5000);   // 운영 배포 시각 — 10분마다 공개 표식
   setTimeout(limitTick, 15000);
   setInterval(queueTick, 10 * 1000);
+  setInterval(() => shellTick().catch(() => {}), 5 * 1000);   // 서버 창 명령 감지 → «했어요» 대신 보냄
+  setInterval(() => workGroupTick().catch((e) => writeLog({ action: 'workgroup-error', err: String(e.message || e).slice(0, 200) })), 60 * 1000);   // 📊 같은 맥락 일 묶기
   setInterval(setupTick, 30 * 1000);   // 처음 설정 방이 끝났는지
   setInterval(fableTick, 60 * 1000);
   setInterval(() => browseAutoDoneTick().catch((e) => writeLog({ action: 'browse-auto-done-error', err: String(e.message || e).slice(0, 200) })), 60 * 1000);   // 🤖 AI 통과 → 완료 처리(설정 켠 때만)
@@ -14207,4 +14386,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
+module.exports = { cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, PRG };
