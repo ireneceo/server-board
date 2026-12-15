@@ -334,3 +334,41 @@ test('선검사 재발 — repeat 2 이상이면 «원인판정» 줄, 1 이하�
   assert.match(board.checkHead({ task: 't', check: { verdict: 'done', evidence: 'e', decided: 'go', repeat: 2, at } }), /할게요.*\n\[재발 3번째\]/s);
   assert.match(board.checkPrompt({ name: 'Demo' }, { task: 't', createdAt: at }, { commits: [], done: [], notes: [], live: [], queued: [] }), /repeat: 일 원문이/);
 });
+
+test('방 질문 + 같은 질문의 작업기록 «답 기다림» 줄 — 한 장만 (제목 줄 «…?» · 본문 겹침 · 방 번호)', () => {
+  const proj = board.loadProjects().find((p) => p.key === 'demo');
+  const projects = board.loadProjects();
+  const sid = 'dddd0001-0000-0000-0000-000000000000', cwd = path.join(sb.root, 'proj');
+  const room = { kind: 'background', id: sid.slice(0, 8), sessionId: sid, cwd, name: '주간 요약 메일 보내는 때', project: 'demo', status: { code: 'waiting' } };
+  const ask = (extra) => Object.assign({ aid: 'aq1', project: 'demo', room: sid.slice(0, 8), sessionId: sid, roomName: room.name, title: '주간 요약 — 월요일 아침으로 옮기기',
+    question: '지난 4주 동안 열어 본 시각을 보니 월요일 오전이 가장 많고 금요일 오후는 거의 없습니다(금요일에 보낸 메일은 대부분 월요일에 열림). 월요일로 옮기면 받는 사람 대부분이 출근 직후에 보게 됩니다. **주간 요약 메일을 월요일 아침에 보낼까요?**',
+    recommend: '월요일 아침 — 열어 보는 때에 맞춤', options: [], createdAt: new Date(Date.now() - 60e3).toISOString() }, extra || {});
+  const stateOf = (lines) => fs.writeFileSync(path.join(proj.dir, proj.stateFile), lines.join('\n'));
+  const cards = (st, rooms) => board.collectAsks(projects, rooms, st).filter((a) => a.project === 'demo' && a.kind !== 'seen');
+  // ① 제목 줄에만 질문 문장 · 방 번호 없음 (실제 사례)
+  stateOf(['### 답 기다림: 주간 요약 — 주간 요약 메일을 월요일 아침에 보낼까요? (주인 «금요일엔 아무도 안 보는 거 아니야?» → 열람 시각 정리 §2: 월요일 오전이 가장 많음)',
+    '- 왜: 금요일 메일은 대부분 월요일에 열림', '- 답이 오면: 보내는 요일 설정 고치고 안내 문구']);
+  assert.equal(board.pendingFromState(proj).find((x) => x.ask).headQ, '주간 요약 메일을 월요일 아침에 보낼까요?');
+  let st = blank(); st.asks = { aq1: ask() };
+  let out = cards(st, [room]);
+  assert.deepEqual(out.map((a) => a.from), ['room'], '방 질문 카드 한 장(권고대로)만');
+  out = cards(st, []);
+  assert.deepEqual(out.map((a) => a.from), ['room'], '방이 목록에 없어도 한 장');
+  // ② 굵은 문장 없이 같은 본문을 작업기록에 옮겨 적음
+  stateOf(['### 답 기다림: 주간 요약 보내는 요일',
+    '- 지난 4주 동안 열어 본 시각을 보니 월요일 오전이 가장 많고 금요일 오후는 거의 없음 · 금요일에 보낸 메일은 대부분 월요일에 열림', '- 월요일로 옮기면 받는 사람 대부분이 출근 직후에 보게 됨']);
+  st = blank(); st.asks = { aq1: ask() };
+  assert.deepEqual(cards(st, []).map((a) => a.from), ['room'], '본문이 겹치면 한 장');
+  // ③ 작업기록 제목에 방 번호 — 그 방이 목록에서 빠져 카드의 방 칸이 비어도
+  stateOf(['### 답 기다림: 전혀 다른 말로 적은 제목 (방 ' + sid.slice(0, 8) + ' · 2026-12-08)']);
+  st = blank(); st.asks = { aq1: ask() };
+  assert.deepEqual(cards(st, []).map((a) => a.from), ['room'], '방 번호가 같으면 한 장');
+  // 다른 질문은 그대로 두 장 — 같은 솔루션이어도
+  stateOf(['### 답 기다림: 내보내기 «표 파일» 형식 — 날짜 칸은 어떤 꼴로 적을까요?', '- 왜: 나라마다 날짜 꼴이 다름']);
+  st = blank(); st.asks = { aq1: ask() };
+  assert.deepEqual(cards(st, [room]).map((a) => a.from).sort(), ['room', 'state'], '다른 질문은 따로');
+  // 방 번호로 가리는 것은 질문 카드만 — 목록에 없는 방의 «직접 할 일» 카드는 다른 질문을 가리지 않는다
+  stateOf(['### 답 기다림: 내보내기 형식 — 날짜 칸은 어떤 꼴로 적을까요? (방 ' + sid.slice(0, 8) + ')']);
+  st = blank(); st.asks = { t1: ask({ aid: 't1', kind: 'todo', title: '외부 계정 만들기', question: '외부 화면 일' }) };
+  assert.ok(cards(st, []).some((a) => a.from === 'state'), '할 일 카드로는 안 가림');
+});

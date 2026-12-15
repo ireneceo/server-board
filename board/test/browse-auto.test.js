@@ -96,11 +96,14 @@ test('자동 시작 → 묻기 막힘 → ⏸ 로 끝나도 셈 · 완료 처리
     for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(shots, i + '.png'), 'x');
     const rooms = [{ sessionId: sid(1), name: '일 1', lastReport: data.rooms.find((x) => x.sessionId === sid(1)).lastReport }, { sessionId: sid(2), name: '일 2', lastReport: data.rooms.find((x) => x.sessionId === sid(2)).lastReport },
       { id: 'abcd0100', sessionId: sid(100), cwd, name: '🤖 AI 자동 테스트 2개', status: { code: 'waiting' }, lastReport: rep, lastReportAt: Date.now() }];
+    board.setTeamForTest({ browseAutoDone: true });   // 설정 «다 통과하면 완료 처리까지» 켬 — 자동 테스트도 완료 처리 대상
     const s2 = board.browseSettle(rooms);
+    board.setTeamForTest({});
     assert.ok(s2, '⏸ 여도 셈');
     assert.equal(s2.browseJobs[k1].result.pass, 1);
     assert.ok(s2.reviewed[k1] && s2.reviewed[k1].ai, '다 통과 → 👀 AI 검수 표시');
-    assert.ok(!s2.browseJobs[k1].result.doneWant, '자동 테스트는 완료 처리 대상 아님');
+    assert.ok(s2.browseJobs[k1].result.doneWant, '설정이 켜져 있으면 자동 테스트도 완료 처리 대상');
+    assert.ok(!s2.browseJobs[k2].result.doneWant, '못 봄 줄이 있으면 완료 처리 안 함');
     assert.equal(s2.browseJobs[k2].result.unseen, 1, '본 것 칸 없는 통과 = 못 봄(A1 그대로)');
     assert.deepEqual(s2.browseJobs[k2].result.human, [{ url: 'https://dev.demo.test/p2', what: '휴대폰에서 보기' }]);
     const nq = s2.queue.filter((x) => x.resumeSessionId === sid(100));
@@ -131,5 +134,15 @@ test('자동 시작 → 묻기 막힘 → ⏸ 로 끝나도 셈 · 완료 처리
     s5 = board.loadState();
     assert.ok(!s5.queue.some((q) => q.qid === 'autoq1') && !s5.browseJobs.zzz, '사람 일 오면 자동 묶음을 물림');
     assert.ok(s5.queue.some((q) => q.qid === 'hum2'));
+    s5 = board.loadState();
+    s5.queue = [{ qid: 'hum3', project: 'demo', task: '사람', createdAt: new Date().toISOString() }];
+    s5.qStarted = s5.qStarted || {}; s5.qStarted.autoq2 = { id: 'abcd0200', at: new Date(Date.now() - 120000).toISOString() };
+    s5.browseJobs.yy1 = { qid: 'autoq2', project: 'demo', kind: 'check', autoRun: true, at: new Date().toISOString(), n: 1, b: 1, result: { pass: 0, problem: 0, unseen: 1, of: 1, room: 'abcd0200', noAuto: ['not-all-pass'] } };
+    s5.browseJobs.yy2 = { qid: 'autoq2', project: 'demo', kind: 'check', autoRun: true, at: new Date().toISOString(), n: 1, b: 2 };
+    board.saveState(s5);
+    const d6 = { rooms: [{ id: 'abcd0200', sessionId: sid(200), cwd, project: 'demo', name: '🤖 AI 자동 테스트 2개', status: { code: 'working' } }] };
+    await board.browseAutoTick(d6, projects, Date.now());
+    s5 = board.loadState();
+    assert.ok(!s5.browseJobs.yy1 && !s5.browseJobs.yy2, '양보한 방의 중간 결과는 버리고 둘 다 후보로');
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); delete process.env.FAKE_AGENTS; board.resetAgentsCache(); }
 });
