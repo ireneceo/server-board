@@ -34,6 +34,10 @@ function makeSandbox({ lang = 'ko', config = {}, projects } = {}) {
     { key: 'demo', name: 'Demo', dir: path.join(root, 'proj'), stateFile: 'session-state.md' },
   ]));
   fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  // 🤖 브라우저 도구 — 시험이 bin/browse 가짜를 쓰면 «준비됨» 으로 보이게 playwright-core·크롬 자리만 만들어 둠(가짜 없으면 그대로 꺼짐)
+  fs.mkdirSync(path.join(root, 'tools', 'browse', 'node_modules', 'playwright-core'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'tools', 'browse', 'node_modules', 'playwright-core', 'package.json'), '{}');
+  fs.mkdirSync(path.join(home, '.cache', 'ms-playwright', 'chromium-0'), { recursive: true });
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [path.join(root, 'proj')]: { hasTrustDialogAccepted: true } } }));
   const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
   process.once('exit', () => { try { cleanup(); } catch (_) {} });   // 시험 파일이 cleanup 을 안 불러도 /tmp/board-test-* 가 남지 않게

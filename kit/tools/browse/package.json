@@ -1,0 +1,6 @@
+{
+  "name": "board-browse",
+  "private": true,
+  "description": "headless browser helper for AI sessions (bin/browse)",
+  "dependencies": { "playwright-core": "1.59.1" }
+}

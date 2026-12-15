@@ -1494,7 +1494,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         <br>· <b>__OWNER__ 님이 중지</b>(«■ 중지») · <b>자동 점검이 세움</b> — 저절로 안 깨움 → 👉 «▶ 재개»/«✕ 삭제». 점검·배포 방이면 다음 같은 점검이 끝날 때 저절로 정리.
         <br>· <b>허락 창에서 멈춤 · 비켜 세움</b> — 같은 일을 다른 방·터미널에서 끝내면 저절로 완료 목록으로.
         <br>· <b>일시정지로 멈춤</b> — 일시정지가 풀리면 저절로 이어서.
-        <br>· <b>🕓 로 멈춘 방</b>(«조건 대기» 칸): <b>운영 배포 기다림</b> = 배포되면 저절로 · <b>MM-DD 까지 기다림</b> = 그날 저절로 다시 확인(그 전엔 안 깨움) · <b>__OWNER__ 님 행동 기다림</b> = 적힌 일을 하면 이어서 · <b>조건 기다림·다른 일 끝나길 기다림</b> = 6시간마다 저절로 다시 확인. 차례에 들어가면 «⏭ 다음 차례» 로 바뀝니다.
+        <br>· <b>🕓 로 멈춘 방</b>(«조건 대기» 칸): <b>운영 배포 기다림</b> = 배포되면 저절로 · <b>MM-DD 까지 기다림</b> = 방이 🕓 보고에 그 날짜를 적은 것(상황판이 정한 게 아님) — 그날 저절로 다시 확인(그 전엔 안 깨움) · 미룰 까닭이 없으면 «▶ 지금 하기» · <b>__OWNER__ 님 행동 기다림</b> = 적힌 일을 하면 이어서 · <b>조건 기다림·다른 일 끝나길 기다림</b> = 6시간마다 저절로 다시 확인. 차례에 들어가면 «⏭ 다음 차례» 로 바뀝니다.
         <br>대화가 너무 길어 멈춘 방은 같은 솔루션 새 방으로 넘겨 이어서 합니다(앞 방은 완료 목록으로).</li>
       <li>이 화면을 닫아도 작업방은 서버에서 계속 일합니다.</li>
       <li><b>인증 앱 숫자가 계속 안 맞는 사람(예비 코드도 없음):</b> 로그인 화면이 순서를 알려 줘요 — 휴대폰 날짜·시간 <b>«자동»</b> · 앱에서 이 서버 이름(«Server Board · 서버 이름») 줄 숫자인지 · 예비 코드. 팀원이면 «⚙ 팀·권한» 그 줄 ④ 에 «인증 앱 숫자 N번 틀림» 과, 시계 탓이면 «휴대폰 시계가 약 N분 빨라요/느려요» 가 보여요(로그인 화면에는 안 나옴) — 그 사람에게 «자동» 을 켜라고 하면 끝. 셋 다 안 되면 — <b>팀원</b>: «⚙ 팀·권한» 그 사람 줄 ③ <b>«새 안내문 만들기»</b> → 링크를 열면 비밀번호·인증 앱을 처음부터 다시 등록(예비 코드 필요 없음 · 앱의 옛 줄은 지우게) <b>최종 컨펌자 본인</b>: 서버 터미널(사람이 친 창)에서 <code>dev recover</code> → 10분짜리 링크로 다시 정함(그동안 모두 로그인 막힘).</li>
@@ -5434,7 +5434,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function NOTDONE_DRAFT() { return K('안 됐어요 — ', 'Did not work — '); }
   function sendDone(a, r, k, b) { sendAnswer(a, r, k, b, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»')); }
-  function sendRec(a, r, k, b) { sendAnswer(a, r, k, b, K('권고대로 진행해 줘. (권고: ', 'Go ahead as recommended. (Recommendation: ') + a.recommend + ')', false, false, K('✓ 권고대로 보냄', '✓ Sent «as recommended»')); }
+  function sendRec(a, r, k, b) {
+    if (!r && /^\s*(할 것 없음|Nothing to do)/.test(a.recommend || '')) {
+      sentAsk[k] = { t: Date.now(), a: a, pos: 0, label: K('✓ 확인함', '✓ Noted') }; askOpen[k] = false; renderAgain(); setTimeout(renderAgain, SENT_SHOW_MS + 50);
+      return post('/api/asks/answered', { aid: a.aid || undefined, project: a.project }).catch(function () {}).then(function () { lastSig = ''; load(); toast(K('확인했어요 — 상황판이 이어서 해요', 'Noted — the board carries on')); });
+    }
+    sendAnswer(a, r, k, b, K('권고대로 진행해 줘. (권고: ', 'Go ahead as recommended. (Recommendation: ') + a.recommend + ')', false, false, K('✓ 권고대로 보냄', '✓ Sent «as recommended»')); }
   // 맨 위 카드의 답 칸으로 가서 열기 — 작업방 줄의 «답하기» 도 같은 칸·같은 쓰던 글(두 곳에 답 칸을 띄우지 않음)
   //   카드가 접힌 칸에 있으면 펼침 · 팀 거르기 등으로 카드가 안 보이면 방을 펼친다(눌렀는데 아무 일 없지 않게)
   function jumpAsk(r, k, o) {
@@ -8184,6 +8189,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (sv) sumRow(K('서비스', 'Services'), [], sv);
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
+        else if (OWN_NOW && data.browseSetup) { var aiS = sumRow(K('AI 테스트', 'AI test'), []); aiS.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;'; var aiT = el('span', 'muted', '⚪ ' + data.browseSetup.text); aiS.appendChild(aiT); aiS.appendChild(copyBtn(K('명령 복사', 'Copy command'), data.browseSetup.cmd)); aiS.title = K('서버 창(터미널)에 붙여 넣기 — 끝나면 1분 안에 «앞으로 끝나는 일 저절로 AI 테스트»·«다 통과하면 완료 처리까지» 체크가 나와요\n', 'Paste in a server terminal — within a minute the «auto AI test» and «mark done when all pass» checkboxes appear\n') + data.browseSetup.cmd; }
         dv.appendChild(sum);
         if (p.paused) dv.appendChild(el('span', null, K('⏸ 작업 일시정지 중', '⏸ Work paused') + (p.pausedAll ? K('(모든 솔루션)', ' (all projects)') : '') + (p.parkedCount ? (EN ? ' · ' + p.parkedCount + ' session(s) saved and stopped' : ' · 저장하고 멈춘 방 ' + p.parkedCount + '개') : '')));
         if (!p.noDevDone) {
@@ -8212,10 +8218,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           // 솔루션 카드 안 버튼이라 솔루션 이름은 빼고 «운영 배포» 만
           var dsLabel = !ds ? K('운영 배포', 'Deploy to production')
             : ds.pending && ds.mem ? K('운영 배포 · 메모리 기다림 · ' + dsMin + '분째 (' + (ds.mem.avail / 1024).toFixed(1) + '/' + (ds.mem.need / 1024).toFixed(1) + 'GB)', 'Deploy · waiting for memory · ' + dsMin + ' min (' + (ds.mem.avail / 1024).toFixed(1) + '/' + (ds.mem.need / 1024).toFixed(1) + 'GB)')
+            : ds.pending && ds.waitOther ? K('운영 배포 · ' + ds.waitOther + ' 배포 끝나기 기다림 · ' + dsMin + '분째', 'Deploy · waiting for the ' + ds.waitOther + ' deploy · ' + dsMin + ' min')
             : ds.pending ? K('운영 배포 · 시작 직전 · ' + dsMin + '분째', 'Deploy · about to start · ' + dsMin + ' min')
             : ds.runner && ds.phase === 'run' ? K('배포 중(상황판 실행) · ' + dsMin + '분째', 'Deploying (board) · ' + dsMin + ' min')
             : ds.runner && ds.phase === 'fail' ? K('운영 배포 · ✗ ', 'Deploy to production · ✗ ') + (ds.result === 'unknown' ? K('결과 모름 ', 'unknown ') : K('실패 ', 'failed ')) + hm(ds.at) + (ds.fix && ds.fix.auto ? (ds.fix.auto.noticeAt ? K(' → 5분 예고 · 자동 다시 배포', ' → auto redeploy in 5 min') : ds.fix.auto.kind === 'retry' ? K(' → 잠깐 뒤 자동 다시 배포', ' → auto redeploy shortly') : ds.fix.state === 'working' ? K(' → 고치는 중 · 고치면 자동 다시 배포', ' → fixing · then auto redeploy') : K(' → 고치면 자동 다시 배포', ' → auto redeploy after the fix')) + ' ' + ds.fix.auto.n + '/' + ds.fix.auto.max
               : ds.fixed ? K(' → 원인 고침 · 다시 배포', ' → cause fixed · deploy again') : ds.fix && ds.fix.state === 'working' ? K(' → 고치는 중', ' → fixing') : ds.fix && ds.fix.state === 'queued' ? K(' → 고치기 대기', ' → fix queued') : ds.fix && ds.fix.state === 'ask' ? K(' → 고치는 방 답 기다림', ' → fix waits for you') : '')
+            : dsB && dsB.why === 'deployElsewhere' ? dsWhat + K(' · ' + (dsB.other ? dsB.other + ' 배포' : '다른 솔루션 배포') + ' 끝나면 저절로 시작 · ' + dsMin + '분째', ' · starts when the ' + (dsB.other || 'other') + ' deploy finishes · ' + dsMin + ' min')
             : dsB ? '✗ ' + dsWhat + K(' 못 시작 — ', ' not started — ') + (BLOCK_WORD[dsB.why] || dsB.why) + K(' · ' + dsMin + '분째', ' · ' + dsMin + ' min')
             : ds.phase === 'skip' ? K('운영 배포 · ✗ 정기 점검 건너뜀 ', 'Deploy to production · ✗ check skipped ') + hm(ds.at) + ' (' + (BLOCK_WORD[ds.why] || ds.why) + ')'
             : ds.phase === 'prep' ? dsWhat + K(' 준비 중 · ' + dsMin + '분째', ' preparing · ' + dsMin + ' min')

@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// browse — 작업방이 서버 크롬(머리 없음)으로 화면을 직접 열어 보는 공용 도구
+//   설계: BROWSE_PLAN.md(원본 서버) · 다른 서버 준비: bash kit/browse-install.sh(playwright-core + 머리 없는 크롬)
+//
+//   browse shot <주소> [--project <키>] [--as <역할> [--scope "ws=6 store=2"]] [--mobile] [--dark] [--out 사진.png] [--wait <ms>]
+//     → 한 줄 JSON: 최종 주소·HTTP·제목·화면 오류·콘솔 오류·실패 요청·가로 넘침·본문 앞부분·사진 경로
+//   browse run <스크립트.js> [인자…]
+//     스크립트: module.exports = async ({ page, context, login, shot, check, log, args }) => { … }
+//       login(project, as, scope, next)  시험 역할로 로그인된 채 next 열기(개발 주소만 · 상황판 /api/browse-login)
+//       shot(이름)                        사진 찍기 → 경로
+//       check()                           지금 화면의 오류·가로 넘침·본문 앞부분
+//
+//   --mobile 은 크롬이 아이폰 흉내(사파리 아님) — 결과 mobileNote · 보고에 «사파리 아님» 을 적는다.
+//   늘 메모리 자리표 안에서 돈다(스스로 «mem-slot run browse 900 --» 로 다시 실행). 페이지 기다림 45초 · 전체 10분에서 끊음.
+//   운영 주소에서 로그인·입력은 하지 말 것 — 이 도구는 개발 주소 시험 역할 로그인만 줌.
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const { spawnSync } = require('child_process');
+
+const HOME = process.env.HOME || require('os').homedir();
+const ROOT = path.resolve(__dirname, '..');   // 도구 폴더(원본 서버 = 저장소 맨 위 · 공개판 설치본 = kit/) — tools/browse·bin/mem-slot 이 여기 옆
+const BASE = [ROOT, path.resolve(ROOT, '..')].find((d) => fs.existsSync(path.join(d, 'board', 'server.js'))) || ROOT;
+const PORT = (() => { try { return Number(JSON.parse(fs.readFileSync(path.join(BASE, 'board', 'config.json'), 'utf8')).port) || 8800; } catch (_) { return 8800; } })();
+const BOARD = (process.env.BOARD_URL || 'http://127.0.0.1:' + PORT).replace(/\/+$/, '');
+const ORIGIN = process.env.BOARD_ORIGIN || 'http://localhost:' + PORT;
+const SLOT_MB = 900;
+// --mobile 은 크롬이 아이폰 크기·이름을 흉내 낸 것 — 사파리 엔진이 아니다. 보고에 그대로 적게 결과에 붙임
+const MOBILE_NOTE = '크롬이 아이폰 흉내(사파리 아님) — 사파리 전용 문제(키보드·확대·날짜 고르기 등)는 실기기·맥 크롬 확인으로';
+
+function usage(code) {
+  process.stderr.write(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n') + '\n');
+  process.exit(code);
+}
+
+// ① 메모리 자리표 — 자리 없이 크롬을 띄우지 않는다
+if (!process.env.BROWSE_IN_SLOT && !process.env.BROWSE_NO_SLOT) {
+  const ms = [path.join(ROOT, 'bin', 'mem-slot'), path.join(HOME, 'bin', 'mem-slot')].find((f) => fs.existsSync(f));
+  if (ms) {
+    const r = spawnSync(ms, ['run', 'browse', String(SLOT_MB), '--', 'env', 'BROWSE_IN_SLOT=1', process.execPath, __filename, ...process.argv.slice(2)], { stdio: 'inherit' });
+    process.exit(r.status == null ? 1 : r.status);
+  }
+}
+
+function loadPw() {
+  const tries = [path.join(ROOT, 'tools', 'browse', 'node_modules', 'playwright-core'), 'playwright-core'];
+  for (const t of tries) { try { return require(t); } catch (_) {} }
+  console.error('playwright-core 가 없어요 — cd ' + path.join(ROOT, 'tools', 'browse') + ' && npm install');
+  process.exit(3);
+}
+
+function parse(argv) {
+  const o = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--mobile' || a === '--dark') o[a.slice(2)] = true;
+    else if (/^--(project|as|scope|out|wait)$/.test(a)) o[a.slice(2)] = argv[++i];
+    else o._.push(a);
+  }
+  return o;
+}
+
+async function boardLogin(project, as, scope, next) {
+  const r = await fetch(BOARD + '/api/browse-login', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ORIGIN }, body: JSON.stringify({ project, as, scope: scope || '', next: next || '/' }) });
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  if (!r.ok || !j.url) throw new Error('시험 역할 로그인 실패(' + r.status + '): ' + (j.message || '알 수 없음'));
+  return j;
+}
+
+function projectFor(url) {
+  try {
+    const u = new URL(url);
+    const ps = JSON.parse(fs.readFileSync(path.join(BASE, 'projects.json'), 'utf8'));
+    const list = Array.isArray(ps) ? ps : ps.projects || [];
+    const p = list.find((x) => { try { return x.devUrl && new URL(x.devUrl).origin === u.origin; } catch (_) { return false; } });
+    return p ? p.key : null;
+  } catch (_) { return null; }
+}
+
+async function main() {
+  const o = parse(process.argv.slice(2));
+  const cmd = o._.shift();
+  if (!cmd || cmd === '-h' || cmd === '--help') usage(cmd ? 0 : 2);
+  if (cmd !== 'shot' && cmd !== 'run') usage(2);
+  const { chromium } = loadPw();
+  const shotsDir = process.env.BROWSE_SHOTS || path.join(process.env.CLAUDE_JOB_DIR || path.join(HOME, '.cache', 'browse'), 'shots');
+  fs.mkdirSync(shotsDir, { recursive: true });
+
+  // 정식 크롬의 머리 없는 판(channel chromium) — 가벼운 headless_shell 보다 실제 크롬에 가깝다. 없으면 예전 판으로
+  const launchOpt = { headless: true, args: ['--disable-dev-shm-usage', '--no-first-run'] };
+  const browser = await chromium.launch(Object.assign({ channel: 'chromium' }, launchOpt)).catch(() => chromium.launch(launchOpt));
+  const killer = setTimeout(() => { console.error('10분이 넘어 끊었어요'); browser.close().finally(() => process.exit(4)); }, 600000);
+  const context = await browser.newContext(Object.assign(
+    o.mobile ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' } : { viewport: { width: 1280, height: 800 } },
+    { colorScheme: o.dark ? 'dark' : 'light', locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: false }));
+  context.setDefaultTimeout(45000); context.setDefaultNavigationTimeout(45000);
+  const page = await context.newPage();
+  const errs = { console: [], page: [], failed: [] };
+  page.on('console', (m) => { if (m.type() === 'error' && errs.console.length < 30) errs.console.push(m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => { if (errs.page.length < 30) errs.page.push(String(e && e.message || e).slice(0, 300)); });
+  page.on('requestfailed', (q) => { if (errs.failed.length < 30) errs.failed.push(q.method() + ' ' + q.url().slice(0, 200) + ' — ' + ((q.failure() || {}).errorText || '')); });
+  page.on('response', (s) => { if (s.status() >= 400 && errs.failed.length < 30 && s.request().resourceType() !== 'document') errs.failed.push(s.status() + ' ' + s.url().slice(0, 200)); });
+
+  let n = 0;
+  const shot = async (name) => {
+    const f = path.isAbsolute(name || '') ? name : path.join(shotsDir, String(name || ('shot-' + (++n))).replace(/[^\w.\-가-힣]/g, '_').replace(/(\.png)?$/, '.png'));
+    await page.screenshot({ path: f, fullPage: true }).catch(() => page.screenshot({ path: f }));
+    return f;
+  };
+  const check = async () => {
+    const info = await page.evaluate(() => ({
+      title: document.title,
+      overflowX: Math.max(0, document.documentElement.scrollWidth - Math.min(window.innerWidth, document.documentElement.clientWidth, (window.visualViewport && window.visualViewport.width * window.visualViewport.scale) || 1e9)),
+      text: (document.body && document.body.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 600),
+    })).catch((e) => ({ title: '', overflowX: 0, text: '', evalError: String(e.message || e) }));
+    return Object.assign({ url: page.url() }, info, { consoleErrors: errs.console.slice(), pageErrors: errs.page.slice(), failedRequests: errs.failed.slice() });
+  };
+  // 시험 역할로 로그인한 뒤에는 그 개발 주소 밖으로 화면을 옮기지 않는다(다른 곳으로 넘어가면 끊음 · Fable ④) — 그림·글꼴 같은 딸린 파일은 그대로
+  let lockOrigin = process.env.BROWSE_TEST_LOCK || null;   // 시험용 — 잠금만 미리 켬(로그인 없음)
+  await context.route('**/*', (rt) => {
+    const q = rt.request();
+    if (lockOrigin && q.isNavigationRequest() && q.frame() === page.mainFrame()) { let o = ''; try { o = new URL(q.url()).origin; } catch (_) {} if (o !== lockOrigin) { errs.failed.push('막음(로그인한 사이트 밖으로 이동): ' + q.url().slice(0, 200)); return rt.abort('blockedbyclient'); } }
+    return rt.continue();
+  });
+  page.on('filechooser', () => errs.failed.push('파일 고르기 창은 열지 않음'));
+  // 서버가 넘겨준 이동(redirect)·스크립트 이동은 위 요청 검사를 지나갈 수 있어, 이동한 뒤에도 한 번 더 본다 — 밖이면 빈 화면으로 되돌리고 실행을 실패로 (Fable 완료 검증 ⑤)
+  let escaped = null;
+  page.on('framenavigated', (f) => {
+    if (!lockOrigin || f !== page.mainFrame()) return;
+    let o = ''; try { o = new URL(f.url()).origin; } catch (_) {}
+    if (o && o !== 'null' && o !== lockOrigin && !/^about:/.test(f.url())) { escaped = f.url().slice(0, 200); errs.failed.push('막음(로그인한 사이트 밖으로 넘어감): ' + escaped); page.goto('about:blank').catch(() => {}); }
+  });
+  // 새 창·팝업은 열지 않음(로그인된 채 다른 곳으로 가지 않게)
+  context.on('page', (p) => { if (p !== page) { errs.failed.push('새 창은 닫음: ' + (p.url() || '').slice(0, 200)); p.close().catch(() => {}); } });
+  const login = async (project, as, scope, next) => { if (lockOrigin) throw new Error('한 번 실행에 시험 역할 로그인은 한 번만 — 다른 역할은 browse 를 따로 실행'); const j = await boardLogin(project, as, scope, next); lockOrigin = j.origin; const u = j.url; await page.goto(u, { waitUntil: 'domcontentloaded' }); await page.waitForURL((x) => !/\/dev-login/.test(x.pathname), { timeout: 20000 }).catch(() => {}); await page.waitForLoadState('networkidle').catch(() => {}); return page.url(); };
+  const log = (...a) => console.log(...a);
+
+  let code = 0;
+  try {
+    if (cmd === 'shot') {
+      const url = o._[0]; if (!url) usage(2);
+      let status = null;
+      if (o.as) {
+        const pr = o.project || projectFor(url);
+        if (!pr) throw new Error('이 주소의 솔루션을 모르겠어요 — --project <키> 를 붙여 주세요');
+        const u = new URL(url);
+        await login(pr, o.as, o.scope, u.pathname + u.search + u.hash);
+      } else {
+        const r = await page.goto(url, { waitUntil: 'domcontentloaded' });
+        status = r ? r.status() : null;
+        await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+      }
+      if (o.wait) await page.waitForTimeout(Math.min(30000, Number(o.wait) || 0));
+      const out = await shot(o.out || ((o.mobile ? 'm-' : 'd-') + new URL(url).pathname.replace(/\//g, '_').slice(0, 60) + '-' + Date.now().toString(36)));
+      console.log(JSON.stringify(Object.assign({ status, as: o.as || undefined, mobile: !!o.mobile }, o.mobile ? { mobileNote: MOBILE_NOTE } : {}, await check(), { shot: out }), null, 1));
+    } else {
+      const f = o._.shift(); if (!f) usage(2);
+      const fn = require(path.resolve(f));
+      const ret = await (typeof fn === 'function' ? fn : fn.default)({ page, context, browser, login, shot, check, log, args: o._ });
+      if (ret !== undefined) console.log(typeof ret === 'string' ? ret : JSON.stringify(ret, null, 1));
+    }
+    if (escaped) throw new Error('로그인한 개발 주소 밖으로 넘어가서 멈췄어요: ' + escaped);
+  } catch (e) {
+    console.error('browse 오류: ' + (e && e.message || e));
+    try { console.error('그때 화면: ' + await shot('error-' + Date.now().toString(36))); } catch (_) {}
+    code = 1;
+  } finally {
+    clearTimeout(killer);
+    await browser.close().catch(() => {});
+  }
+  process.exit(code);
+}
+main();

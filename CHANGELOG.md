@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.6.68] - 2026-12-15
+
+- **AI screen test now ships to every server** — the browser tool behind «🤖 AI test», «auto AI test new finished tasks» and «mark done when all pass» was only on the original server, so other boards hid the whole row. It is now in the package (`kit/bin/browse`, finds the board port and projects by itself). Run `bash kit/browse-install.sh` once (playwright-core + headless Chrome, ~300MB, no sudo; if Chrome cannot start it lists the missing libraries and the one sudo command for apt or dnf). Until then the project card shows «AI test ⚪ not set up» with a copy button instead of nothing.
+- **Deploy pressed while another project is deploying now waits instead of being refused** — pressing «Deploy» while another project's deploy holds the server-wide deploy lock used to stop with a one-off alert and drop the press. Now it is accepted: the button shows «waiting for the <project> deploy» and the deploy starts by itself when that one finishes (also when the prep session finishes first). Deploys without a prep session are now seen as «deploying» for their whole run, not just the first 2 minutes.
+- **A failed deploy gets fixed first** — when a deploy fails its pre-deploy check, «Fix deploy failure» now starts before the sessions the deploy had paused (they used to slip in ahead of it the moment the pause lifted, so the fix and the automatic redeploy waited hours) · «As recommended» on a deploy-failure card that says «Nothing to do» just clears the card instead of queuing a second copy of the same fix · the fix also starts right away like «Run now», without waiting for another session in that project to finish.
+- **«Waiting until MM-DD» now says who set the date** — the date on a session waiting for later comes from that session's own 🕓 report; the board now says so in the waiting note and in the help text, so it no longer looks like the board postponed the work by itself.
+
 ## [0.6.67] - 2026-12-15
 
 - **Command cards update as soon as you run them** — a to-do or session question with commands now leaves the list by itself once every command line has run after it was posted: in the session input («!»), or in a server window when the new shell hook is on (`kit/templates/cmdlog-hook.sh`, added with the terminal menu — it records only time, exit code and a hash of each command's first 40 characters, never the text; off: `touch ~/.dev-cmdlog-off`). The board then sends «Done» to the session for you (to-dos with a follow-up included). A run that exits with an error is shown on the card instead («ran but failed, code N») and goes through when you run it again cleanly. Fixed: to-do commands posted without «!» were shown as «paste into the session with !» but never counted when you did.

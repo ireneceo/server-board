@@ -328,4 +328,4 @@ function summary(proj) {
     last: (st.deployRuns || {})[proj.key] || null, lastDry: (st.deployDry || {})[proj.key] || null,
     holds: Object.values((st.deployHold || {})[proj.key] || {}), scheduledReady: !!((st.deployScriptHash || {})[proj.key]) };
 }
-module.exports = { MEM_WAIT_MS, init, conf, confProblems, check, start, recover, ack, approve, hold, unhold, summary, scriptsHash, readLock, failCause, tailOf, ALLOWED_ARGS, _running: running };
+module.exports = { MEM_WAIT_MS, init, conf, confProblems, check, start, recover, ack, approve, hold, unhold, summary, scriptsHash, readLock, lockAlive, failCause, tailOf, ALLOWED_ARGS, _running: running };
