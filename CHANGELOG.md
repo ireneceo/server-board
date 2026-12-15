@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.6.64] - 2026-12-15
+
+- **Login guide shows one command** — «How to switch account» and the reconnect «Do it in a terminal» steps no longer list `claude auth login` and `claude auth login --console` side by side. Pick «Subscription (Pro · Max · Team)» or «API key (usage billing)» first (starts on the current login's kind) and only that line is shown to copy.
+
+- **Inquiry cards show real progress, and end-to-end auto picks up lines handled elsewhere** — a card no longer stays «Needs development» after the fix: the badge shows «Dev queue #n» / «Fixing» / «Fixed · awaiting deploy» / «Approved · not picked up», and the «Nothing to do» line says what is done (fix, customer told) and what happens next by itself (completion reply after the next deploy). With «end to end» on, an approved line that no session took is queued, and a line already fixed is registered so the completion reply follows the next deploy — also before the project has its read script (the box warns about the missing script).
+
+- **Inquiries list refreshes itself every 20 minutes** — projects with `inquiryRefresh` in projects.json (read-only query file + the project's own build/post script) no longer wait for the scheduled «Fetch inquiries» step: the board reads production (read only, no AI session), rebuilds the list with the project's own rules, keeps each line's summary, verdict and draft from the last list while its state is unchanged, marks new ones «New … — not summarised yet», and posts only when something was added, closed or changed (same checks as a manual post). Three failed reads in a row mark «could not check» and keep the previous list. The box shows «Auto list check every 20 min — last …».
+
+- **Claude Code usage on the board** — the «AI connection» tile shows how much Claude Code was used (last 5 hours · today) and a «Usage» panel with the last 5 hours / today / 7 days by solution and model, counted from the conversation logs on this server (numbers only). The official «% left» (5-hour and weekly, same as `/usage`) appears there too when `usageOfficial: true` is set in `board/config.json`; while a limit is hit the panel shows when it resets. Accounts for which Anthropic returns only the weekly limit show just «week n% left» (with a note that the 5-hour number is not provided) instead of nothing. Owner only.
+
 ## [0.6.63] - 2026-12-15
 
 - **No more empty «could not read the question» cards** — a session started on another Claude account, woken on the current sign-in, stops on Claude's «This session belongs to another account» dialog. The board used to post it as a question with only «Reply». Now it recognises that dialog, stops the session and continues the work in a new session by itself (the card is removed). Any other dialog the board cannot read is set aside without a card; only if it stops on it again does one card appear with the exact `claude attach` command to open it.

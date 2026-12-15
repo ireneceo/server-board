@@ -103,9 +103,24 @@
   .statline .lim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-weight: 400; }
   .statline .lim-sub { font-size: 12px; opacity: .85; flex: 1 1 220px; min-width: 0; }
   .statline .lim-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+  .use-panel .lim-btn.on { background: var(--text, #222); color: var(--panel, #fff); border-color: transparent; }
   .statline .lim-btn:disabled { opacity: .5; cursor: default; }
   .statline .st > .lim-btn, .statline .st .ai-btns { margin-top: 8px; }   /* 단추가 위 글·옆 단추에 들러붙지 않게 */
   .statline .st .ai-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .statline .use-panel { grid-column: 1 / -1; margin: 12px 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; }
+  .use-panel .use-win { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+  .use-panel .use-w { min-width: 0; }
+  .use-panel .use-w b { display: block; font-size: 15px; }
+  .use-panel table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+  .use-panel th, .use-panel td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .use-panel th:first-child, .use-panel td:first-child { text-align: left; white-space: normal; }
+  .use-panel .use-note { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.5; }
+  .use-panel .use-left { margin-top: 6px; }
+  .use-panel .use-left .bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 4px; max-width: 360px; }
+  .use-panel .use-left .bar i { display: block; height: 100%; background: var(--green); }
+  .use-panel .use-left.warn .bar i { background: var(--amber); } .use-panel .use-left.bad .bar i { background: var(--red); }
+  .use-scroll { overflow-x: auto; }
+  @media (max-width: 760px) { .statline .use-panel { margin: 12px 0 0; padding: 12px; } .use-panel .use-win { grid-template-columns: 1fr; } }
   .statline .acct-panel { grid-column: 1 / -1; margin: 12px 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; }
   .acct-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
   .acct-sub, .acct-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -124,7 +139,8 @@
   .acct-in { flex: 1 1 200px; min-width: 0; max-width: 420px; }
   .acct-cmd { display: flex; gap: 8px; align-items: center; margin-top: 6px; } .acct-cmd.ind { padding-left: 28px; }
   .acct-cmd code { flex: 1 1 auto; min-width: 0; max-width: 520px; overflow-x: auto; white-space: pre; padding: 6px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
-  @media (max-width: 760px) { .acct-cmd.ind { padding-left: 0; } }
+  .acct-pick.ind { padding-left: 28px; } .acct-pick .acct-seg { margin-top: 6px; } .acct-pick .acct-meta { margin-top: 4px; }
+  @media (max-width: 760px) { .acct-cmd.ind, .acct-pick.ind { padding-left: 0; } }
   .acct-seg { display: inline-flex; flex-wrap: wrap; margin-top: 10px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
   .acct-seg .seg { font: inherit; font-size: 13px; padding: 7px 12px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
   .acct-seg .seg + .seg { border-left: 1px solid var(--line); }
@@ -2867,6 +2883,35 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, old); else old();
   }
+  // 로그인 명령 — 계정 종류(구독 / API 키)를 먼저 고르면 붙여 넣을 줄은 하나만
+  //   처음 고른 값은 지금 로그인 방식을 따름 · 고르면 다시 그리지 않고 그 자리에서 명령만 바꿈(열린 «터미널에서 하기» 가 접히지 않게)
+  var loginKind = '';
+  function loginCmd() { return loginKind === 'api' ? 'claude auth login --console' : 'claude auth login'; }
+  function loginPicker(ai, codeStyle) {
+    if (!loginKind) loginKind = ai && ai.method && /api|console/i.test(ai.method) ? 'api' : 'sub';
+    var wrap = el('div', 'acct-pick ind');
+    var seg = el('div', 'acct-seg'), hint = el('div', 'acct-meta');
+    var line = el('div', 'acct-cmd'), code = el('code', null, loginCmd());
+    if (codeStyle) { line.style.cssText = 'margin-top:6px;display:flex;gap:8px;align-items:center;'; code.style.cssText = codeStyle; }
+    var kinds = [['sub', K('구독(Pro·Max·Team)', 'Subscription (Pro · Max · Team)')], ['api', K('API 키(사용량 과금)', 'API key (usage billing)')]];
+    var btns = [];
+    var show = function () {
+      btns.forEach(function (b) { b.className = 'seg' + (b._k === loginKind ? ' on' : ''); });
+      code.textContent = loginCmd();
+      hint.textContent = loginKind === 'api' ? K('Anthropic Console(console.anthropic.com)에서 쓴 만큼 내는 계정 — 지출 한도를 걸어 두세요', 'An Anthropic Console account billed per use — set a spend limit')
+        : K('claude.ai 를 Pro·Max·Team 으로 쓰는 계정 — 잘 모르겠으면 이쪽', 'An account using claude.ai on Pro · Max · Team — pick this if unsure');
+    };
+    kinds.forEach(function (k) {
+      var b = el('button', 'seg', k[1]); b.type = 'button'; b._k = k[0];
+      b.onclick = function (ev) { ev.preventDefault(); loginKind = k[0]; show(); };
+      btns.push(b); seg.appendChild(b);
+    });
+    var cb = copyBtn(K('복사', 'Copy'), loginCmd); cb.style.flex = 'none';
+    line.appendChild(code); line.appendChild(cb);
+    wrap.appendChild(seg); wrap.appendChild(hint); wrap.appendChild(line);
+    show();
+    return wrap;
+  }
   function copyBtn(label, text) {
     var b = el('button', 'btn', label);
     b.style.cssText = 'font-size:13px;padding:6px 12px;flex:none;white-space:nowrap;';   // 긴 명령 옆에서 «C o p y» 세로로 눌리지 않게
@@ -3176,6 +3221,78 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   // ── AI 계정 칸
   //   한 칸에서: 계정 목록(사용 중 표시 · 바꾸기 · 빼기) → 새 계정 넣기(구독/API · 이름 칸 · 등록한 뒤) → 로그인 ①② 단계 · 결과는 칸 안에 그대로(토스트·prompt 창 없음)
   //   단추 무게: 다음 할 일 하나만 채운 보라(primary) · 고르기는 테두리(btn) · 취소·접기는 글자만(ghost) · 빼기는 빨간 글자(danger)
+  // ── Claude Code 사용량 — AI 연결 칸 한 줄 + «사용량 보기» 칸
+  var useOpen = false, useWin = 'h5';
+  function tokText(n) {
+    n = n || 0;
+    if (EN) return n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
+    return n >= 1e8 ? (n / 1e8).toFixed(1).replace(/\.0$/, '') + '억' : n >= 1e4 ? Math.round(n / 1e4).toLocaleString() + '만' : n.toLocaleString();
+  }
+  function useTok(x) { return (x.inp || 0) + (x.cc || 0) + (x.out || 0); }
+  function useLeftLine(o, kind) {   // 공식 사용량 한 줄 — {used %, resetsAt}
+    if (!o) return null;
+    var left = Math.max(0, 100 - o.used);
+    var row = el('div', 'use-left' + (left <= 10 ? ' bad' : left <= 30 ? ' warn' : ''));
+    row.appendChild(el('div', null, kind + ': ' + K(o.used + '% 씀 · ' + left + '% 남음', o.used + '% used · ' + left + '% left') + (o.resetsAt ? K(' · ' + fmt(o.resetsAt) + ' 에 새로 참', ' · resets ' + fmt(o.resetsAt)) : '')));
+    var bar = el('div', 'bar'), i = el('i'); i.style.width = Math.min(100, o.used) + '%'; bar.appendChild(i); row.appendChild(bar);
+    return row;
+  }
+  function useSummary(U) {   // AI 연결 칸 안 한 줄
+    if (!U) return '';
+    var O = U.official || {};
+    var lp = [];
+    if (O.h5) lp.push(K('5시간 ' + Math.max(0, 100 - O.h5.used) + '% 남음', '5h ' + Math.max(0, 100 - O.h5.used) + '% left'));
+    if (O.d7) lp.push(K('주간 ' + Math.max(0, 100 - O.d7.used) + '% 남음', 'week ' + Math.max(0, 100 - O.d7.used) + '% left'));
+    var left = lp.join(' · ');
+    if (U.limit) left = '⛔ ' + U.limit.label;
+    if (!U.ready) return K('사용량: 기록 읽는 중…', 'Usage: reading logs…') + (left ? ' · ' + left : '');
+    return K('사용량: 5시간 ', 'Usage: 5h ') + tokText(useTok(U.win.h5)) + K(' · 오늘 ', ' · today ') + tokText(useTok(U.win.today)) + (left ? ' · ' + left : '');
+  }
+  function usePanel(U) {
+    var box = el('div', 'use-panel');
+    var hd = el('div', 'acct-hd'); hd.appendChild(el('b', null, K('Claude Code 사용량', 'Claude Code usage')));
+    var cls = el('button', 'btn ghost sm', K('접기', 'Close')); cls.type = 'button'; cls.onclick = function () { useOpen = false; renderAgain(); };
+    hd.appendChild(cls); box.appendChild(hd);
+    // 남은 양
+    box.appendChild(el('div', 'acct-sec', K('남은 양', 'Remaining')));
+    var O = U.official || {};
+    if (U.limit) box.appendChild(el('div', 'acct-msg bad', '⛔ ' + U.limit.label));
+    if (O.off) box.appendChild(el('div', 'use-note', K('공식 사용량(5시간·주간 몇 % 남았는지) 읽기가 꺼져 있어요 — 켜면 Claude Code 의 /usage 화면과 같은 숫자가 여기 나와요.', 'Reading the official usage (5-hour / weekly % left) is off — when on, the same numbers as Claude Code\'s /usage appear here.')));
+    else if (O.h5 || O.d7) {
+      [useLeftLine(O.h5, K('5시간', '5-hour')), useLeftLine(O.d7, K('주간(모든 모델)', 'Weekly (all models)')), useLeftLine(O.d7opus, K('주간(Opus)', 'Weekly (Opus)')), useLeftLine(O.d7sonnet, K('주간(Sonnet)', 'Weekly (Sonnet)'))].forEach(function (r) { if (r) box.appendChild(r); });
+      if (!O.h5) box.appendChild(el('div', 'use-note', K('5시간 한도: Anthropic 이 지금 이 계정엔 숫자를 주지 않아요(빈 칸으로 옴) — 생기면 여기 나와요.', '5-hour limit: Anthropic returns no number for this account right now — it appears here when it does.')));
+      if (O.at) box.appendChild(el('div', 'use-note', K('읽은 때 ', 'Read at ') + fmt(O.at) + (O.err ? K(' · 마지막 읽기 실패(' + O.err + ') — 지난 숫자', ' · last read failed (' + O.err + ') — older numbers') : '')));
+    } else box.appendChild(el('div', 'use-note', O.err === 'expired' ? K('로그인 열쇠가 막 바뀌는 중 — 몇 분 뒤 나와요', 'Login key is being renewed — shows in a few minutes') : O.err ? K('아직 못 읽었어요(' + O.err + ') — 5분마다 다시', 'Not read yet (' + O.err + ') — retries every 5 min') : K('읽는 중…', 'Reading…')));
+    // 쓴 양
+    box.appendChild(el('div', 'acct-sec', K('쓴 양 — 이 서버 모든 작업방·터미널(대화 기록으로 셈)', 'Used — all sessions on this server (from conversation logs)')));
+    if (!U.ready) { box.appendChild(el('div', 'use-note', K('대화 기록을 처음 읽는 중이에요(1분쯤)…', 'Reading conversation logs for the first time (about a minute)…'))); return box; }
+    var names = { h5: K('최근 5시간', 'Last 5 hours'), today: K('오늘', 'Today'), d7: K('최근 7일', 'Last 7 days') };
+    var wg = el('div', 'use-win');
+    ['h5', 'today', 'd7'].forEach(function (k) {
+      var w = U.win[k], c = el('div', 'use-w');
+      var b = el('button', 'lim-btn' + (useWin === k ? ' on' : ''), names[k]); b.type = 'button'; b.onclick = function () { useWin = k; renderAgain(); };
+      c.appendChild(b); c.appendChild(el('b', null, tokText(useTok(w)) + K(' 토큰', ' tokens')));
+      c.appendChild(el('div', 'use-note', K('응답 ', 'Replies ') + (w.n || 0).toLocaleString() + K('번 · 쓰기 ', ' · output ') + tokText(w.out)));
+      wg.appendChild(c);
+    });
+    box.appendChild(wg);
+    var W = U.win[useWin];
+    var tbl = function (title, rows) {
+      var wrap = el('div', 'use-scroll'), t = el('table'), tr = el('tr');
+      [title, K('토큰', 'Tokens'), K('응답', 'Replies'), K('쓰기', 'Output'), K('캐시 읽기', 'Cache read')].forEach(function (h) { tr.appendChild(el('th', null, h)); });
+      t.appendChild(tr);
+      rows.forEach(function (r) {
+        var x = el('tr');
+        [r.name || r.key, tokText(useTok(r)), (r.n || 0).toLocaleString(), tokText(r.out), tokText(r.cr)].forEach(function (v) { x.appendChild(el('td', null, v)); });
+        t.appendChild(x);
+      });
+      wrap.appendChild(t); return wrap;
+    };
+    if (W.byProj.length) box.appendChild(tbl(names[useWin] + K(' — 솔루션', ' — by solution'), W.byProj));
+    if (W.byModel.length) box.appendChild(tbl(K('모델', 'Model'), W.byModel));
+    box.appendChild(el('div', 'use-note', K('토큰 = 새로 읽은 글 + 캐시에 넣은 글 + 쓴 글(캐시에서 다시 읽은 글은 따로 — 훨씬 싸게 셈). 한도는 Anthropic 이 토큰을 모델·캐시마다 다르게 쳐서 정하므로, 남은 % 는 위 «남은 양» 을 보세요.', 'Tokens = new input + cache writes + output (cache reads shown separately — counted far cheaper). Limits weigh tokens by model and cache, so use «Remaining» above for the % left.')));
+    return box;
+  }
   var acctOpen = false, acctKind = 'sub', acctMode = 'use', acctName = '', acctCode = '', acctMsg = null, acctLoginMine = false, acctWork = '';
   function acctPanel(AA, ai) {
     var acctCan = AA.tool && OWN_NOW && !AA.split;
@@ -3233,8 +3350,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     };
     var step = function (n, txt) { var d = el('div', 'acct-step'); d.appendChild(el('span', 'acct-n', n)); d.appendChild(el('span', null, txt)); return d; };
     if (DEV_SSH) cmdRow('1', K('서버 접속 — 맥 터미널 새 탭(⌘+T)에 붙여 넣고 Enter · 메뉴가 뜨면 고르지 말고 Enter (이미 서버 창이면 건너뛰기)', 'Connect to the server — paste into a new terminal tab · if a menu appears press Enter (skip if already in a server window)'), DEV_SSH);
-    cmdRow(DEV_SSH ? '2' : '1', K('로그인 — 구독(Pro·Max) 계정이면 첫 줄, API 키(사용량 과금 · Anthropic Console)면 둘째 줄', 'Log in — first line for a Pro/Max subscription, second for an API key (Anthropic Console)'), 'claude auth login');
-    var c2 = el('div', 'acct-cmd ind'); c2.appendChild(el('code', null, 'claude auth login --console')); c2.appendChild(copyBtn(K('복사', 'Copy'), 'claude auth login --console')); box.appendChild(c2);
+    cmdRow(DEV_SSH ? '2' : '1', K('로그인 — 바꿀 계정 종류를 고르고 나온 줄을 붙여 넣고 Enter', 'Log in — pick the kind of account, then paste the line and press Enter'));
+    box.appendChild(loginPicker(ai));
     cmdRow(DEV_SSH ? '3' : '2', K('나온 주소를 브라우저에서 열어 바꿀 계정으로 로그인(다른 계정이 로그인돼 있으면 claude.ai 에서 먼저 로그아웃) → 마지막 화면의 코드를 터미널에 붙여 넣고 Enter', 'Open the printed link, sign in with the account to use (log out of claude.ai first if another is signed in) → paste the code back into the terminal'));
     var rr = el('div', 'row acct-line ind');
     var rc = el('button', 'btn primary', K('↻ 바뀐 계정 확인', '↻ Check the new account')); rc.type = 'button';
@@ -5689,10 +5806,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       return row;
     };
     tw.appendChild(tstep(1, K('서버 접속 — 맥 터미널 새 탭(⌘+T)에 붙여 넣고 Enter. 메뉴가 뜨면 아무것도 고르지 말고 Enter → 명령 줄(…:~$)로 나옴 (이미 서버 창이면 건너뛰기)', 'Connect to the server — paste into a new terminal tab and press Enter. If a menu appears, press Enter without choosing to get the command line (skip if already in a server window)'), DEV_SSH));
-    tw.appendChild(tstep(2, K('로그인 시작 — 붙여 넣고 Enter. API 키(사용량 과금)로 쓰면 두 번째 줄. 작업방 안의 /login 은 안 됩니다(그 방도 끊긴 상태)', 'Start the login — paste and press Enter. For an API key (usage billing) use the second line. /login inside a session does not work (it is disconnected too)'), 'claude auth login'));
-    var t2b = el('div'); t2b.style.cssText = 'margin-top:4px;display:flex;gap:8px;align-items:center;';
-    var t2c = el('code', null, 'claude auth login --console'); t2c.style.cssText = 'flex:1 1 auto;min-width:0;overflow-x:auto;white-space:pre;padding:6px 9px;background:var(--panel);border:1px solid var(--line);border-radius:6px;font-size:13px;';
-    var t2cb = copyBtn(K('복사', 'Copy'), 'claude auth login --console'); t2cb.style.flex = 'none'; t2b.appendChild(t2c); t2b.appendChild(t2cb); tw.appendChild(t2b);
+    tw.appendChild(tstep(2, K('로그인 시작 — 계정 종류를 고르고 나온 줄을 붙여 넣고 Enter. 작업방 안의 /login 은 안 됩니다(그 방도 끊긴 상태)', 'Start the login — pick the kind of account, then paste the line and press Enter. /login inside a session does not work (it is disconnected too)')));
+    var t2p = loginPicker(ai, 'flex:1 1 auto;min-width:0;overflow-x:auto;white-space:pre;padding:6px 9px;background:var(--panel);border:1px solid var(--line);border-radius:6px;font-size:13px;'); t2p.className = 'acct-pick'; tw.appendChild(t2p);
     tw.appendChild(tstep(3, K('나온 주소(https://claude.com/…)를 브라우저에서 열어 로그인 → 마지막 화면의 코드를 복사해 그 터미널 «Paste code here» 뒤에 붙여 넣고 Enter → 로그인됐다는 말이 나오면 끝', 'Open the printed link (https://claude.com/…) in a browser and sign in → copy the code on the last screen, paste it after «Paste code here» in that terminal and press Enter → done when it says you are logged in')));
     var tl = el('div', 'row'); tl.style.marginTop = '6px';
     tl.appendChild(el('span', null, K('4. 상황판으로 돌아와 ', '4. Back on the board, press ')));
@@ -6540,8 +6655,42 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       act('/api/inquiries/reply', { project: p.key, ref: x.ref, draftId: f.draftId, close: close }, btn);
     }).catch(function () { btn.disabled = false; toast(K('초안을 못 받았어요', 'Could not load the draft')); });
   }
+  /** 문의 한 줄의 지금 진행 — [딱지 색, 한글, 영어] 또는 null. 흐름 단계 > 방 메모 «고쳤…» > 승인됐는데 아무도 안 맡음 */
+  var INQ_FIXED_RE = /^고쳤|^고침|^fixed/i;
+  function inqProg(p, x) {
+    var f = x.flowStage;
+    if (f === 'fixed') return ['done', '고침 · 배포 기다림', 'Fixed · awaiting deploy'];
+    if (f === 'queued') return ['dev', x.flowWait ? '개발 대기열 ' + x.flowWait + '번째' : '개발 맡김', x.flowWait ? 'Dev queue #' + x.flowWait : 'Handed for dev'];
+    if (f === 'replied' || f === 'approved' || f === 'fixing') return ['dev', '고치는 중', 'Fixing'];
+    if (f === 'waiting-owner' || f === 'no-path') return ['decide', '답 기다림', 'Waiting for you'];
+    if (f === 'done' || f === 'guided-closed') return ['done', '완료 답장·닫음', 'Done · closed'];
+    if (INQ_FIXED_RE.test(x.next || '')) return ['done', '고침 · 배포 기다림', 'Fixed · awaiting deploy'];
+    if (x.queueRef && x.queueReal === false) return ['decide', '승인됨 · 아직 안 맡김', 'Approved · not picked up'];
+    return null;
+  }
+  /** «할 일 없음» 줄 — 무엇이 끝났고 다음에 무엇이 저절로 일어나는지 */
+  function inqProgText(p, x) {
+    var auto3 = (((inqLast[p.key] || {}).auto) | 0) === 3;
+    var cm = x.flowCommits && x.flowCommits.length ? K(' (커밋 ' + x.flowCommits.join(' ') + ')', ' (commit ' + x.flowCommits.join(' ') + ')') : '';
+    var f = x.flowStage, fixed = f === 'fixed' || (!f && INQ_FIXED_RE.test(x.next || ''));
+    if (fixed) {
+      var after = x.flowStage === 'fixed' && (x.flowWait || x.flowRoom)
+        ? inqWhereText(p, x, 'flow', K('운영 배포가 지나 완료 답장 일을 맡겼어요', 'Deployed — completion reply handed over'), K('방이 고객에게 «반영됐어요» 답하고 닫아요', 'the session tells the customer it is live and closes'))
+        : auto3 ? K('다음 운영 배포가 끝나면 상황판이 ' + p.name + ' 방에 «완료 답장·닫기» 를 저절로 맡겨요(끝까지 자동 켜짐 — 누를 것 없음)', 'After the next production deploy the board hands the «completion reply + close» to the ' + p.name + ' session automatically (end-to-end auto is on)')
+        : K('다음 운영 배포 뒤 완료 답장은 «답장 보내기» 로(끝까지 자동이 꺼져 있음)', 'After the next deploy, send the completion reply with «Send reply» (end-to-end auto is off)');
+      return K('개발 끝났어요' + cm + ' · 고객에게 «고쳤고 다음 업데이트에 반영» 답 나감' + (x.replied ? '(' + x.replied + ')' : '') + ' · ', 'Development done' + cm + ' · the customer was told it is fixed and ships in the next update' + (x.replied ? ' (' + x.replied + ')' : '') + ' · ') + after;
+    }
+    if (f === 'queued' || f === 'replied' || f === 'approved' || f === 'fixing')
+      return inqWhereText(p, x, 'flow', K('개발 맡김 — 고객 답장은 이미 나감' + (x.replied ? '(' + x.replied + ')' : ''), 'Handed for development — the customer has been answered'), K('고치면 «고침 · 배포 기다림» 으로 바뀌고, 배포 뒤 완료 답장까지 저절로 가요', 'once fixed it turns «Fixed · awaiting deploy», and the completion reply follows the deploy'));
+    if (x.queueRef && x.queueReal === false)
+      return auto3 ? K('승인됐는데 아직 아무 방도 안 맡았어요 — 상황판이 다음 목록 확인 때(20분 안) ' + p.name + ' 대기열에 넣어요', 'Approved but no session took it yet — the board queues it for ' + p.name + ' at the next list check (within 20 min)')
+        : K('승인됐는데 아직 아무 방도 안 맡았어요 — 다음 정기 점검 «문의 가져오기» 때 대기열에 들어가요', 'Approved but not picked up yet — the next scheduled «Inquiries» step queues it');
+    return '';
+  }
+  var inqLast = {};
   function inquiryBox(p, q) {
     var items = (q && q.items) || [];
+    inqLast[p.key] = q || {};
     var me = items.filter(function (x) { return inqDo(x) !== 'none'; }).length;
     var isOpen = (function () { try { var v = localStorage.getItem('board.inqOpen.' + p.key); return v == null ? me > 0 : v === '1'; } catch (_) { return me > 0; } })();
     var box = el('div', 'sched inq' + (isOpen ? ' open' : '')); box.setAttribute('data-v', vsig([q, inqDraft, inqClose]));
@@ -6557,7 +6706,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         sum.appendChild(document.createTextNode(' · '));
         sum.appendChild(el('span', 'inq-owner', [nRe ? K('답장 보내기 ' + nRe, 'replies to send ' + nRe) : '', nDe ? K('읽고 정하기 ' + nDe, 'to decide ' + nDe) : ''].filter(Boolean).join(' · ')));
       }
-      sum.appendChild(document.createTextNode(' · ' + (q.checkedAt ? K('확인 ', 'checked ') + tzTime(Date.parse(q.checkedAt)) : '')));
+      var ckAt = Math.max(Date.parse(q.checkedAt || '') || 0, q.refresh && q.refresh.at && !q.refresh.errAt ? Date.parse(q.refresh.at) || 0 : 0);   // 자동 확인(바뀐 것 없음)도 «확인» 시각으로
+      sum.appendChild(document.createTextNode(' · ' + (ckAt ? K('확인 ', 'checked ') + tzTime(ckAt) : '')));
       if (q.failAt) { sum.appendChild(document.createTextNode(' · ')); sum.appendChild(el('span', 'inq-owner', K('확인 못 함', 'could not check'))); }
     }
     head.appendChild(sum);
@@ -6571,6 +6721,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var body = el('div', 'sched-body');
     if (q && q.failAt) body.appendChild(el('div', 'inq-warn', K('확인 못 함 ', 'Could not check ') + tzTime(Date.parse(q.failAt)) + (q.failNote ? ' — ' + q.failNote : '') + K(' · 아래는 지난번 목록', ' · below is the previous list')));
     if (q && q.note) body.appendChild(el('div', 'sched-note', q.note));
+    if (q && q.refresh) {
+      var rf = q.refresh;
+      body.appendChild(el('div', rf.errAt ? 'inq-warn' : 'sched-note', rf.errAt
+        ? K('목록 자동 확인 실패 ' + tzTime(Date.parse(rf.errAt)) + ' — ' + (rf.err || '') + ' · ' + rf.everyMin + '분 뒤 다시', 'Auto list check failed ' + tzTime(Date.parse(rf.errAt)) + ' — ' + (rf.err || '') + ' · retry in ' + rf.everyMin + ' min')
+        : rf.at ? K('목록 자동 확인 ' + rf.everyMin + '분마다(운영 읽기만) — 마지막 ' + tzTime(Date.parse(rf.at)) + (rf.postedAt ? ' · 바뀐 것 올림 ' + tzTime(Date.parse(rf.postedAt)) : '') + ' · «요약 전» 줄은 다음 문의 확인 때 방이 채움', 'Auto list check every ' + rf.everyMin + ' min (read-only) — last ' + tzTime(Date.parse(rf.at)) + (rf.postedAt ? ' · changes posted ' + tzTime(Date.parse(rf.postedAt)) : '') + ' · «not summarised» lines get filled at the next inquiry check')
+        : K('목록 자동 확인 ' + rf.everyMin + '분마다 — 첫 확인 기다리는 중', 'Auto list check every ' + rf.everyMin + ' min — waiting for the first check')));
+    }
     if (OWN_NOW && q) {   // 답장 자동 보내기
       var ar = el('label', 'inq-auto'); ar.appendChild(el('b', '', K('답장 자동 보내기', 'Auto-send replies')));
       var sel = document.createElement('select');
@@ -6596,6 +6753,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (q.auto && q.autoHeld && q.autoHeld.length) body.appendChild(el('div', 'inq-warn', K('자동 한도(한 번 ' + q.autoMax[0] + '건·하루 ' + q.autoMax[1] + '건)를 넘어 안 보낸 ' + q.autoHeld.length + '건: ' + q.autoHeld.join(', ') + ' — 아래 «답장 보내기» 로', q.autoHeld.length + ' over the auto limit (' + q.autoMax[0] + ' per check · ' + q.autoMax[1] + ' a day): ' + q.autoHeld.join(', ') + ' — use «Send reply» below')));
       if ((q.auto | 0) === 3) {   // 끝까지 자동 — 읽기 상태 + 처리 중인 문의 줄
         var pr = q.probe;
+        if (q.probeMissing) body.appendChild(el('div', 'inq-warn', K('끝까지 자동은 켜졌지만 새 문의를 바로 알아채는 ' + p.name + ' 쪽 읽기 명령이 아직 없어요 — ' + p.name + ' 방이 만들면 10분마다 돌아요. 그 전까지 새 문의는 목록 확인 때 보이고, 승인된 줄·고친 줄은 상황판이 이어받아 개발·완료 답장까지 맡겨요.', 'End-to-end auto is on, but ' + p.name + ' has no read command for spotting new inquiries yet — once its session adds it, it runs every 10 min. Until then new inquiries show up at list checks, and approved or fixed lines are still picked up by the board through development and the completion reply.')));
         body.appendChild(el('div', pr && pr.failAt && (!pr.at || pr.failAt > pr.at) ? 'inq-warn' : 'sched-note', !pr ? K('끝까지 자동 켜짐 — 운영 문의 읽기를 기다리는 중(읽기 명령이 아직 없으면 그 솔루션 방이 만든 뒤부터 돌아요)', 'End to end on — waiting for the first production read (starts once the project adds its read command)')
           : pr.failAt && (!pr.at || pr.failAt > pr.at) ? K('운영 문의 읽기 실패 ' + tzTime(Date.parse(pr.failAt)) + ' — ' + (pr.err || ''), 'Production read failed ' + tzTime(Date.parse(pr.failAt)) + ' — ' + (pr.err || ''))
           : K('끝까지 자동 — 운영 문의 마지막 읽음 ' + tzTime(Date.parse(pr.at)) + ' · 열린 ' + (pr.open || 0) + '건' + (pr.held ? ' · 한도로 다음에: ' + pr.held.join(', ') : ''), 'End to end — last production read ' + tzTime(Date.parse(pr.at)) + ' · ' + (pr.open || 0) + ' open' + (pr.held ? ' · next time (limit): ' + pr.held.join(', ') : ''))));
@@ -6621,7 +6779,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (x.kind) top.appendChild(el('span', '', ((EN ? { support: 'System', landing: 'Landing', auto: 'Auto report', feedback: 'Feedback', inquiry: 'Question' } : { support: '시스템 문의', landing: '랜딩 문의', auto: '자동 신고', feedback: '피드백', inquiry: '문의' })[x.kind]) || x.kind));
       if (x.at) top.appendChild(el('span', '', x.at));
       if (x.who) top.appendChild(el('span', '', x.who));
+      // 판단(개발 필요 등)은 «처음 본 판단» 일 뿐 — 진행이 있으면 지금 단계를 딱지로
+      var pg = inqProg(p, x);
+      if (pg) v = [pg[0], pg[2], pg[1]];
       var vb = el('span', 'inq-v ' + v[0], EN ? v[1] : (v[2] || x.verdict));
+      if (pg) vb.title = K('처음 판단: ', 'First verdict: ') + x.verdict;
       if (x.verdict === '확인 중') vb.title = K('아무도 조사·판단하지 않은 문의예요(조사 중이라는 뜻이 아님). 자동 조사는 새로 들어온 피드백만 해요.', 'Nobody has investigated or judged this yet — it does not mean someone is checking it.');
       top.appendChild(vb);
       card.appendChild(top);
@@ -6647,7 +6809,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         ? K('«관리자 화면 열기» 에서 읽고 진행(개발·답장)할지 보류·닫을지 정하세요 — 정하면 다음 문의 확인 때 대기열에 들어가거나 목록에서 빠져요. 모르겠으면 이 솔루션 방에 «' + x.ref + ' 어떻게 할지 권고해 줘» 라고 맡기세요.',
             'Open the admin page, read it and decide: go ahead (develop/reply) or hold/close — the next inquiry check queues it or drops it. Unsure? Ask this project\'s session «recommend what to do with ' + x.ref + '».')
         : x.handedAt ? inqWhereText(p, x, 'handed', K((x.handedAuto ? '자동 보내기로 ' : '') + '방에 답장을 맡겼어요(' + tzTime(Date.parse(x.handedAt)) + (x.handedClose ? ' · 보낸 뒤 완료로 닫음' : '') + ')', 'Reply handed to the session' + (x.handedAuto ? ' automatically' : '') + ' (' + tzTime(Date.parse(x.handedAt)) + (x.handedClose ? ' · then closed' : '') + ')'), x.handedClose ? K('방이 ✅ 로 끝내면 이 줄은 바로 빠져요', 'this line goes away as soon as the session finishes with ✅') : K('방 보고에 보낸 글이 있어요', 'the session report shows what was sent'))
-        : K('방이 처리 중이거나 볼 것만 있어요', 'The session handles it — for your information'))));
+        : inqProgText(p, x) || K('방이 처리 중이거나 볼 것만 있어요', 'The session handles it — for your information'))));
       card.appendChild(how);
       var acts = el('div', 'sched-acts');
       if (x.link) { var a = el('a', 'lnk', K('관리자 화면 열기 ↗', 'Open admin page ↗')); a.href = x.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; acts.appendChild(a); }
@@ -7584,6 +7746,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           as.appendChild(amb);
         }
       }
+      if (data.claudeUsage && OWN_NOW) {
+        var uh = el('div', 'h', useSummary(data.claudeUsage));
+        as.appendChild(uh);
+        var ub = el('button', 'lim-btn', useOpen ? K('접기', 'Close') : K('사용량 보기', 'Usage'));
+        ub.onclick = function () { useOpen = !useOpen; renderAgain(); };
+        as.appendChild(ub);
+      }
       stat.appendChild(as);
       // 💻 내 컴퓨터 크롬 — AI 연결 옆 칸 · 누르면 바로 아래에 연결 칸
       var MC = data.mac;
@@ -7610,6 +7779,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (fresh) { macJustPaired = fresh.name; runnerPair = null; macOpen = true; toast(K('✅ «' + fresh.name + '» 연결됐어요', '✅ «' + fresh.name + '» connected'), 6000); }
       }
       if (MC && MC.on && (macOpen || (runnerPair && runnerPair.until > Date.now()))) stat.appendChild(macBox(MC));
+      if (useOpen && data.claudeUsage && OWN_NOW) stat.appendChild(usePanel(data.claudeUsage));
       if (AA && OWN_NOW && (acctOpen || AA.adding || (data.ai && data.ai.login && acctLoginMine))) stat.appendChild(acctPanel(AA, data.ai || {}));
       // 처음 설정 끝남 · 작업방 자동 점검 — 둘 다 상태 한 줄이라 가로 한 행에 같이(좁으면 접혀 내려감). 조치 목록만 펼치면 아래로
       var mrow = el('div', 'meta-row'), mlist = null;
