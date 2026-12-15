@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.65] - 2026-12-15
+
+- **Less repeated text on the board** — the inquiry box no longer lists inquiries above the cards that already show them (only ones not in the list), shows one read-status line instead of three, drops the «On — …» paragraph the selected option already says, hides the «auto list check» line unless it failed, and each card's «Nothing to do» line keeps only what the badge does not say (commit · what happens next). Session cards' «Task» shows the owner's request instead of the board's pre-check line, queued board-made tasks show just their title (full text on hover), and a «still needed» pre-check shows no reasoning (on hover).
+
 ## [0.6.64] - 2026-12-15
 
 - **Login guide shows one command** — «How to switch account» and the reconnect «Do it in a terminal» steps no longer list `claude auth login` and `claude auth login --console` side by side. Pick «Subscription (Pro · Max · Team)» or «API key (usage billing)» first (starts on the current login's kind) and only that line is shown to copy.
