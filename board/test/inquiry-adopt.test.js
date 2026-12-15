@@ -45,3 +45,11 @@ test('skipped·done 이 된 줄은 다시 안 받음(완료 답 두 통 막기)'
   st.inqFlow['demo|fb#456'].stage = 'withdrawn';
   assert.deepEqual(board.inqAdopt(st, proj()).queued, ['fb#456'], '자동을 껐다 켠 줄(withdrawn)은 다시 후보');
 });
+test('AI 방이 완료·안내 답변 보내고 닫은 문의는 다음 목록 확인 전에도 «열린» 목록에서 바로 빠짐', () => {
+  const st = setup(3); const since = Date.parse(st.inquiries.demo.checkedAt);
+  st.inqFlow = { 'demo|fb#477': { project: 'demo', ref: 'fb#477', stage: 'done', at: new Date(since + 1000).toISOString(), closedAt: new Date(since + 1000).toISOString() },
+    'demo|fb#456': { project: 'demo', ref: 'fb#456', stage: 'fixed', at: new Date(since + 1000).toISOString() },
+    'demo|fb#1': { project: 'demo', ref: 'fb#1', stage: 'guided-closed', at: new Date(since - 1000).toISOString(), closedAt: new Date(since - 1000).toISOString() } };
+  const open = board.inqOpenItems(st, 'demo').map((x) => x.ref);
+  assert.deepEqual(open, ['fb#456', 'fb#1'], '닫은 뒤 목록(fb#477)만 뺌 · 고침(배포 기다림)은 그대로 · 닫은 뒤에 다시 올라온 목록(fb#1 — 고객 새 글)은 그대로');
+});

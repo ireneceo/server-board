@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.6.69] - 2026-12-15
+
+- **«Mark all finished done» sits next to «Test finished»** — on each project card the button moved from the bottom of the session list up to the bulk row under «Find work», so testing finished work with AI or just marking it done is one choice in one place.
+- **Nightly tests now step aside for session builds** — a long low-priority job (nightly patrol, full sweep — listed in `mem-slot-low.list`) that holds the memory slot while a session's build has waited over 2 minutes is stopped, the build goes in, and the nightly job reruns afterwards from the back of the queue. Jobs from ⭐ priority sessions go ahead of other session jobs.
+- **Builds no longer sit «working» behind a nightly test run** — a session whose build waits in the memory queue now shows «🧱 Waiting for a memory turn: <job> (n min) — ahead: <job> n min» instead of a bare «Working» / «Looks stuck», and the automatic session check no longer wakes it (waking ended the queued build and sent it to the back). `mem-slot` gains `--low` / `MEM_SLOT_LOW=1` for jobs that can wait (nightly test runs): they queue behind session work, and `mem-slot yield-wanted` lets a long low job see that someone is waiting and give its slot back between chunks.
+- **«Inquiries first» now really goes first** — inquiry tasks used to wait behind every «continue with answer» item, so a new inquiry showed «queue #5». They now start right after routine check/deploy, deploy-failure fixes and «Run now».
+- **Closed inquiries leave the list right away** — when the AI session sent the done/guidance reply and closed an inquiry, its card stayed under «open» until the next list check (up to 20 min), still counted. It now drops at once; finished ones sit in a folded «finished in the last 7 days — the AI session replied and closed them · nothing to do» at the bottom. Labels now say who did what: «AI sent the done reply · closed» instead of «Done · closed».
+- **«Test finished · hand to-dos to AI» row sits at the top of the session list** — right under «Find work», shrunk to one button row plus a one-line note (about half the height).
+- **Session «now» line speaks plainly** — a running command without its own description is shown in everyday words (e.g. «processing a file with Python — name», «checking changed files», «calling an address») instead of the raw command, the start time comes first («since 04:13 · 1 min»), and below it the last thing the session said this turn.
+- **Server status row is shorter** — the AI connection box is split side by side (connection · account | usage) and the working-sessions box takes only the width it needs.
+- **No more endless white screen on phones** — the first data load now times out after 40 s even when headers arrived but the body stalled, and retries; the service worker shows «reconnecting» if the first answer takes over 15 s; a script error is shown at the bottom of the page and recorded in the board log (`page-error`) instead of a blank page. Requests that come through Tailscale are also logged locally (`ts-req`: finished/closed, KB, ms — no content) to tell network stalls from page bugs.
+
 ## [0.6.68] - 2026-12-15
 
 - **AI screen test now ships to every server** — the browser tool behind «🤖 AI test», «auto AI test new finished tasks» and «mark done when all pass» was only on the original server, so other boards hid the whole row. It is now in the package (`kit/bin/browse`, finds the board port and projects by itself). Run `bash kit/browse-install.sh` once (playwright-core + headless Chrome, ~300MB, no sudo; if Chrome cannot start it lists the missing libraries and the one sudo command for apt or dnf). Until then the project card shows «AI test ⚪ not set up» with a copy button instead of nothing.

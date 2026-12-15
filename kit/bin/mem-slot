@@ -15,7 +15,9 @@
 #        상자를 못 만들면(사용자 systemd 없음) 남은 메모리가 몫 전부일 때만 들어가고 events.log 에 남긴다.
 #
 #   사용:
-#     mem-slot run <이름> <MB> [--wait 초] -- <명령...>   자리 잡고 상자 안에서 실행 · 끝나면 명령의 종료 코드
+#     mem-slot run <이름> <MB> [--wait 초] [--low|--high] -- <명령...>   자리 잡고 상자 안에서 실행 · 끝나면 명령의 종료 코드
+#                                                       (명령 안에 MEM_SLOT_ME = 내 자리 파일 — yield-wanted 가 씀)
+#     mem-slot yield-wanted                                 (자리 안에서) 낮은 일인 나 때문에 줄 선 작업이 있으면 0 + 그 이름 · 없으면 1
 #     mem-slot status [--json]                             지금 자리·줄
 #   종료: 명령의 코드 · 75 = 기다리다 시간 초과(실행 안 함, 우회하지 말 것) · 137 = 상자 한도 넘어 죽음 · 2 = 사용법
 #   우회 옵션은 두지 않는다. 기다리기 싫으면 줄에 선 작업이 끝나기를 기다린다.
@@ -31,6 +33,8 @@ PSI_MAX=${MEM_SLOT_PSI_MAX:-10}
 PSI_FILE=${MEM_SLOT_PSI_FILE:-/proc/pressure/memory}
 BOX_SWAP=${MEM_SLOT_BOX_SWAP:-512}
 STEP=${MEM_SLOT_STEP:-5}
+PREEMPT_AFTER=${MEM_SLOT_PREEMPT_AFTER:-120}
+PREEMPT_MAX=${MEM_SLOT_PREEMPT_MAX:-3}
 OOM_ADJ=${MEM_SLOT_OOM_ADJ:-500}
 FIRST=""; command -v choom >/dev/null 2>&1 && FIRST="choom -n $OOM_ADJ --"
 LOCK=$DIR/.lock
@@ -51,11 +55,11 @@ note() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 #   내용 "state name need since box unit start"
 #   state = wait(줄 섬) | run(자리 잡음) · box = 합산에 쓰는 상자 MB · unit = 상자 이름(-) · start = pid 시작 시각(번호 재사용 막기)
 sweep() {   # 끝난 작업의 자리 지우기 (잠금 안에서)
-  local f p st nm nd since box unit start
+  local f p st nm nd since box unit start prio
   for f in "$DIR"/[0-9]*.[0-9]*; do
     [ -e "$f" ] || continue
     p=${f##*.}
-    read -r st nm nd since box unit start < "$f" || { rm -f "$f"; continue; }
+    read -r st nm nd since box unit start prio < "$f" || { rm -f "$f"; continue; }
     [ -n "$start" ] && [ "$(starttime "$p")" = "$start" ] && continue
     # 감싼 프로그램은 없어도 상자 안 작업이 살아 있으면 자리를 계속 쥔다
     if [ -n "$unit" ] && [ "$unit" != - ] && systemctl --user is-active -q "$unit.scope" 2>/dev/null; then continue; fi
@@ -78,45 +82,116 @@ box_ok() {
 status() {
   local json=${1:-}
   exec 8>"$LOCK"; flock -x 8; sweep
-  local f st nm nd since box unit start used=0 rows=""
+  local f st nm nd since box unit start prio used=0 rows=""
   for f in $(ls "$DIR" 2>/dev/null | grep -E '^[0-9]+\.[0-9]+$' | sort); do
-    read -r st nm nd since box unit start < "$DIR/$f" || continue
+    read -r st nm nd since box unit start prio < "$DIR/$f" || continue
     [ "$st" = run ] && used=$((used + box))
-    rows="$rows$st $nm $nd $since $box ${f##*.}"$'\n'
+    rows="$rows$st $nm $nd $since $box ${f##*.} ${prio:--}"$'\n'
   done
   flock -u 8; exec 8>&-
   if [ "$json" = "--json" ]; then
     printf '{"total":%d,"reserve":%d,"budget":%d,"used":%d,"avail":%d,"swapUsed":%d,"swapFree":%d,"swapFreeMin":%d,"psiFull":%d,"psiMax":%d,"slots":[' \
       "$(total_mb)" "$RESERVE" "$(budget_mb)" "$used" "$(avail_mb)" "$(swap_used_mb)" "$(swap_free_mb)" "$SWAP_FREE_MIN" "$(psi_full)" "$PSI_MAX"
     local first=1
-    while read -r st nm nd since box p; do
+    while read -r st nm nd since box p pr; do
       [ -n "$st" ] || continue
       [ $first = 1 ] || printf ','; first=0
-      printf '{"state":"%s","name":"%s","mb":%d,"box":%d,"since":%d,"pid":%d}' "$st" "${nm//\"/}" "$nd" "$box" "$since" "$p"
+      printf '{"state":"%s","name":"%s","mb":%d,"box":%d,"since":%d,"pid":%d,"low":%s,"high":%s}' "$st" "${nm//\"/}" "$nd" "$box" "$since" "$p" "$([ "$pr" = low ] && echo true || echo false)" "$([ "$pr" = hi ] && echo true || echo false)"
     done <<< "$rows"
     printf ']}\n'
   else
     echo "나눠 쓸 메모리 $(budget_mb)MB (전체 $(total_mb) − 늘 남김 $RESERVE) · 자리 잡은 상자 합 ${used}MB · 지금 남은 $(avail_mb)MB · 스왑 사용 $(swap_used_mb)MB(남은 $(swap_free_mb) ≥ ${SWAP_FREE_MIN}) · 멈칫거림 $(psi_full)%(< ${PSI_MAX})"
     [ -z "$rows" ] && { echo "  (자리 잡은 작업·줄 없음)"; return 0; }
-    while read -r st nm nd since box p; do
+    while read -r st nm nd since box p pr; do
       [ -n "$st" ] || continue
-      printf '  %-4s %-28s 몫 %6dMB 상자 %6dMB  %s부터  pid %s\n' "$([ "$st" = run ] && echo 자리 || echo 줄)" "$nm" "$nd" "$box" "$(date -d "@$since" +%H:%M:%S)" "$p"
+      printf '  %-4s %-28s 몫 %6dMB 상자 %6dMB  %s부터  pid %s%s\n' "$([ "$st" = run ] && echo 자리 || echo 줄)" "$nm" "$nd" "$box" "$(date -d "@$since" +%H:%M:%S)" "$p" "$([ "$pr" = low ] && echo ' (양보 — 늦어도 되는 일)'; [ "$pr" = hi ] && echo ' (⭐ 중요 방 — 먼저)')"
     done <<< "$rows"
   fi
 }
 
-usage() { echo "사용법: mem-slot run <이름> <MB> [--wait 초] -- <명령...>" >&2; exit 2; }
+usage() { echo "사용법: mem-slot run <이름> <MB> [--wait 초] [--low|--high] -- <명령...>" >&2; exit 2; }
+
+# 이 작업이 상황판 «우선»(⭐) 방의 일인가 — 방 번호 = CLAUDE_JOB_DIR 마지막 폴더 · 목록 = 상황판 state.json priorityRooms
+#   (시험: MEM_SLOT_HI_ROOMS = 방 번호 한 줄에 하나인 파일)
+hi_room() {
+  local room=${CLAUDE_JOB_DIR:-}; room=${room%/}; room=${room##*/}
+  [ -n "$room" ] || { room=${CLAUDE_CODE_SESSION_ID:-}; room=${room%%-*}; }   # 방 번호 = 대화 번호 앞 8자리
+  [ -n "$room" ] || return 1
+  if [ -n "${MEM_SLOT_HI_ROOMS:-}" ]; then grep -qxF "$room" "$MEM_SLOT_HI_ROOMS" 2>/dev/null; return; fi
+  python3 -c 'import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: sys.exit(1)
+sys.exit(0 if sys.argv[2] in (d.get("priorityRooms") or {}) else 1)' "$HOME/dev-server/board/state.json" "$room" 2>/dev/null
+}
+
+# 낮은 일인 내가 비켜야 하나 — 줄 선 작업방 일(보통·중요)이 PREEMPT_AFTER 초 넘게 기다리고, 지금은 안 들어가지만 내가 비키면 들어감
+#   0 + 그 작업 이름 · 아니면 1 (잠금 밖에서 부름)
+should_preempt() {
+  local mine=$1 mybox=$2 f st nm nd since box unit start prio used=0 now hit="" cand=""
+  now=$(date +%s)
+  exec 7>"$LOCK"; flock -x 7; sweep
+  for f in $(ls "$DIR" | grep -E '^[0-9]+\.[0-9]+$' | sort); do
+    read -r st nm nd since box unit start prio < "$DIR/$f" || continue
+    if [ "$st" = run ]; then used=$((used + box))
+    elif [ -z "$cand" ] && [ "$prio" != low ] && [ $((now - since)) -ge "$PREEMPT_AFTER" ]; then cand="$nm $box"
+    fi
+  done
+  flock -u 7; exec 7>&-
+  [ -n "$cand" ] || return 1
+  local b=${cand##* } budget; budget=$(budget_mb)
+  if [ $((used + b)) -gt "$budget" ] && [ $((used - mybox + b)) -le "$budget" ]; then echo "${cand% *}"; return 0; fi
+  return 1
+}
+
+# 낮은 일(--low)인 내 자리 때문에 줄 선 보통 작업이 있나 — 0 + 그 작업 이름 · 없으면 1
+yield_wanted() {
+  local mine=${1:-${MEM_SLOT_ME:-}}
+  [ -n "$mine" ] && [ -e "$mine" ] || return 1
+  local st nm nd since box unit start prio f hit=""
+  read -r st nm nd since box unit start prio < "$mine" || return 1
+  [ "$st" = run ] && [ "$prio" = low ] || return 1
+  exec 8>"$LOCK"; flock -x 8; sweep
+  for f in $(ls "$DIR" | grep -E '^[0-9]+\.[0-9]+$' | sort); do
+    read -r st nm nd since box unit start prio < "$DIR/$f" || continue
+    if [ "$st" = wait ] && [ "$prio" != low ]; then hit=$nm; break; fi
+  done
+  flock -u 8; exec 8>&-
+  [ -n "$hit" ] || return 1
+  echo "$hit"
+}
+
+# 서버가 정한 «늦어도 되는 일» 목록(mem-slot-low.list · 한 줄에 확장 정규식 하나 · # 주석) — 나나 조상 프로세스의
+#   명령 줄이 맞으면 --low 를 안 붙여도 낮은 일로 선다. 솔루션이 --low 를 아직 안 붙였어도 서버가 줄 순서를 지킨다
+#
+LOW_LIST=${MEM_SLOT_LOW_LIST:-$HOME/dev-server/mem-slot-low.list}
+low_by_list() {
+  [ -r "$LOW_LIST" ] || return 1
+  local pats pid=$$ i=0 cmd
+  pats=$(grep -vE '^[[:space:]]*(#|$)' "$LOW_LIST") || return 1
+  while [ "$pid" -gt 1 ] && [ $i -lt 12 ]; do
+    cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null) || break
+    while IFS= read -r re; do [[ $cmd =~ $re ]] && return 0; done <<< "$pats"
+    pid=$(awk '{print $4}' "/proc/$pid/stat" 2>/dev/null) || break
+    [ -n "$pid" ] || break; i=$((i+1))
+  done
+  return 1
+}
 
 run() {
-  local name=${1:-} need=${2:-} wait=3600
+  local name=${1:-} need=${2:-} wait=3600 prio=-
+  [ "${MEM_SLOT_LOW:-}" = 1 ] && prio=low
   shift 2 2>/dev/null || usage
   while [ $# -gt 0 ]; do
     case "$1" in
       --wait) wait=${2:-}; shift 2 2>/dev/null || usage ;;
+      --low) prio=low; shift ;;
+      --high) [ "$prio" = low ] || prio=hi; shift ;;
       --) shift; break ;;
       *) echo "mem-slot: 모르는 옵션 $1" >&2; exit 2 ;;
     esac
   done
+  [ "$prio" != low ] && low_by_list && prio=low
+  [ "$prio" = - ] && hi_room && prio=hi
   case "$need" in ''|*[!0-9]*) echo "mem-slot: MB 는 숫자" >&2; exit 2 ;; esac
   case "$wait" in ''|*[!0-9]*) echo "mem-slot: --wait 는 초(숫자)" >&2; exit 2 ;; esac
   [ -n "$name" ] && [ $# -gt 0 ] || usage
@@ -134,20 +209,31 @@ run() {
   sweep
   seq=$(next_seq)
   me="$DIR/$seq.$$"
-  echo "wait $name $need $(date +%s) $box $unit $mystart" > "$me"
+  echo "wait $name $need $(date +%s) $box $unit $mystart $prio" > "$me"
   flock -u 8
   trap '[ -n "$me" ] && rm -f "$me"' EXIT
   trap 'rm -f "$me"; exit 130' INT TERM HUP
 
+  local tries=0
+  while :; do
   while :; do
     flock -x 8
     sweep
-    local f st nm nd since b u s used=0 first=""
+    local f st nm nd since b u s pr used=0 first="" firstTop="" firstHi="" firstAny=""
     for f in $(ls "$DIR" | grep -E '^[0-9]+\.[0-9]+$' | sort); do
-      read -r st nm nd since b u s < "$DIR/$f" || continue
+      read -r st nm nd since b u s pr < "$DIR/$f" || continue
       if [ "$st" = run ]; then used=$((used + b))
-      elif [ -z "$first" ]; then first=$f; fi
+      else
+        [ -z "$firstAny" ] && firstAny=$f
+        [ -z "$firstHi" ] && [ "$pr" != low ] && firstHi=$f
+        [ -z "$firstTop" ] && [ "$pr" = hi ] && firstTop=$f
+      fi
     done
+    # 보통 작업은 앞에 선 보통 작업만 본다(낮은 일은 건너뜀) · 낮은 일은 줄에 보통 작업이 하나라도 있으면 그 뒤
+    # 중요 방(hi) 일은 보통 작업방 일보다도 앞 — 보통은 줄 선 중요 방 일이 있으면 그 뒤
+    if [ "$prio" = low ]; then first=${firstTop:-${firstHi:-$firstAny}}
+    elif [ "$prio" = hi ]; then first=$firstTop
+    else first=${firstTop:-$firstHi}; fi
     local avail swapfree psi floor
     budget=$(budget_mb); avail=$(avail_mb); swapfree=$(swap_free_mb); psi=$(psi_full)
     floor=$need
@@ -165,7 +251,7 @@ run() {
       why="지금 남은 메모리 ${avail}MB < 필요 ${floor}MB (자리표 밖 프로그램이 쓰는 중)"
     fi
     if [ -z "$why" ]; then
-      echo "run $name $need $(date +%s) $box $unit $mystart" > "$me"
+      echo "run $name $need $(date +%s) $box $unit $mystart $prio" > "$me"
       flock -u 8
       break
     fi
@@ -184,10 +270,48 @@ run() {
   done
   exec 8>&-
   [ $said = 1 ] && echo "[mem-slot] $name — 차례 옴 (${waited}초 기다림)" >&2
-  note "start $name need=$need box=$box boxed=$boxed waited=$waited pid=$$"
+  note "start $name need=$need box=$box boxed=$boxed waited=$waited pid=$$$([ "$prio" = low ] && echo ' low=1')"
+  export MEM_SLOT_ME="$me"
 
-  local rc
-  if [ "$boxed" = 1 ]; then
+  local rc preempted=0
+  if [ "$prio" = low ] && [ "$tries" -lt "$PREEMPT_MAX" ]; then
+    # 낮은 일은 뒤에서 돌리고 지켜본다 — 작업방 일이 오래 줄 서면 비켜 준다(④)
+    local cpid ru=""
+    if [ "$boxed" = 1 ]; then
+      ru="$unit-r$tries"
+      systemd-run --user --scope -q --unit="$ru" \
+        -p MemoryMax="${box}M" -p MemorySwapMax="${BOX_SWAP}M" -p OOMPolicy=kill -- $FIRST "$@" &
+    else
+      setsid $FIRST "$@" &
+    fi
+    cpid=$!
+    [ -n "$ru" ] && sed -i "s/ $unit / $ru /" "$me" 2>/dev/null
+    trap '[ -n "$ru" ] && systemctl --user stop "$ru.scope" 2>/dev/null; kill -TERM -- -'"$cpid"' '"$cpid"' 2>/dev/null; rm -f "$me"; exit 130' INT TERM HUP
+    local who
+    while kill -0 "$cpid" 2>/dev/null; do
+      sleep "$STEP"
+      kill -0 "$cpid" 2>/dev/null || break
+      if who=$(should_preempt "$me" "$box"); then
+        echo "[mem-slot] $name — 작업방 일 «$who» 가 ${PREEMPT_AFTER}초 넘게 줄 서 있어 비켜 줌: 이 일을 멈추고 줄 뒤에서 처음부터 다시 돌린다 ($((tries+1))/$PREEMPT_MAX)" >&2
+        note "preempt $name for=$who try=$((tries+1))"
+        if [ -n "$ru" ]; then systemctl --user stop "$ru.scope" 2>/dev/null; else kill -TERM -- "-$cpid" 2>/dev/null; fi
+        preempted=1
+        break
+      fi
+    done
+    wait "$cpid"; rc=$?
+    trap '[ -n "$me" ] && rm -f "$me"' EXIT
+    trap 'rm -f "$me"; exit 130' INT TERM HUP
+    if [ "$preempted" = 1 ]; then
+      tries=$((tries + 1))
+      exec 8>"$LOCK"; flock -x 8
+      seq=$(next_seq); rm -f "$me"; me="$DIR/$seq.$$"   # 줄 맨 뒤로
+      echo "wait $name $need $(date +%s) $box $unit $mystart $prio" > "$me"
+      flock -u 8
+      said=0; waited=0
+      continue
+    fi
+  elif [ "$boxed" = 1 ]; then
     systemd-run --user --scope -q --unit="$unit" \
       -p MemoryMax="${box}M" -p MemorySwapMax="${BOX_SWAP}M" -p OOMPolicy=kill -- $FIRST "$@"
     rc=$?
@@ -200,6 +324,8 @@ run() {
     note "nobox $name need=$need"
     $FIRST "$@"; rc=$?
   fi
+  break
+  done
   note "end $name rc=$rc"
   return $rc
 }
@@ -207,5 +333,6 @@ run() {
 case "${1:-}" in
   run) shift; run "$@"; exit $? ;;
   status) shift; status "${1:-}" ;;
+  yield-wanted) shift; yield_wanted "${1:-}"; exit $? ;;
   *) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

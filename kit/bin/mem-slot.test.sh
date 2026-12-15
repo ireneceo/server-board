@@ -71,6 +71,63 @@ ok "상자 기록이 나눠 쓸 메모리 이하" "$(grep -c 'start big need=100
 
 ok "작업은 earlyoom 이 먼저 고르는 점수(oom_score_adj 500)로 돈다" "$(MEM_SLOT_NOBOX=1 MEM_SLOT_DIR=$T/adj bash "$(dirname "$0")/mem-slot" run adj 10 -- cat /proc/self/oom_score_adj 2>/dev/null)" 500
 
+echo "10. 양보(--low) — 늦어도 되는 일은 줄에서 보통 작업 뒤 · 자리 안에서 yield-wanted 로 «나 때문에 기다림» 을 앎"
+O=$T/o10
+( $M run hold 900 -- sleep 3 2>/dev/null ) & sleep .4
+( $M run patrolA 900 --low -- bash -c "echo LOW >> $O" 2>/dev/null ) & sleep .4
+( MEM_SLOT_LOW= $M run build 900 -- bash -c "echo HI >> $O" 2>/dev/null ) &
+wait
+ok "늦게 선 보통 작업(build)이 먼저 선 낮은 일(patrol)보다 먼저" "$(tr '\n' ' ' < $O)" "HI LOW "
+ok "낮은 일 기록에 low=1" "$(grep -c 'start patrolA .* low=1' $T/events.log)" 1
+O=$T/o10b
+( $M run patrolB 900 --low -- bash -c "for i in 1 2 3 4 5 6; do w=\$($M yield-wanted) && { echo \"YIELD \$w\" >> $O; exit 0; }; sleep 1; done; echo NOYIELD >> $O" 2>/dev/null ) & sleep 1.5
+( $M run build2 900 -- true 2>/dev/null ) &
+wait
+ok "자리 잡은 낮은 일이 기다리는 build2 를 봄" "$(cat $O)" "YIELD build2"
+O=$T/o10c
+MEM_SLOT_LOW=1 $M run patrolC 10 -- bash -c "$M yield-wanted; echo rc=\$? >> $O" 2>/dev/null
+ok "기다리는 작업 없으면 1" "$(cat $O)" "rc=1"
+$M run normal 10 -- bash -c "$M yield-wanted; echo rc=\$? >> $T/o10d" 2>/dev/null
+ok "보통 작업이 물으면 늘 1" "$(cat $T/o10d)" "rc=1"
+ok "status --json 에 low 칸" "$( ( $M run js 10 --low -- sleep 2 2>/dev/null & ) ; sleep .5; $M status --json | grep -c '\"low\":true')" 1
+sleep 2
+
+echo "10. 서버 목록(mem-slot-low.list) — 조상 명령 줄이 맞으면 --low 없이도 낮은 일"
+printf '# 주석\n\nfake-nightly-xyz\\.sh\n' > $T/low.list
+mkdir -p $T/bin; printf '#!/usr/bin/env bash\n"$@"\n' > $T/bin/fake-nightly-xyz.sh; chmod +x $T/bin/fake-nightly-xyz.sh
+ok "목록에 맞음 → low" "$( ( MEM_SLOT_LOW_LIST=$T/low.list $T/bin/fake-nightly-xyz.sh bash -c "$M run lst 10 -- sleep 2" 2>/dev/null & ) ; sleep .6; $M status --json | grep -c '\"name\":\"lst\"[^}]*\"low\":true')" 1
+ok "목록에 안 맞음 → 보통" "$( ( MEM_SLOT_LOW_LIST=$T/low.list $M run lst2 10 -- sleep 2 2>/dev/null & ) ; sleep .6; $M status --json | grep -c '\"name\":\"lst2\"[^}]*\"low\":false')" 1
+ok "목록 파일 없음 → 보통" "$( ( MEM_SLOT_LOW_LIST=$T/none $T/bin/fake-nightly-xyz.sh bash -c "$M run lst3 10 -- sleep 2" 2>/dev/null & ) ; sleep .6; $M status --json | grep -c '\"name\":\"lst3\"[^}]*\"low\":false')" 1
+sleep 2.5
+
+echo "11. 비켜 주기 — 낮은 일이 쥔 자리 때문에 작업방 일이 오래 줄 서면 낮은 일을 멈추고 들인 뒤 다시 돌림"
+O=$T/o11; s=$(t0)
+( MEM_SLOT_PREEMPT_AFTER=2 $M run LOWJ 500 --low -- bash -c "echo L \$((\$(date +%s)-$s)) >> $O; sleep 8" 2>/dev/null; echo "Lrc $?" >> $O ) & sleep .5
+( MEM_SLOT_PREEMPT_AFTER=2 $M run HIJ 500 -- bash -c "echo H \$((\$(date +%s)-$s)) >> $O; sleep 1" 2>/dev/null ) &
+wait
+ok "낮은 일 두 번 시작(멈춘 뒤 다시)" "$(grep -c '^L ' $O)" 2
+ok "작업방 일은 낮은 일이 끝나기 전에(8초 전) 들어감" "$(awk '$1=="H"{print ($2<8)}' $O)" 1
+ok "다시 돈 낮은 일은 작업방 일 뒤" "$(awk '$1=="H"{h=NR} $1=="L"{l=NR} END{print (l>h)}' $O)" 1
+ok "낮은 일 최종 종료 0" "$(awk '$1=="Lrc"{print $2}' $O)" 0
+ok "events.log 에 preempt" "$(grep -c 'preempt LOWJ' $T/events.log)" 1
+
+echo "12. 비켜 주기 한도(MEM_SLOT_PREEMPT_MAX=0) → 끝까지 둠"
+O=$T/o12; s=$(t0)
+( MEM_SLOT_PREEMPT_AFTER=1 MEM_SLOT_PREEMPT_MAX=0 $M run LOW2 500 --low -- bash -c "echo L \$((\$(date +%s)-$s)) >> $O; sleep 4" 2>/dev/null ) & sleep .5
+( $M run HI2 500 -- bash -c "echo H \$((\$(date +%s)-$s)) >> $O" 2>/dev/null ) &
+wait
+ok "낮은 일 한 번만" "$(grep -c '^L ' $O)" 1
+ok "작업방 일은 낮은 일 끝난 뒤" "$(awk '$1=="H"{print ($2>=4)}' $O)" 1
+
+echo "13. 중요 방(⭐) 일은 줄에서 보통 작업방 일보다 앞"
+O=$T/o13; echo r-top > $T/hi.rooms
+( $M run BIG 500 -- bash -c "sleep 3" 2>/dev/null ) & sleep .5
+( MEM_SLOT_HI_ROOMS=$T/hi.rooms CLAUDE_JOB_DIR=/x/r-norm $M run NORM 500 -- bash -c "echo N >> $O; sleep 1" 2>/dev/null ) & sleep .5
+( MEM_SLOT_HI_ROOMS=$T/hi.rooms CLAUDE_JOB_DIR=/x/r-top $M run TOP 500 -- bash -c "echo T >> $O; sleep 1" 2>/dev/null ) & sleep .5
+ok "status 에 high 칸" "$($M status --json | grep -c '"name":"TOP"[^}]*"high":true')" 1
+wait
+ok "늦게 선 중요 방 일이 먼저" "$(tr '\n' ' ' < $O)" "T N "
+
 ok "자리표 비어 있음" "$(ls $T | grep -cE '^[0-9]+\.[0-9]+$')" 0
 echo "통과 $pass · 실패 $fail"
 [ $fail = 0 ]

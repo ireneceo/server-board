@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* 화면 오류 잡기 — 하얀 화면 대신 오류를 보여 주고 서버 기록(log «submit-trace» kind page-error)에 남김 */
+(function(){var n=0;function rep(m,s,l,c,st){if(++n>5)return;var t={kind:'page-error',msg:String(m||'').slice(0,400),src:String(s||'').slice(-80),line:l||0,col:c||0,stack:String(st||'').slice(0,1500),w:innerWidth,touch:('ontouchstart' in window),standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),path:location.pathname};
+try{fetch('/api/submit-trace',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({trace:t})}).catch(function(){});}catch(_){}
+function show(){if(!document.body)return setTimeout(show,300);var b=document.getElementById('pageErrBox');if(!b){b=document.createElement('div');b.id='pageErrBox';b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#fff3f3;color:#a00;border:1px solid #e99;border-radius:10px;padding:10px 12px;font:13px/1.45 -apple-system,sans-serif;white-space:pre-wrap;word-break:break-all;max-height:40vh;overflow:auto';document.body.appendChild(b);}b.textContent='화면 오류 (서버에 기록됨) — '+t.msg+(t.line?' @'+t.line+':'+t.col:'')+'\n새로 고침해도 같으면 이 화면을 그대로 알려 주세요.';}
+show();}
+window.addEventListener('error',function(e){if(e&&e.message)rep(e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack);});
+window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('Promise: '+(r&&r.message||r),'',0,0,r&&r.stack);});})();
+</script>
 <script>/* 기본 «넓게» — «보통» 을 고른 브라우저만 가운데 1100px */ try { if (localStorage.getItem('board.width') !== 'normal') document.documentElement.setAttribute('data-width', 'full'); } catch (e) { document.documentElement.setAttribute('data-width', 'full'); }</script>
 <title>__SERVER_NAME__ · <!--ko-->Server 상황판<!--/ko--><!--en-->Server Board<!--/en--></title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%23635BFF'/><text x='32' y='44' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-size='36' font-weight='700' fill='white'>S</text></svg>">
@@ -74,8 +82,15 @@
   .todo-going ul { margin: 6px 0 0; padding-left: 20px; }
   .srv { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 0; margin: 0 0 16px; }
   .srv:has(.statline:empty) { display: none; }
-  .statline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .statline:has(.st-mac) { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* 💻 내 컴퓨터 크롬 — AI 연결 옆 */
+  .statline { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.8fr); }   /* 일하는 작업방 칸은 필요한 만큼만 · 남는 폭은 두 쪽으로 나뉜 AI 연결 칸에 */
+  .statline:has(.st-mac) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.8fr) minmax(0, 1fr); }   /* 💻 내 컴퓨터 크롬 — AI 연결 옆 */
+  .st-ai.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  .st-ai .ai-a, .st-ai .ai-u { min-width: 0; }
+  .st-ai .ai-u { padding-left: 16px; border-left: 1px solid var(--line); }
+  .st-ai .ai-u .h { margin-top: 3px; }
+  .st-ai .lim-btn { display: block; }
+  @media (min-width: 761px) { .statline .st-pair { min-width: 225px; } }   /* 넓은 화면에선 «3개 이상» 경고가 한 줄에 */
+  @media (max-width: 420px) { .st-ai.split { grid-template-columns: minmax(0, 1fr); } .st-ai .ai-u { padding: 8px 0 0; margin-top: 8px; border-left: 0; border-top: 1px solid var(--line); } }
   .statline #macbox { grid-column: 1 / -1; margin: 10px 0 0; }
   .statline:empty { display: none; }
   /* 칸 안에 또 칸을 두지 않음 — 세 항목은 가는 세로 줄로만 나누고, 노랑·빨강은 글자색으로 */
@@ -105,7 +120,7 @@
   .statline .lim-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
   .use-panel .lim-btn.on { background: var(--text, #222); color: var(--panel, #fff); border-color: transparent; }
   .statline .lim-btn:disabled { opacity: .5; cursor: default; }
-  .statline .st > .lim-btn, .statline .st .ai-btns { margin-top: 8px; }   /* 단추가 위 글·옆 단추에 들러붙지 않게 */
+  .statline .st > .lim-btn, .statline .st-ai .lim-btn, .statline .st .ai-btns { margin-top: 8px; }   /* 단추가 위 글·옆 단추에 들러붙지 않게 */
   .statline .st .ai-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .statline .use-panel { grid-column: 1 / -1; margin: 12px 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px; }
   .use-panel .use-win { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
@@ -435,6 +450,9 @@
   .inq-title { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
   .inq-line { font-size: 12px; overflow-wrap: anywhere; }
   .inq-line b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+  .inq-ended { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .inq-ended summary { cursor: pointer; }
+  .inq-ended .inq-line { margin: 3px 0 0 14px; }
   .inq-next.me { font-weight: 700; }
   .inq-how { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; border-left: 3px solid var(--amber); padding: 2px 0 2px 8px; margin: 2px 0; }
   .inq-how.quiet { border-left-color: var(--line); color: var(--muted); font-size: 12px; }
@@ -580,6 +598,7 @@
   .msg .who { display: block; font-size: 11px; font-weight: 700; opacity: .7; margin-bottom: 2px; }
   .msg .who .at { font-weight: 400; margin-left: 6px; }
   .doing { display: block; font-size: 13px; color: var(--text); font-weight: 600; }
+  .doing-say { display: block; font-size: 12.5px; color: var(--muted, #666); margin-top: 2px; overflow-wrap: anywhere; }
   .msg.owner { align-self: flex-end; background: var(--me-bg); color: var(--me-text); border-bottom-right-radius: 4px; }
   .msg.claude { align-self: flex-start; background: var(--gray-bg); border-bottom-left-radius: 4px; }
   .msg.system { align-self: center; background: transparent; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); max-height: 80px; overflow: hidden; }
@@ -3683,32 +3702,44 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     lb.appendChild(cb); lb.appendChild(document.createTextNode(inHead ? K('다 통과하면 완료 처리까지(모든 솔루션 같음)', 'Mark done when all pass (all projects)') : K('다 통과하면 완료 처리까지', 'Mark done when all pass')));
     return lb;
   }
-  // 체크와 단추가 각각 무엇을 하는지 한 줄 — 체크 = 앞으로 끝나는 일을 저절로(72시간 안 · 한가할 때·밤 · 하루 2묶음) · 단추 = 지금 쌓인 일 전부 한 번에
+  // 체크와 단추가 각각 무엇을 하는지 — 체크 = 앞으로 끝나는 일을 저절로(72시간 안 · 한가할 때·밤 · 하루 2묶음) · 단추 = 지금 쌓인 일 전부 한 번에
   //
+  //   짧은 말만 돌려준다 — 솔루션 카드 한 줄 풀이에 이어 붙임
   function browseAutoHint(bb) {
-    var a = bb.auto || 0, rest = bb.check - a, t;
-    if (!bb.autoOn) t = K('위 «AI 테스트» 줄 체크 꺼짐 — 저절로 안 해요. 테스트하려면 단추', 'Auto test is off (top «AI test» row) — use the button to test');
-    else if (!rest) t = K('안 눌러도 돼요 — ' + a + '개 모두 위 체크로 저절로 차례를 기다려요(한가할 때·밤 · 하루 2묶음). 지금 바로 보려면 단추', 'No need to press — all ' + a + ' wait for the auto test (quiet time / night · 2 batches a day). Press to test now');
-    else t = K((a ? a + '개는 체크로 저절로 차례 기다림 · ' : '') + rest + '개는 저절로 안 해요(끝난 지 72시간 넘음 등) — 이 ' + rest + '개는 단추를 눌러야 테스트해요', (a ? a + ' wait for the auto test · ' : '') + rest + ' are not auto-tested (finished over 72h ago etc.) — press the button for those');
-    var d = el('div', 'rmeta', '💡 ' + t); d.style.cssText = 'flex:1 1 100%;overflow-wrap:anywhere;';
-    return d;
+    var a = bb.auto || 0, rest = bb.check - a;
+    if (!bb.autoOn) return K('테스트 저절로 꺼짐 — 단추로', 'auto test off — use the button');
+    if (!rest) return K('끝난 일 ' + a + '개 모두 저절로 차례(안 눌러도 됨)', 'all ' + a + ' auto-tested (no need to press)');
+    return K('테스트 ' + (a ? a + '개 저절로 · ' : '') + rest + '개 단추로만(72시간 지남)', (a ? a + ' auto · ' : '') + rest + ' only by button (over 72h etc.)');
   }
+  function todoRestShort(s) {
+    var never = !(lastData && lastData.mac && lastData.mac.seenAt), parts = [];
+    if (s.tried) parts.push(K('사람 몫 ' + s.tried, 'needs a person ' + s.tried));
+    if (s.mac) parts.push(K('내 컴퓨터 ' + s.mac + (never ? '(연결 전)' : ''), 'your computer ' + s.mac + (never ? ' (not connected)' : '')));
+    if (s.busy) parts.push(K('AI 하는 중 ' + s.busy, 'AI working ' + s.busy));
+    if (s.memo) parts.push(K('메모 ' + s.memo, 'notes ' + s.memo));
+    return K('할 일 나머지: ', 'other to-dos: ') + parts.join(' · ');
+  }
+  // 솔루션 카드 «일 찾기» 바로 아래 · 작업방 목록 맨 위 — 단추 한 줄 + 작은 풀이 한 줄 (전엔 단추·풀이가 번갈아 네 줄)
   function browseBulkRow(pk, mine) {
-    if (!(lastData && lastData.browseOn)) return null;
-    var bb = (lastData.browseBulk || {})[pk] || {}, ps = OWN_NOW ? aiPassed(mine) : [];   // 중간 컨펌자: 맡은 솔루션의 «끝난 일 테스트» 만(서버가 숫자를 그것만 줌)
+    // «끝난 방 n개 모두 완료 처리» 도 이 줄에 — 끝난 일을 AI 테스트할지 그냥 완료할지 한자리에서 고르게
+    var fin = finishedRooms(mine || []), on = !!(lastData && lastData.browseOn);
+    var bb = on ? ((lastData.browseBulk || {})[pk] || {}) : {}, ps = on && OWN_NOW ? aiPassed(mine) : [];   // 중간 컨펌자: 맡은 솔루션의 «끝난 일 테스트» 만(서버가 숫자를 그것만 줌)
     if (!OWN_NOW) bb = { check: bb.check };
-    var prog = browseProgress(pk);   // 누른 뒤 단추가 사라져도 그 자리에 진행 줄 (지금까지는 «안 본 일» 이 0 이 되면 줄째 사라졌음)
-    if (!bb.check && !bb.todo && !ps.length && !prog && !OWN_NOW) return null;
-    var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
+    var prog = on ? browseProgress(pk) : null;   // 누른 뒤 단추가 사라져도 그 자리에 진행 줄 (지금까지는 «안 본 일» 이 0 이 되면 줄째 사라졌음)
+    if (!bb.check && !bb.todo && !ps.length && !prog && !fin.length) return null;
+    var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;padding:8px 16px;';
     if (prog) w.appendChild(prog);
-    var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:5px 10px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
-    if (bb.check) mk(K('🤖 지금 끝난 일 ' + bb.check + '개 다 테스트', '🤖 Test all ' + bb.check + ' finished now'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n' + (lastData.browseAutoDone ? '· 다 통과하면 완료 처리까지(설정 «AI 통과면 완료 처리») — 돈·로그인·권한·«최종 확인 필요» 일은 «👀 AI 테스트로 충분» 표시만' : '· 다 통과하면 «👀 AI 테스트로 충분» 표시까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접(설정 ⚙ 팀·권한 ③ 에서 «완료 처리까지» 를 켤 수 있어요)'), 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n' + (lastData.browseAutoDone ? '· All passed → marked done too (setting) — money/login/permission and «final check needed» work only get «👀 AI test is enough»' : '· All passed → «👀 AI test is enough» only — mark done yourself with «Mark AI-passed done» (turn on «mark done too» in ⚙ Team ③)')))) act('/api/browse-check-all', { project: pk }, b); });
-    if (bb.check && OWN_NOW) w.appendChild(browseAutoHint(bb));
+    var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:4px 8px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
+    if (bb.check) mk(K('🤖 끝난 일 ' + bb.check + '개 테스트', '🤖 Test ' + bb.check + ' finished'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n' + (lastData.browseAutoDone ? '· 다 통과하면 완료 처리까지(설정 «AI 통과면 완료 처리») — 돈·로그인·권한·«최종 확인 필요» 일은 «👀 AI 테스트로 충분» 표시만' : '· 다 통과하면 «👀 AI 테스트로 충분» 표시까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접(설정 ⚙ 팀·권한 ③ 에서 «완료 처리까지» 를 켤 수 있어요)'), 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n' + (lastData.browseAutoDone ? '· All passed → marked done too (setting) — money/login/permission and «final check needed» work only get «👀 AI test is enough»' : '· All passed → «👀 AI test is enough» only — mark done yourself with «Mark AI-passed done» (turn on «mark done too» in ⚙ Team ③)')))) act('/api/browse-check-all', { project: pk }, b); });
+    if (fin.length) mk(bulkLabel(fin), function (b) { bulkConfirm(fin, b, pk); }, 'btn ok');
     var psum = OWN_NOW ? todoSplit(lastData, pk) : null;
-    if (bb.todo) mk(K('🤖 직접 할 일 ' + psum.all + '개 중 ' + bb.todo + '개 AI 에게 맡기기', '🤖 Hand ' + bb.todo + ' of ' + psum.all + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
-    if (psum && psum.all && psum.all !== (bb.todo || 0)) w.appendChild(todoSplitLine(psum, bb.todo || 0));
-    if (ps.length) mk(K('✓ AI 테스트 통과 ' + ps.length + '개 완료 처리', '✓ Mark ' + ps.length + ' AI-test-passed done'), function (b) { bulkConfirm(ps, b, pk); }, 'btn ok');
-    return w.childNodes.length ? w : null;   // 체크가 머리 줄로 옮겨가 빈 줄이 남을 수 있음
+    if (bb.todo) mk(K('🤖 할 일 ' + bb.todo + '개 AI 에게', '🤖 ' + bb.todo + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
+    if (ps.length) mk(K('✓ AI 통과 ' + ps.length + '개 완료', '✓ ' + ps.length + ' AI-passed done'), function (b) { bulkConfirm(ps, b, pk); }, 'btn ok');
+    var hint = [];
+    if (bb.check && OWN_NOW) hint.push(browseAutoHint(bb));
+    if (psum && psum.all && psum.all !== (bb.todo || 0)) hint.push(todoRestShort(psum));
+    if (hint.length) { var d = el('div', 'rmeta', '💡 ' + hint.join(' / ')); d.style.cssText = 'flex:1 1 100%;font-size:11.5px;line-height:1.35;overflow-wrap:anywhere;'; w.appendChild(d); }
+    return w.childNodes.length ? w : null;
   }
   function todoSplit(data, pk) {
     var all = (data.asks || []).filter(function (a) { return isMine(a) && !a.deferred && !a.waiting && (!pk || a.project === pk); }).length;
@@ -3716,17 +3747,6 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     Object.keys(data.browseBulk || {}).forEach(function (k) { if (pk && k !== pk) return; var v = data.browseBulk[k]; s.cards += v.cards || 0; s.mac += v.mac || 0; s.busy += v.busy || 0; s.tried += v.tried || 0; });
     s.memo = Math.max(0, all - s.cards);
     return s;
-  }
-  function todoSplitLine(s, n) {
-    var never = !(lastData && lastData.mac && lastData.mac.seenAt);
-    var parts = [];
-    if (s.tried) parts.push(K('AI 가 이미 해 봄 — 사람 몫 ' + s.tried, 'AI already tried — needs a person ' + s.tried));
-    if (s.mac) parts.push(K('💻 내 컴퓨터 크롬 차례 ' + s.mac + (never ? '(컴퓨터 아직 연결 안 됨)' : ''), '💻 waiting for your computer\'s Chrome ' + s.mac + (never ? ' (computer never connected)' : '')));
-    if (s.busy) parts.push(K('AI 가 하는 중 ' + s.busy, 'AI working ' + s.busy));
-    if (s.memo) parts.push(K('작업기록 메모 ' + s.memo + '(카드 아님)', 'work-log notes ' + s.memo + ' (not cards)'));
-    var d = el('div', null, K('직접 할 일 ' + s.all + '개 = AI 에게 새로 맡길 것 ' + n + (parts.length ? ' · ' + parts.join(' · ') : ''), s.all + ' to-dos = new for AI ' + n + (parts.length ? ' · ' + parts.join(' · ') : '')));
-    d.style.cssText = 'flex-basis:100%;font-size:12px;color:var(--muted);overflow-wrap:anywhere;';
-    return d;
   }
   // 한꺼번에 처리 칸 한 줄 — 왼쪽 굵은 «무엇 몇 개» + 작은 풀이 (+ 진행 줄) · 오른쪽 끝에 실행 단추
   //   단추를 왼쪽 칸에 세로로 쌓으니 메뉴(탭)처럼 보여 «누르면 일어나는 단추» 같지 않았다 → 설정 목록처럼 내용 왼쪽·단추 오른쪽
@@ -3996,7 +4016,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       btn.appendChild(sc);
     }
     // 일하는 중인데 대화에 새 말이 없을 때 — 지금 무엇을, 언제부터
-    if (r.doing && r.doing.text) btn.appendChild(el('span', 'doing', K('지금: ', 'Now: ') + r.doing.text + (r.doing.at ? (EN ? ' · since ' + hm(r.doing.at) + ' (' + since(r.doing.at) + ')' : ' · ' + hm(r.doing.at) + '부터(' + since(r.doing.at) + ')') : '')));
+    //   + 방이 이번 차례에 마지막으로 한 말 — 명령 줄만으로는 무슨 일인지 모름
+    if (r.doing && r.doing.text) {
+      btn.appendChild(el('span', 'doing', (r.doing.at ? (EN ? 'Now (' + hm(r.doing.at) + ', ' + since(r.doing.at) + '): ' : '지금(' + hm(r.doing.at) + '부터 · ' + since(r.doing.at) + '): ') : K('지금: ', 'Now: ')) + r.doing.text));
+      if (r.doing.say && r.doing.say.text) btn.appendChild(el('span', 'doing-say', K('💬 방이 마지막에 한 말', '💬 Last said') + (r.doing.say.at ? ' ' + hm(r.doing.say.at) : '') + ': «' + r.doing.say.text + '»'));
+    }
     if (r.status.hint && NEED[r.status.code]) btn.appendChild(el('span', 'rhint', r.status.hint));
     if (TOP[r.id] && TOP[r.id].kind === 'ask' && !NEED[r.status.code]) btn.appendChild(el('span', 'rhint', K('❓ 맨 위에 이 방 질문 카드가 있어요 — 방은 막히지 않은 일을 계속하는 중 · 아래 단추로 답해도 같아요', '❓ This session has a question card at the top — it keeps working meanwhile · the buttons below answer it too')));
     if (r.status.code === 'stopped') btn.appendChild(el('span', 'rmeta', r.status.hint));   // 급한 일이 아니라 빨강 대신 회색
@@ -4067,7 +4091,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       d.appendChild(chat);
       if (open[key(r)]) loadChat(r, chat);
       if (open[key(r)] && r.kind === 'background' && r.id && (r.alive || r.turnOpen)) d.appendChild(flowBox(r));
-      else if (r.status.code === 'working' || r.status.code === 'stuck') d.appendChild(el('div', 'typing', (r.doing ? K('지금: ', 'Now: ') + r.doing.text + (r.doing.at ? (EN ? ' — since ' + hm(r.doing.at) + ' (' + since(r.doing.at) + ')' : ' — ' + hm(r.doing.at) + '부터(' + since(r.doing.at) + ')') : '') : K('일하는 중…', 'Working…')) + K(' · 답이 오면 여기에 바로 뜹니다(3초마다 확인).', ' · the reply appears here (checked every 3 s).')));
+      else if (r.status.code === 'working' || r.status.code === 'stuck') d.appendChild(el('div', 'typing', (r.doing ? K('지금: ', 'Now: ') + r.doing.text + (r.doing.at ? (EN ? ' — since ' + hm(r.doing.at) + ' (' + since(r.doing.at) + ')' : ' — ' + hm(r.doing.at) + '부터(' + since(r.doing.at) + ')') : '') + (r.doing.say && r.doing.say.text ? K(' · 마지막 말: «', ' · last said: «') + r.doing.say.text + '»' : '') : K('일하는 중…', 'Working…')) + K(' · 답이 오면 여기에 바로 뜹니다(3초마다 확인).', ' · the reply appears here (checked every 3 s).')));
     } else {
       d.appendChild(block(K('맡긴 일 (처음 지시)', 'Task (first instruction)'), r.firstPrompt, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file')));
       d.appendChild(block(K('마지막 보고', 'Last report'), r.lastReport, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file')));
@@ -6822,7 +6846,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (f === 'queued') return ['dev', x.flowWait ? '개발 대기열 ' + x.flowWait + '번째' : '개발 맡김', x.flowWait ? 'Dev queue #' + x.flowWait : 'Handed for dev'];
     if (f === 'replied' || f === 'approved' || f === 'fixing') return ['dev', '고치는 중', 'Fixing'];
     if (f === 'waiting-owner' || f === 'no-path') return ['decide', '답 기다림', 'Waiting for you'];
-    if (f === 'done' || f === 'guided-closed') return ['done', '완료 답장·닫음', 'Done · closed'];
+    if (f === 'done') return ['done', 'AI 가 완료 답변 보냄 · 닫힘', 'AI sent the done reply · closed'];   // «완료 답장·닫음» 은 누가 무엇을 했는지 안 보였음
+    if (f === 'guided-closed') return ['done', 'AI 가 안내 답변 보냄 · 닫힘', 'AI sent guidance · closed'];
     if (INQ_FIXED_RE.test(x.next || '')) return ['done', '고침 · 배포 기다림', 'Fixed · awaiting deploy'];
     if (x.queueRef && x.queueReal === false) return ['decide', '승인됨 · 아직 안 맡김', 'Approved · not picked up'];
     return null;
@@ -6836,13 +6861,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var f = x.flowStage, fixed = f === 'fixed' || (!f && INQ_FIXED_RE.test(x.next || ''));
     if (fixed) {
       var after = x.flowStage === 'fixed' && (x.flowWait || x.flowRoom)
-        ? inqWhereText(p, x, 'flow', K('배포 지남 — 완료 답장 맡김', 'Deployed — completion reply handed over'), K('방이 «반영됐어요» 답하고 닫아요', 'the session tells the customer and closes'))
-        : auto3 ? K('다음 운영 배포 뒤 완료 답장·닫기는 저절로', 'completion reply + close after the next deploy, automatically')
-        : K('다음 운영 배포 뒤 완료 답장은 «답장 보내기» 로', 'after the next deploy, send the completion reply with «Send reply»');
+        ? inqWhereText(p, x, 'flow', K('배포 지남 — 완료 답변 방에 맡김', 'Deployed — done reply handed to the session'), K('AI 방이 고객에게 «반영됐어요» 답변 보내고 닫아요', 'the AI session tells the customer and closes'))
+        : auto3 ? K('다음 운영 배포 뒤 AI 방이 고객에게 «반영됐어요» 답변을 보내고 닫아요', 'after the next deploy the AI session tells the customer and closes it')
+        : K('다음 운영 배포 뒤 고객에게 보낼 완료 답변은 __OWNER__ 님이 «답장 보내기» 로', 'after the next deploy, send the completion reply with «Send reply»');
       return [cm, rep, after].filter(Boolean).join(' · ');
     }
     if (f === 'queued' || f === 'replied' || f === 'approved' || f === 'fixing')
-      return [rep, x.flowRoom && !x.flowWait ? K('방 ', 'session ') + x.flowRoom : '', K('고친 뒤 배포·완료 답장까지 저절로', 'fix, deploy and completion reply follow automatically')].filter(Boolean).join(' · ');
+      return [rep, x.flowRoom && !x.flowWait ? K('방 ', 'session ') + x.flowRoom : '', K('고친 뒤 배포 → AI 방이 고객에게 완료 답변까지 저절로', 'fix, deploy, then the AI session replies to the customer — automatically')].filter(Boolean).join(' · ');
     if (x.queueRef && x.queueReal === false)
       return auto3 ? K('상황판이 다음 목록 확인 때(20분 안) ' + p.name + ' 대기열에 넣어요', 'the board queues it for ' + p.name + ' at the next list check (within 20 min)')
         : K('다음 정기 점검 «문의 가져오기» 때 대기열에 들어가요', 'the next scheduled «Inquiries» step queues it');
@@ -6850,7 +6875,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   var inqLast = {};
   function inquiryBox(p, q) {
-    var items = (q && q.items) || [];
+    var items = (q && q.items) || [], inqEnd = null;
     inqLast[p.key] = q || {};
     var me = items.filter(function (x) { return inqDo(x) !== 'none'; }).length;
     var isOpen = (function () { try { var v = localStorage.getItem('board.inqOpen.' + p.key); return v == null ? me > 0 : v === '1'; } catch (_) { return me > 0; } })();
@@ -6889,12 +6914,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (OWN_NOW && q) {   // 답장 자동 보내기
       var ar = el('label', 'inq-auto'); ar.appendChild(el('b', '', K('답장 자동 보내기', 'Auto-send replies')));
       var sel = document.createElement('select');
-      [[0, K('끔 — 내가 누를 때만', 'Off — only when I press')], [1, K('«이미 해결» 은 자동', 'Auto for «Already fixed»')], [2, K('«이미 해결»·«답장만 필요» 자동', 'Auto for «Already fixed» + «Reply only»')], [3, K('끝까지 자동 — 첫 답장·처리·완료 답장', 'End to end — first reply, fix, completion reply')]].forEach(function (o) {
+      [[0, K('끔 — 내가 누를 때만', 'Off — only when I press')], [1, K('«이미 해결» 은 자동', 'Auto for «Already fixed»')], [2, K('«이미 해결»·«답장만 필요» 자동', 'Auto for «Already fixed» + «Reply only»')], [3, K('끝까지 자동 (AI 가 고객에게 답변)', 'End to end — AI replies to the customer, fixes, sends the done reply')]].forEach(function (o) {
         var op = document.createElement('option'); op.value = String(o[0]); op.textContent = o[1]; if ((q.auto | 0) === o[0]) op.selected = true; sel.appendChild(op);
       });
       sel.addEventListener('change', function () {
         var lv = Number(sel.value);
-        if (lv === 3 && !window.confirm(K(p.name + ' — 끝까지 자동으로 처리해요.\n\n상황판이 10분마다 운영 문의를 읽어, 새 문의·고객 새 글마다 방이 ① 바로 첫 답장(안내로 끝나면 안내하고 닫음, 아니면 «고치는 중») ② 스스로 승인하고 개발서버에서 고침 ③ 운영 배포 뒤 완료 답장·닫기까지 해요.\n\n예민한 건(돈·법·개인정보·권한·운영 데이터·강한 항의·영업 등)은 중립 답만 보내고 진행하면서 맨 위 질문으로 물어요. 금액·날짜 약속·운영 배포는 하지 않아요. 한 번 3건·하루 10건·한 고객 하루 3건까지.\n\n켤까요?',
+        if (lv === 3 && !window.confirm(K(p.name + ' — 끝까지 자동으로 처리해요.\n\n상황판이 10분마다 운영 문의를 읽어, 새 문의·고객 새 글마다 AI 방이 ① 고객에게 바로 첫 답변(안내로 끝나면 안내 답변하고 닫음, 아니면 «고치는 중») ② 스스로 승인하고 개발서버에서 고침 ③ 운영 배포 뒤 고객에게 «반영됐어요» 완료 답변을 보내고 닫기까지 해요 — __OWNER__ 님이 직접 답변하지 않아요.\n\n예민한 건(돈·법·개인정보·권한·운영 데이터·강한 항의·영업 등)은 중립 답만 보내고 진행하면서 맨 위 질문으로 물어요. 금액·날짜 약속·운영 배포는 하지 않아요. 한 번 3건·하루 10건·한 고객 하루 3건까지.\n\n켤까요?',
           p.name + ' — handle inquiries end to end.\n\nThe board reads production inquiries every 10 min; for each new inquiry or customer follow-up a session ① replies right away (guidance → answer and close, otherwise «we are fixing it»), ② approves it itself and fixes it on the dev server, ③ sends the completion reply and closes after the production deploy.\n\nSensitive ones (money, law, privacy, permissions, production data, strong complaints, sales…) get only a neutral reply and a question on the board while work continues. No amount/date promises, no deploys. At most 3 per check, 10 a day, 3 per customer a day.\n\nTurn it on?'))) { sel.value = String(q.auto | 0); return; }
         if (lv && lv < 3 && !window.confirm(K(p.name + ' — 앞으로 ' + (lv === 1 ? '«이미 해결»' : '«이미 해결»·«답장만 필요»') + ' 문의는 방이 쓴 초안을 내가 읽지 않고 바로 고객에게 보내고 완료로 닫아요.\n\n방은 보내기 전에 초안 속 사실을 운영 기록과 대조하고, 다르면 보내지 않고 물어봐요. 한 문의에 자동은 한 번만 · 한 번 확인에 5건·하루 20건까지(넘으면 버튼으로). 지금 목록(하루 안에 확인한 것)에 해당하는 것도 바로 보내요.\n\n켤까요?',
           p.name + ' — from now on, drafts for ' + (lv === 1 ? '«Already fixed»' : '«Already fixed» / «Reply only»') + ' inquiries are sent to the customer without you reading them, then closed.\n\nThe session checks every fact against production first and asks instead if anything differs. Once per inquiry · at most 5 per check and 20 a day (the rest by button). Matching items in the current list (if checked within a day) go out now.\n\nTurn it on?'))) { sel.value = String(q.auto | 0); return; }
@@ -6917,20 +6942,28 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           : !pr ? K('운영 문의 첫 읽기 기다리는 중', 'Waiting for the first production read')
           : prFail ? K('운영 문의 읽기 실패 ' + tzTime(Date.parse(pr.failAt)) + ' — ' + (pr.err || ''), 'Production read failed ' + tzTime(Date.parse(pr.failAt)) + ' — ' + (pr.err || ''))
           : K('운영 문의 마지막 읽음 ' + tzTime(Date.parse(pr.at)) + (pr.held ? ' · 한도로 다음에: ' + pr.held.join(', ') : ''), 'Last production read ' + tzTime(Date.parse(pr.at)) + (pr.held ? ' · next time (limit): ' + pr.held.join(', ') : ''))));
-        var SL = { queued: K('대기열 — 곧 방이 첫 답장', 'queued — first reply soon'), replied: K('첫 답장 보냄 · 진행 중', 'first reply sent · in progress'), 'guided-closed': K('안내하고 닫음', 'answered and closed'), approved: K('AI 승인 · 진행 중', 'AI-approved · in progress'), fixing: K('고치는 중', 'fixing'), fixed: K('고침 — 다음 배포 뒤 완료 답장', 'fixed — completion reply after next deploy'), 'waiting-owner': K('예민 — 맨 위 질문에 답 기다림(일은 계속)', 'sensitive — waiting for your answer (work continues)'), 'no-path': K('답글 길 없음 — 초안 준비됨', 'no reply path — draft ready'), done: K('완료 답장·닫음', 'completion reply sent · closed'), skipped: K('이미 처리돼 건너뜀', 'already handled'), withdrawn: K('자동 끔 — 뺌', 'auto off — withdrawn') };
+        var SL = { queued: K('대기열 — 곧 AI 방이 고객에게 첫 답변', 'queued — the AI session replies first soon'), replied: K('AI 방이 고객에게 첫 답변 보냄 · 고치는 중', 'AI sent the first reply · in progress'), 'guided-closed': K('AI 방이 고객에게 안내 답변 보내고 닫음', 'AI sent guidance to the customer and closed it'), approved: K('AI 승인 · 진행 중', 'AI-approved · in progress'), fixing: K('고치는 중', 'fixing'), fixed: K('고침 — 다음 운영 배포 뒤 AI 방이 고객에게 완료 답변', 'fixed — the AI session replies after the next deploy'), 'waiting-owner': K('예민 — 맨 위 질문에 답 기다림(일은 계속)', 'sensitive — waiting for your answer (work continues)'), 'no-path': K('답글 길 없음 — 초안 준비됨', 'no reply path — draft ready'), done: K('AI 방이 고객에게 «반영됐어요» 완료 답변 보내고 닫음', 'AI told the customer it is live and closed it'), skipped: K('이미 처리돼 건너뜀', 'already handled'), withdrawn: K('자동 끔 — 뺌', 'auto off — withdrawn') };
         var inList = {}; items.forEach(function (x) { inList[x.ref] = 1; });
-        (q.flow || []).filter(function (f) { return !inList[f.ref]; }).forEach(function (f) {   // 아래 카드에 있는 문의는 카드 딱지가 말함 — 목록 밖(새로 들어옴·이미 닫음)만
+        var ENDED = { done: 1, 'guided-closed': 1, skipped: 1, withdrawn: 1 };
+        var fl = (q.flow || []).filter(function (f) { return !inList[f.ref]; });
+        var endedF = fl.filter(function (f) { return ENDED[f.stage]; }), endBox = null;
+        if (endedF.length) {
+          endBox = document.createElement('details'); endBox.className = 'inq-ended';
+          endBox.appendChild(el('summary', '', K('지난 7일 끝난 문의 ' + endedF.length + '건 — AI 방이 고객에게 답변 보내고 닫았어요 · 할 일 없음', endedF.length + ' finished in the last 7 days — the AI session replied and closed them · nothing to do')));
+        }
+        fl.forEach(function (f) {   // 아래 카드에 있는 문의는 카드 딱지가 말함 — 목록 밖(새로 들어옴·이미 닫음)만
           var d = el('div', 'inq-line' + (f.stage === 'waiting-owner' || f.stage === 'no-path' ? ' inq-owner' : ''));
           d.appendChild(el('b', '', f.ref + ' '));
-          d.appendChild(document.createTextNode((SL[f.stage] || f.stage) + (f.stage === 'fixed' && f.doneQueuedAt ? K(' · 완료 답장 맡김', ' · completion reply queued') : '') + (f.flowWait ? K(' · 대기열 ' + f.flowWait + '번째', ' · queue #' + f.flowWait) : f.flowRoom ? K(' · 방 ' + f.flowRoom, ' · session ' + f.flowRoom) : '') + (f.basis ? ' — ' + simple(f.basis) : '') + ' · ' + tzTime(Date.parse(f.at))));
-          body.appendChild(d);
+          d.appendChild(document.createTextNode((SL[f.stage] || f.stage) + (f.stage === 'fixed' && f.doneQueuedAt ? K(' · 배포 지남 — 완료 답변 방에 맡김', ' · deployed — done reply queued') : '') + (f.flowWait ? K(' · 대기열 ' + f.flowWait + '번째', ' · queue #' + f.flowWait) : f.flowRoom ? K(' · 방 ' + f.flowRoom, ' · session ' + f.flowRoom) : '') + (f.basis ? ' — ' + simple(f.basis) : '') + ' · ' + tzTime(Date.parse(f.at))));
+          (ENDED[f.stage] ? endBox : body).appendChild(d);
         });
+        inqEnd = endBox;   // 맨 아래(열린 문의 카드 뒤)에 붙임
       }
       // «켜짐 — …» 풀이 문단은 뺌 — 고른 칸 이름(«끝까지 자동 — 첫 답장·처리·완료 답장» 등)과 켤 때 확인 창이 같은 말을 함
     }
     if (!q) body.appendChild(el('div', 'sched-note', K('이 솔루션 방이 문의를 확인하면 여기에 1건 1줄로 올라와요(개발 시작·정기 점검 «문의 가져오기»).', 'When this project\'s session checks inquiries they appear here, one per line.')));
     else if (!items.length) body.appendChild(el('div', 'sched-note', K('열린 문의 없음', 'No open inquiries')));
-    if (q && q.closedN) body.appendChild(el('div', 'sched-note', K('방이 답장하고 완료로 닫은 ' + q.closedN + '건은 목록에서 뺐어요', q.closedN + ' replied and closed by the session — removed from the list')));
+    if (q && q.closedN && (q.auto | 0) !== 3) body.appendChild(el('div', 'sched-note', K('AI 방이 고객에게 답변 보내고 닫은 ' + q.closedN + '건은 목록에서 뺐어요', q.closedN + ' replied and closed by the AI session — removed from the list')));   // 끝까지 자동은 위 «끝난 문의» 접힘이 같은 말
     items.forEach(function (x) {
       var v = INQ_V[x.verdict] || ['', x.verdict];
       var card = el('div', 'inq-item' + (inqDo(x) !== 'none' ? ' me' : ''));
@@ -7018,6 +7051,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       }
       body.appendChild(card);
     });
+    if (inqEnd) body.appendChild(inqEnd);
     box.appendChild(body);
     return box;
   }
@@ -7604,7 +7638,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     notifyChanges(data);
     var raw = data; data = doneView(data);
     // 바뀐 게 없으면 다시 그리지 않는다 — 읽던 대화 위치가 튀지 않게
-    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.aiAccounts || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, JSON.stringify(data.notifyEach || null), noticeOff, data.asks || [], data.fableWait || [], data.audits || [], data.browse || {}, data.browseBulk || {}, data.mac || null, data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
+    var sig = JSON.stringify([JSON.stringify(data.ai || null), JSON.stringify(data.aiAccounts || null), JSON.stringify(data.claudeCheck || null), JSON.stringify(data.notifyReach || null), JSON.stringify(data.update || null), JSON.stringify(data.setup || null), setupShow, JSON.stringify(data.paused || {}), (data.parked || []).length, JSON.stringify(openPending), data.rooms.map(function (r) { return r.question || ''; }), data.agentsOk, !!data.notifyAll, JSON.stringify(data.notifyEach || null), noticeOff, data.asks || [], data.fableWait || [], data.audits || [], data.browse || {}, data.browseBulk || {}, data.mac || null, data.schedules || [], data.projects, data.queue, (data.completed || []).length, (data.completed || []).reduce(function (n, c) { return n + (c.files || []).length; }, 0), data.rooms.map(function (r) { return [r.id, r.sessionId, r.name, r.status, r.alive, (r.lastReport || '').length, (r.links || []).length, (r.files || []).length, r.pendingReply || null, r.notify || '', r.doing ? r.doing.text + r.doing.at + (r.doing.say ? r.doing.say.text : '') : '', r.lastActivity, r.lastReportAt]; }), Math.floor(Date.now() / 60000)]);   // «n분 전» 이 1분마다 바뀌게
     if (sig === lastSig) {
       document.getElementById('sub').textContent = EN ? 'Updated ' + fmt(data.generatedAt) + (live && live.ok ? ' · live' : ' · auto-refresh every 3 s') : '마지막 갱신 ' + fmt(data.generatedAt) + (live && live.ok ? ' · 바뀌면 바로' : ' · 3초마다 자동 갱신');
       return;
@@ -7933,6 +7967,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (working >= 3) ws.appendChild(el('div', 'h', K('3개 이상 — 빌드가 기다릴 수 있음', '3 or more — builds may wait')));
       stat.appendChild(ws);
       var ai = data.ai, as = el('div', 'st st-ai' + (ai && ai.loggedIn ? ' ok' : ai && ai.loggedIn === false ? ' bad' : ''));
+      var asTop = as; as = el('div', 'ai-a'); asTop.appendChild(as);
       as.appendChild(el('div', 'k', K('AI 연결', 'AI connection')));
       as.appendChild(el('div', 'v', ai && ai.loggedIn ? '✔ ' + aiText(ai) : ai && ai.loggedIn === false ? K('끊김 — 로그인 필요', 'Disconnected — login needed') : K('확인 중', 'Checking')));
       // AI 계정 — 칸엔 지금 계정 + «AI 계정 관리» 하나 · 바꾸기·넣기·빼기는 아래 «AI 계정» 칸 한 곳
@@ -7949,12 +7984,14 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         }
       }
       if (data.claudeUsage && OWN_NOW) {
-        var uh = el('div', 'h', useSummary(data.claudeUsage));
-        as.appendChild(uh);
+        var au = el('div', 'ai-u'); asTop.appendChild(au); asTop.classList.add('split');
+        au.appendChild(el('div', 'k', K('사용량', 'Usage')));
+        au.appendChild(el('div', 'h', useSummary(data.claudeUsage).replace(/^(사용량|Usage): /, '')));
         var ub = el('button', 'lim-btn', useOpen ? K('접기', 'Close') : K('사용량 보기', 'Usage'));
         ub.onclick = function () { useOpen = !useOpen; renderAgain(); };
-        as.appendChild(ub);
+        au.appendChild(ub);
       }
+      as = asTop;
       stat.appendChild(as);
       // 💻 내 컴퓨터 크롬 — AI 연결 옆 칸 · 누르면 바로 아래에 연결 칸
       var MC = data.mac;
@@ -8327,6 +8364,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         card.appendChild(newTaskBox(p));
         card.appendChild(searchBox(p));   // 일 찾기 — «새 일 시키기» 바로 아래
       }
+      //
+      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }
       if (!mine.length) card.appendChild(el('div', 'empty', K('작업방 없음', 'No sessions')));
       // 순서: 손댈 것 → 일하는 중 → 답 받음·순서 대기 방 → 멈춤·나중에 → 대기열(아직 방이 안 열린 일)·작업기록 할 일 → 끝남·지난 방(맨 아래)
       //
@@ -8338,20 +8377,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var qd = (data.queue || []).filter(function (x) { return x.project === p.key && !shownReply[x.qid]; });
       if (qd.length) card.appendChild(queueBox(qd, p.queueHold));
       if (p.pending && p.pending.some(function (x) { return !x.ask; })) card.appendChild(pendingBox(p));
-      // 🤖 솔루션 단위 — 끝난 일 다 테스트 · 직접 할 일 AI 에게 맡기기 · AI 통과 완료 처리 — 끝남 방 첫 줄 바로 위(끝남 목록 맨 아래에 묻혀 있었음)
-      //
-      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }
       restR.forEach(function (r) { card.appendChild(roomRow(r)); });
-      // 끝난 방(✅ 끝남)·지난 방을 한 번에 완료 목록으로 — 방마다 «✓ 완료 처리» 누르지 않게
-      //   «답 받음 · 순서 대기» 방은 빼고 센다
-      var fin = finishedRooms(mine);
-      if (fin.length) {
-        var ob = el('div', 'newtask');
-        var obb = el('button', 'btn ok', bulkLabel(fin));
-        obb.style.cssText = 'font-size:12px;padding:5px 10px;';
-        obb.addEventListener('click', function () { bulkConfirm(fin, obb, p.key); });
-        ob.appendChild(obb); card.appendChild(ob);
-      }
       grid.appendChild(card);
     });
     patchInto(statLive, stat); patchInto(todoLive, todo); patchInto(sideLive, side); patchInto(ptLive, pt); patchInto(gridLive, grid);
@@ -8483,12 +8509,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     (data.rooms || []).forEach(function (r, i) { heavy.rooms[heavyKeyOf(r, i)] = { firstPrompt: r.firstPrompt, lastReport: r.lastReport, links: r.links }; });
     return true;
   }
-  function timedFetch(u, hd) {
+  function timedFetch(u, hd, asJson) {
     var ac = typeof AbortController === 'function' ? new AbortController() : null;
-    var t = ac ? setTimeout(function () { ac.abort(); }, LOAD_MAX) : null;
-    return fetch(u, { cache: 'no-store', headers: hd, signal: ac ? ac.signal : undefined })
-      .then(function (r) { if (t) clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r; },
-        function (e) { if (t) clearTimeout(t); throw (e && e.name === 'AbortError') ? new Error(K('40초 안에 응답 없음', 'no reply in 40s')) : e; });
+    var t = null, giveUp;
+    var late = new Promise(function (_, no) { giveUp = no; });
+    t = setTimeout(function () { if (ac) ac.abort(); giveUp(new Error(K('40초 안에 응답 없음', 'no reply in 40s'))); }, LOAD_MAX);
+    var p = fetch(u, { cache: 'no-store', headers: hd, signal: ac ? ac.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return asJson ? r.json() : r; });
+    return Promise.race([p, late]).then(function (v) { clearTimeout(t); return v; },
+      function (e) { clearTimeout(t); throw (e && e.name === 'AbortError') ? new Error(K('40초 안에 응답 없음', 'no reply in 40s')) : e; });
   }
   // 받는 중에 버튼·실시간 알림으로 또 부르면 버리지 않고 끝난 뒤 한 번 더 받는다 — 진행 중인 요청은 버튼 처리 전 내용일 수 있다
   //   (전엔 그냥 버려 다음 3초 확인까지 옛 화면이 남았다)
@@ -8505,8 +8534,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       return;
     }
     var hd = fgHdr(); hd['X-Board-Heavy'] = heavy.key; hd['X-Board-Delta'] = '1';
-    timedFetch('/api/board', hd)
-      .then(function (r) { return r.json(); })
+    timedFetch('/api/board', hd, true)
       .then(function (data) {
         end();
         connOk();

@@ -30,12 +30,26 @@ test('문의 일 알아보기', () => {
   for (const r of ['', 'audit:x', 'publish:0.6.63', 'browsecheck:abc', '카드 정리 요청', 'workapp-fbtriage-3', '설명 이름 #3', 'testfail:x']) assert.ok(!board.inqItem({ ref: r }), r);
 });
 
-test('기본 켬 — 정해 둔 일 다음, 문의(넣은 순), 그다음 보통 일(금방 먼저)', () => {
+test('기본 켬 — 문의(넣은 순)가 «답 이어서» 보다도 먼저, 그다음 보통 일(금방 먼저)', () => {
   assert.equal(board.inqFirstOn({}, 'demo'), true);
   const o = ids({});
-  assert.deepEqual(o.slice(0, 5), ['pinned', 'done', 'imp', 'reply', 'flow']);
+  assert.deepEqual(o.slice(0, 5), ['done', 'imp', 'reply', 'flow', 'pinned']);
   assert.equal(o[5], 'small', '보통 일은 그 뒤 크기순');
   assert.equal(o[o.length - 1], 'big');
+});
+
+test('점검·배포 고치기·«우선 실행» 은 문의보다 앞 · 답 이어서(resume)는 뒤', () => {
+  const l = list().concat([
+    { qid: 'resume', project: 'demo', task: '답 이어서', resumeSessionId: 'x', createdAt: at(0) },
+    { qid: 'gate', project: 'demo', task: '/개발완료', gate: 'check', createdAt: at(9) },
+    { qid: 'fix', project: 'demo', task: '배포 실패 고치기', deployFix: true, front: true, createdAt: at(8) },
+    { qid: 'prio', project: 'demo', task: '급한 일', priority: true, createdAt: at(7) },
+  ]);
+  const o = board.queueOrder(l, [], t0 + 3600e3, {}).map((q) => q.qid);
+  assert.deepEqual(o.slice(0, 9), ['gate', 'fix', 'prio', 'done', 'imp', 'reply', 'flow', 'pinned', 'resume']);
+  // 문의가 없으면 예전 그대로(정해 둔 일 먼저)
+  const o2 = board.queueOrder(l.filter((q) => !board.inqItem(q)), [], t0 + 3600e3, {}).map((q) => q.qid);
+  assert.deepEqual(o2.slice(0, 5), ['gate', 'fix', 'pinned', 'resume', 'prio']);
 });
 
 test('끄면 예전 순서 — 긴 문의는 크기 «큼» 으로 뒤', () => {
