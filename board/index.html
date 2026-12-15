@@ -799,6 +799,10 @@
   .consultbox .cs-pick button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
   .consultbox .cs-pick button[aria-pressed="true"] { background: var(--sel); color: var(--sel-text); border-color: var(--sel); }
   .consultbox .cs-st { font-size: 12px; color: var(--muted); }
+  .consultbox .cs-who { font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+  .consultbox .cs-peek { margin-top: 8px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .consultbox .cs-peek[hidden] { display: none; }
+  .consultbox.peeking .cs-in, .consultbox.peeking .cs-act, .consultbox.peeking .cs-taskbox, .consultbox.peeking .cs-find, .consultbox.peeking .att-row { display: none; }
   /* 지난 대화 찾기 · 위로 올리면 더 불러오기 */
   .consultbox .cs-find { margin-left: auto; font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); width: 11em; max-width: 100%; }
   .consultbox .cs-found { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; background: var(--panel); max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -994,9 +998,10 @@
   <div id="bulkslot"></div>
 
   <div class="langbox consultbox" id="consultbox" hidden>
-    <div class="cs-top"><span class="cs-pick" id="cs-pick"></span><span class="cs-st" id="cs-st"></span><input type="search" class="cs-find" id="cs-find" enterkeyhint="search"></div>
+    <div class="cs-top"><span class="cs-pick" id="cs-pick"></span><select class="cs-who" id="cs-who" hidden></select><span class="cs-st" id="cs-st"></span><input type="search" class="cs-find" id="cs-find" enterkeyhint="search"></div>
     <div class="cs-found" id="cs-found" hidden></div>
     <div class="cs-log" id="cs-log" aria-live="polite"></div>
+    <div class="cs-peek" id="cs-peek" hidden></div>
     <div class="cs-in"><textarea id="cs-text" rows="2"></textarea><button type="button" class="btn primary" id="cs-send"><!--ko-->보내기<!--/ko--><!--en-->Send<!--/en--></button></div>
     <div class="cs-act">
       <button type="button" class="btn" id="cs-task"><!--ko-->이 상의로 일 시키기<!--/ko--><!--en-->Give this as a task<!--/en--></button>
@@ -1007,7 +1012,7 @@
       <textarea id="cs-sum" rows="5"></textarea>
       <div class="cs-act"><button type="button" class="btn primary" id="cs-sum-go"><!--ko-->대기열에 넣기<!--/ko--><!--en-->Add to queue<!--/en--></button><button type="button" class="btn" id="cs-sum-last"><!--ko-->마지막 답 가져오기<!--/ko--><!--en-->Use last answer<!--/en--></button><button type="button" class="btn" id="cs-sum-x"><!--ko-->취소<!--/ko--><!--en-->Cancel<!--/en--></button></div>
     </div>
-    <small class="cs-note"><!--ko-->읽기만 하는 상의 창이에요 — 코드·작업기록을 읽고 바로 답하지만 고치거나 명령을 실행하지 않아요(비밀 파일도 안 읽음). 고칠 일은 «이 상의로 일 시키기». 📎 로 사진·파일을 붙일 수 있어요(캡처는 입력칸에 붙여 넣기) — 일로 넘기면 첨부도 같이 가고, 임시 보관이라 7일 뒤 저절로 지워져요. 솔루션마다 따로 대화가 이어져요 — 켜 두는 창은 메모리 때문에 2개까지라, 다른 솔루션을 고르면 가장 오래 말 없던 창이 저절로 쉬어요(다시 고르면 이어서). 20분 말이 없어도 쉬고, 다시 열면 이어서 대화합니다. 터미널에서는 메뉴 «c».<!--/ko--><!--en-->A read-only chat — it reads code and notes and answers right away, but never edits or runs commands (no secret files either). For changes use «Give this as a task». Attach photos or files with 📎 (paste screenshots into the box) — they go along with a task and are deleted automatically after 7 days. Each project keeps its own conversation — only 2 stay running (memory), so picking another project rests the longest-idle one (pick it again to continue). It also rests after 20 idle minutes and continues when reopened. In the terminal: menu «c».<!--/en--></small>
+    <small class="cs-note"><!--ko-->읽기만 하는 상의 창이에요 — 코드·작업기록을 읽고 바로 답하지만 고치거나 명령을 실행하지 않아요(비밀 파일도 안 읽음). 고칠 일은 «이 상의로 일 시키기». 📎 로 사진·파일을 붙일 수 있어요(캡처는 입력칸에 붙여 넣기) — 일로 넘기면 첨부도 같이 가고, 임시 보관이라 7일 뒤 저절로 지워져요. 사람마다·솔루션마다 따로 대화가 이어져요 — 여럿이 동시에 물어도 섞이지 않아요. 다른 사람 대화는 위 «보기» 에서 골라 읽기만 할 수 있어요. 켜 두는 창은 메모리 때문에 3개까지라, 더 열면 가장 오래 말 없던 창이 저절로 쉬어요(다시 고르면 이어서). 20분 말이 없어도 쉬고, 다시 열면 이어서 대화합니다. 터미널에서는 메뉴 «c».<!--/ko--><!--en-->A read-only chat — it reads code and notes and answers right away, but never edits or runs commands (no secret files either). For changes use «Give this as a task». Attach photos or files with 📎 (paste screenshots into the box) — they go along with a task and are deleted automatically after 7 days. Each person keeps their own conversation per project — several people can ask at once without mixing. Pick someone else's chat in «View» to read it (read-only). Only 3 stay running (memory), so opening more rests the longest-idle one (pick it again to continue). It also rests after 20 idle minutes and continues when reopened. In the terminal: menu «c».<!--/en--></small>
   </div>
   <!-- ⚙ 팀·권한 — 서버 계정별 역할·최종 컨펌자 승인·배포 확인 -->
   <div class="langbox teambox" id="teambox" hidden>
@@ -8436,7 +8441,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     r.scrollIntoView({ behavior: 'smooth', block: 'start' });
     r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash');
   }
-  var cs = { project: null, cid: null, es: null, cur: null, busy: false, lastAi: '', evs: [], shown: null, more: 0, firstN: null, into: null, atBottom: true, pos: 0, loading: false };
+  var cs = { project: null, cid: null, es: null, cur: null, busy: false, lastAi: '', evs: [], shown: null, more: 0, firstN: null, into: null, atBottom: true, pos: 0, loading: false, peek: null, others: [] };
   try { cs.project = localStorage.getItem('board.consultProject') || null; } catch (_) {}
   function csEl(id) { return document.getElementById(id); }
   function csFmt(t) {   // 글 → 안전한 HTML (굵게·코드·``` 묶음만)
@@ -8591,17 +8596,55 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (cs.project === p.key && cs.cid) return;
         cs.project = p.key; try { localStorage.setItem('board.consultProject', p.key); } catch (_) {}
         attClear('cs');   // 첨부는 솔루션마다 따로 올라감
-        if (cs.es) { cs.es.close(); cs.es = null; } cs.cid = null;
+        if (cs.es) { cs.es.close(); cs.es = null; } cs.cid = null; csPeekEnd();
         csPickRender(); csEl('cs-log').innerHTML = ''; csEl('cs-find').value = ''; csFind(''); csOpen(false);
       });
       box.appendChild(b);
     });
   }
+  // 👥 보기 — 내 대화 / 같은 솔루션 다른 사람 대화(읽기만)
+  function csWhoRender() {
+    var sel = csEl('cs-who'), mine = (cs.others || []).filter(function (o) { return o.project === cs.project; });
+    sel.innerHTML = '';
+    if (!mine.length && !cs.peek) { sel.hidden = true; return; }
+    var o0 = el('option', null, K('💬 내 대화', '💬 My chat')); o0.value = ''; sel.appendChild(o0);
+    mine.forEach(function (o) {
+      var op = el('option', null, '👁 ' + o.by + K(' 님 대화', '\'s chat') + (o.busy ? K(' · 답 쓰는 중', ' · writing') : o.live ? '' : K(' · 쉬는 중', ' · resting')));
+      op.value = o.user; sel.appendChild(op);
+    });
+    sel.value = cs.peek || ''; sel.hidden = false;
+    sel.title = K('다른 사람 대화는 읽기만 — 보내기·일 시키기는 자기 대화에서', 'Others\' chats are read-only — send and hand off from your own');
+  }
+  function csPeekEnd() { cs.peek = null; csEl('consultbox').classList.remove('peeking'); csEl('cs-peek').hidden = true; }
+  function csPeek(user) {
+    var o = (cs.others || []).filter(function (x) { return x.project === cs.project && x.user === user; })[0];
+    if (cs.es) { cs.es.close(); cs.es = null; } cs.cid = null; cs.shown = null;
+    cs.peek = user; csEl('consultbox').classList.add('peeking');
+    var log = csEl('cs-log'); log.innerHTML = ''; csStatus(K('불러오는 중…', 'Loading…'));
+    fetch('/api/consult/peek?project=' + encodeURIComponent(cs.project) + '&user=' + encodeURIComponent(user)).then(function (r) { return r.json(); }).then(function (j) {
+      if (cs.peek !== user) return;
+      log.innerHTML = '';
+      if (!j.ok) { csStatus(''); csLine(j.message || K('불러오지 못했어요', 'Could not load')); return; }
+      if (j.more) csLine(K('↑ 앞 대화 ' + j.more + '개는 생략 — 최근 것만', '↑ ' + j.more + ' earlier messages left out — latest only'));
+      if (!j.events.length) csLine(K('아직 말이 없어요', 'Nothing yet'));
+      j.events.forEach(function (e) { var d = csAdd(e.k === 'user' ? 'me' : 'ai', e.t, true); d._t = e.t; if (e.k !== 'user') csCopies(d); });
+      csStatus(K('👁 ' + ((o && o.by) || user) + ' 님 대화 · 읽기만' + (j.busy ? ' · 답 쓰는 중' : ''), '👁 ' + ((o && o.by) || user) + '\'s chat · read-only' + (j.busy ? ' · writing' : '')));
+      cs.atBottom = true; cs.stick = true; requestAnimationFrame(csRestore); csRestore();
+    }).catch(function () { csStatus(''); toast(K('연결이 안 돼요', 'No connection')); });
+    var bar = csEl('cs-peek'); bar.innerHTML = ''; bar.hidden = false;
+    bar.appendChild(el('span', null, K('다른 사람 대화는 읽기만 해요.', 'Other people\'s chats are read-only.')));
+    var rf = el('button', 'btn', K('새로 보기', 'Refresh')); rf.type = 'button'; rf.addEventListener('click', function () { csPeek(user); }); bar.appendChild(rf);
+    var back = el('button', 'btn primary', K('내 대화로', 'Back to my chat')); back.type = 'button'; back.addEventListener('click', function () { csPeekEnd(); csWhoRender(); consultShow(); }); bar.appendChild(back);
+  }
+  (function () { var sel = csEl('cs-who'); if (sel) sel.addEventListener('change', function () { if (sel.value) csPeek(sel.value); else { csPeekEnd(); consultShow(); } }); })();
   function consultShow() {
     csPickRender();
-    if (cs.es) { requestAnimationFrame(csRestore); return; }
+    if (cs.peek) { csWhoRender(); return; }
+    var refresh = function (j) { cs.others = j.others || []; csWhoRender(); };
+    if (cs.es) { requestAnimationFrame(csRestore); fetch('/api/consult').then(function (r) { return r.json(); }).then(refresh).catch(function () {}); return; }
     if (!cs.project) { csEl('cs-log').innerHTML = ''; csLine(K('위에서 어느 솔루션 이야기를 할지 고르세요 — 그 폴더에서 읽기만 하는 상의 창이 열려요', 'Pick a project above — a read-only chat opens in its folder')); return; }
     fetch('/api/consult').then(function (r) { return r.json(); }).then(function (j) {
+      refresh(j);
       var on = (j.list || []).filter(function (x) { return x.project === cs.project; })[0];
       if (on) csConnect(on.cid); else csOpen(false);
     }).catch(function () {});

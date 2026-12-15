@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.66] - 2026-12-15
+
+- **💬 Chat with AI is per person** — each member now has their own chat window and conversation per solution, so several people can ask at the same time without their messages mixing or waiting in line. Other members' chats on the same solution are listed under «View» and can be read but not sent to, closed or turned into tasks. The owner keeps the existing conversation; up to 3 chat windows stay open at once.
+
 ## [0.6.65] - 2026-12-15
 
 - **Less repeated text on the board** — the inquiry box no longer lists inquiries above the cards that already show them (only ones not in the list), shows one read-status line instead of three, drops the «On — …» paragraph the selected option already says, hides the «auto list check» line unless it failed, and each card's «Nothing to do» line keeps only what the badge does not say (commit · what happens next). Session cards' «Task» shows the owner's request instead of the board's pre-check line, queued board-made tasks show just their title (full text on hover), and a «still needed» pre-check shows no reasoning (on hover).
