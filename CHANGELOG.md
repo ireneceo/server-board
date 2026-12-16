@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.6.70] - 2026-12-16
+
+- **To-do counts come from one function** — the top blue box, the project card and the «to AI» button now share one server count per project (cards + work-log notes, minus later/waiting). Hand-offs still in the queue show as «waiting for AI (queue #k · n h)» instead of «AI working»; «needs a person» only when the session actually judged the card (cards whose try ended without a verdict can be handed off again); a computer-Chrome job with no computer ever connected counts as «needs you». Work-log lines that repeat an open card (its id or the same «#number») are no longer counted twice. The button reads «n to-dos — k to AI».
+- **«To AI» hand-offs no longer wait behind dev work** — they sit right after resumed sessions and inquiries in the queue instead of being sorted by size (their long text made them «large» and they waited hours).
+- **👣 One at a time** — the to-do box can show one card at a time (same-site logins in a row, ⏭ skip to the end, back to the list). Same cards and buttons; «Done»/«Ask» still go to each card's own session.
+- **Undo a bulk «Mark all done»** — sessions moved to the done list together now carry a batch tag; for 6 hours the project card and «Bulk actions» show «↩ Undo bulk done of n (HH:MM)» (✕ closes the line; single-session batches are not shown), which moves the whole batch back to «Finished», restores «Seen» marks and undoes the deploy check that batch recorded. Batches pressed before this update are re-tagged from the action log (last 7 days).
+- **Bulk «Mark all done» says what was AI-tested** — the confirm dialog groups sessions into ✅ AI-passed (OK to finish) · ❌ problems · 👤 needs a person · ⏳ test pending · ⬜ not tested, warns when some are not AI-passed, and the button label shows «(n not AI-passed)» and is no longer green unless all passed. «✓ AI-passed n done» comes first and no longer includes «needs a person» work. A passing room line reads «👀 AI test is enough — OK to mark done».
 ## [0.6.69] - 2026-12-15
 
 - **«Mark all finished done» sits next to «Test finished»** — on each project card the button moved from the bottom of the session list up to the bulk row under «Find work», so testing finished work with AI or just marking it done is one choice in one place.

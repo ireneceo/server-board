@@ -20,6 +20,9 @@ test('해 본 카드는 빠지고, 그 뒤 고쳐 올리면 다시 셈', () => {
   assert.equal(board.todoTried(st, st.asks.todoa), true);
   assert.equal(board.todoTried(st, st.asks.todob), false);
   assert.equal(board.todoTried(st, st.asks.todoc), false);
+  assert.deepEqual(board.browseTodoTargets(st, [], 'demo').map((t) => t.aid).sort(), ['todoa', 'todob', 'todoc']);
+  st.qStarted.q1 = { id: 'r1' };
+  st.completed = { s1: { id: 'r1', report: '✅ 완료\n- 1 | 사람이 해야 함 | todoa | 녹음' } };
   assert.deepEqual(board.browseTodoTargets(st, [], 'demo').map((t) => t.aid).sort(), ['todob', 'todoc']);
 });
 

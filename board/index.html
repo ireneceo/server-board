@@ -2664,11 +2664,23 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     // 모든 솔루션의 끝난 방을 한 번에 완료 처리 — 카드마다 누르지 않게
     var finAll = finishedRooms(data.rooms || []);
     if (finAll.length) {
-      var fb = el('button', 'btn ok', K('✓ 모두 완료 처리', '✓ Mark all done'));
+      var gA = aiGroups(finAll), okA = gA.pass.length === finAll.length;
+      var fb = el('button', okA ? 'btn ok' : 'btn', K('✓ 모두 완료 처리', '✓ Mark all done'));
       fb.title = K('모든 솔루션의 «끝남»·«지난 방» 을 완료 목록으로 옮깁니다(일하는 중·답 대기 방은 그대로)', 'Moves every «Done» / «Past» session in all projects to the done list (working or waiting sessions stay)');
       fb.addEventListener('click', function () { bulkConfirm(finAll, fb, null); });
-      bulkRow(bulk, fb, K('끝난 방 ' + finAll.length + '개', finAll.length + ' finished session(s)'), K('모든 솔루션의 «끝남»·«지난 방» 을 완료 목록으로 — 일하는 중·답 기다림 방은 그대로', 'Moves every «Done» / «Past» session to the done list — working or waiting sessions stay'), null, K('끝난 방 ' + finAll.length, finAll.length + ' finished'));
+      var aiN = [K('✅ AI 통과 ' + gA.pass.length, '✅ AI-passed ' + gA.pass.length)];
+      if (gA.problem.length) aiN.push(K('❌ 문제 ' + gA.problem.length, '❌ problems ' + gA.problem.length));
+      if (gA.person.length) aiN.push(K('👤 사람 확인 ' + gA.person.length, '👤 needs a person ' + gA.person.length));
+      if (gA.wait.length) aiN.push(K('⏳ 테스트 대기 ' + gA.wait.length, '⏳ test pending ' + gA.wait.length));
+      if (gA.none.length) aiN.push(K('⬜ 테스트 안 함 ' + gA.none.length, '⬜ not tested ' + gA.none.length));
+      bulkRow(bulk, fb, K('끝난 방 ' + finAll.length + '개', finAll.length + ' finished session(s)'), aiN.join(' · ') + (okA ? K(' — 모두 AI 통과라 완료해도 돼요', ' — all AI-passed, OK to finish') : K(' — 통과 아닌 일은 직접 테스트한 뒤에', ' — finish the rest only after testing')), null, K('끝난 방 ' + finAll.length, finAll.length + ' finished'));
     }
+    bulkUndoBatches(null).forEach(function (u) {
+      var ubn = el('button', 'btn', K('↩ 되돌리기', '↩ Undo')); ubn.type = 'button';
+      ubn.addEventListener('click', function () { bulkUndo(u, null, ubn); });
+      var ur = bulkRow(bulk, ubn, K(hm(Date.parse(u.at)) + ' 한꺼번에 완료한 ' + u.n + '개', u.n + ' finished together at ' + hm(Date.parse(u.at))), K('잘못 눌렀으면 모두 «끝남» 으로 되돌려요 · 6시간 뒤 저절로 사라져요 · ✕ 로 바로 닫기', 'Pressed by mistake? Move them all back to «Finished» · disappears after 6h · ✕ hides it now'), null, K('되돌리기 ' + u.n, 'undo ' + u.n));
+      ur.querySelector('.bk-act').appendChild(bulkHideBtn(u, null));
+    });
     browseBulkTop(data, bulk);   // 🤖 서버 전체 — 모든 솔루션 AI 테스트 · 직접 할 일 모두 AI 에게
     slot.appendChild(b);
     if (!keys.length) return;
@@ -3123,7 +3135,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (b.around && b.around.broken) rm = K(' · 주변 화면 깨짐 ' + b.around.broken, ' · neighbouring screens broken ' + b.around.broken) + rm;   // 그 일 문제로는 안 셈(Fable)
       // 결과는 셋 — 통과 / 문제 / 사람 확인 필요 · 사람이 볼 것이 없으면 «AI 테스트로 충분» (BROWSE_PLAN 9절 A6)
       var sens = (b.noAuto || []).indexOf('sensitive') >= 0 || (b.noAuto || []).indexOf('raised') >= 0;
-      if (t.pass >= t.of && !t.unseen) return '✅ ' + K('AI 테스트: 통과 ' + t.pass + '/' + t.of, 'AI test: passed ' + t.pass + '/' + t.of) + (t.auto ? K(' · 👀 AI 테스트로 충분', ' · 👀 AI test is enough') : sens ? K(' · 👤 사람 확인 필요(돈·로그인·권한 또는 «최종 확인 필요» 일)', ' · 👤 needs a person (money/login/permission or «final check needed»)') : '') + rm;
+      if (t.pass >= t.of && !t.unseen) return '✅ ' + K('AI 테스트: 통과 ' + t.pass + '/' + t.of, 'AI test: passed ' + t.pass + '/' + t.of) + (sens && !t.auto ? K(' · 👤 사람 확인 필요(돈·로그인·권한 또는 «최종 확인 필요» 일)', ' · 👤 needs a person (money/login/permission or «final check needed»)') : K(' · 👀 AI 테스트로 충분 — ✓ 완료 처리해도 돼요', ' · 👀 AI test is enough — OK to mark done')) + rm;
       return '👤 ' + K('AI 테스트: 사람 확인 필요 ' + t.unseen + '줄 · 통과 ' + t.pass + '/' + t.of + (t.noLook ? ' (사진 판단 없는 통과 ' + t.noLook + '줄 포함)' : ''), 'AI test: needs a person ' + t.unseen + ' · passed ' + t.pass + '/' + t.of + (t.noLook ? ' (incl. ' + t.noLook + ' «pass» without a screenshot judgement)' : '')) + rm;
     }
     if (b.kind === 'todo' && b.verdict) {   // 카드마다 AI 가 가른 결과
@@ -3510,7 +3522,19 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   // 🤖 솔루션 단위 묶음 줄
   function aiPassed(list) {
-    return finishedRooms(list).filter(function (r) { var b = r.sessionId && browseInfo(r.sessionId); return b && b.kind === 'check' && b.tally && b.tally.pass >= b.tally.of && !b.tally.problem && !b.tally.unseen; });
+    return finishedRooms(list).filter(function (r) { return aiState(r) === 'pass'; });
+  }
+  // 끝난 방의 AI 테스트 상태 — pass(통과 · 완료 처리해도 됨) · person(통과했지만 사람 확인 필요) · problem · wait(대기·하는 중) · none(안 함)
+  //
+  function aiState(r) {
+    var b = r && r.sessionId && browseInfo(r.sessionId);
+    if (!b || b.kind !== 'check' || b.state === 'gone') return 'none';
+    if (b.state === 'queued' || b.state === 'working') return 'wait';
+    var t = b.tally; if (!t) return 'none';
+    if (t.problem) return 'problem';
+    if (t.pass < t.of || t.unseen) return 'person';
+    var sens = (b.noAuto || []).indexOf('sensitive') >= 0 || (b.noAuto || []).indexOf('raised') >= 0;
+    return sens && !t.auto ? 'person' : 'pass';
   }
   // 🤖 결과 한 줄 + 사진 — 방 줄(펼치지 않아도) · 대기·하는 중·결과
   function browseRowLine(r) {
@@ -3711,13 +3735,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (!rest) return K('끝난 일 ' + a + '개 모두 저절로 차례(안 눌러도 됨)', 'all ' + a + ' auto-tested (no need to press)');
     return K('테스트 ' + (a ? a + '개 저절로 · ' : '') + rest + '개 단추로만(72시간 지남)', (a ? a + ' auto · ' : '') + rest + ' only by button (over 72h etc.)');
   }
-  function todoRestShort(s) {
-    var never = !(lastData && lastData.mac && lastData.mac.seenAt), parts = [];
-    if (s.tried) parts.push(K('사람 몫 ' + s.tried, 'needs a person ' + s.tried));
-    if (s.mac) parts.push(K('내 컴퓨터 ' + s.mac + (never ? '(연결 전)' : ''), 'your computer ' + s.mac + (never ? ' (not connected)' : '')));
-    if (s.busy) parts.push(K('AI 하는 중 ' + s.busy, 'AI working ' + s.busy));
-    if (s.memo) parts.push(K('메모 ' + s.memo, 'notes ' + s.memo));
-    return K('할 일 나머지: ', 'other to-dos: ') + parts.join(' · ');
+  function todoWhereLine(s, short) {
+    var parts = [], hh = function (iso) { var h = Math.floor((Date.now() - Date.parse(iso)) / 36e5); return h >= 1 ? K(h + '시간째', h + 'h') : K('방금', 'just now'); };
+    if (s.open) parts.push(K('AI 에게 맡길 수 있음 ' + s.open, 'can go to AI ' + s.open));
+    if (s.queued) parts.push(K('AI 차례 기다림 ' + s.queued + (s.qPos ? '(대기열 ' + s.qPos + '번째' + (s.qSince ? ' · ' + hh(s.qSince) : '') + ')' : ''), 'waiting for AI ' + s.queued + (s.qPos ? ' (queue #' + s.qPos + ')' : '')));
+    if (s.running) parts.push(K('AI 하는 중 ' + s.running, 'AI working ' + s.running));
+    if (s.person) parts.push(K('AI 가 해 봄 — 사람 몫 ' + s.person, 'AI tried — needs you ' + s.person));
+    if (s.mac) parts.push(K('💻 내 컴퓨터 크롬 차례 ' + s.mac, '💻 your computer\'s Chrome ' + s.mac));
+    if (s.macOff) parts.push(K('사람 몫 ' + s.macOff + '(내 컴퓨터 연결하면 AI 가 함)', 'needs you ' + s.macOff + ' (AI does it once your computer is connected)'));
+    if (s.memo) parts.push(K('작업기록 메모 ' + s.memo, 'work-log notes ' + s.memo));
+    return (short ? '' : K('직접 할 일 ' + s.all + '개 = ', s.all + ' to-dos = ')) + parts.join(' · ');
   }
   // 솔루션 카드 «일 찾기» 바로 아래 · 작업방 목록 맨 위 — 단추 한 줄 + 작은 풀이 한 줄 (전엔 단추·풀이가 번갈아 네 줄)
   function browseBulkRow(pk, mine) {
@@ -3726,26 +3753,30 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var bb = on ? ((lastData.browseBulk || {})[pk] || {}) : {}, ps = on && OWN_NOW ? aiPassed(mine) : [];   // 중간 컨펌자: 맡은 솔루션의 «끝난 일 테스트» 만(서버가 숫자를 그것만 줌)
     if (!OWN_NOW) bb = { check: bb.check };
     var prog = on ? browseProgress(pk) : null;   // 누른 뒤 단추가 사라져도 그 자리에 진행 줄 (지금까지는 «안 본 일» 이 0 이 되면 줄째 사라졌음)
-    if (!bb.check && !bb.todo && !ps.length && !prog && !fin.length) return null;
+    var ub = bulkUndoBatches(pk);
+    var psum = OWN_NOW ? todoSplit(lastData, pk) : null, tBusy = psum ? psum.queued + psum.running : 0;   // 맡긴 할 일이 차례 기다림·하는 중이면 단추가 없어도 그 줄은 보임
+    if (!bb.check && !bb.todo && !ps.length && !prog && !fin.length && !ub.length && !tBusy) return null;
     var w = el('div', 'newtask'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;padding:8px 16px;';
     if (prog) w.appendChild(prog);
     var mk = function (label, fn, cls) { var b = el('button', cls || 'btn', label); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:4px 8px;'; b.addEventListener('click', function () { fn(b); }); w.appendChild(b); };
     if (bb.check) mk(K('🤖 끝난 일 ' + bb.check + '개 테스트', '🤖 Test ' + bb.check + ' finished'), function (b) { if (window.confirm(K('이 솔루션의 끝난 일 ' + bb.check + '개를 AI 가 서버 크롬으로 확인할까요?\n\n· 5개씩 한 방으로 묶어 대기열 맨 뒤에 들어가요(코드는 안 고침)\n' + (lastData.browseAutoDone ? '· 다 통과하면 완료 처리까지(설정 «AI 통과면 완료 처리») — 돈·로그인·권한·«최종 확인 필요» 일은 «👀 AI 테스트로 충분» 표시만' : '· 다 통과하면 «👀 AI 테스트로 충분» 표시까지 — 완료 처리는 «AI 통과 n개 완료 처리» 단추로 직접(설정 ⚙ 팀·권한 ③ 에서 «완료 처리까지» 를 켤 수 있어요)'), 'Have AI check ' + bb.check + ' finished task(s) in the server Chrome?\n\n· Five per session, at the end of the queue (no code changes)\n' + (lastData.browseAutoDone ? '· All passed → marked done too (setting) — money/login/permission and «final check needed» work only get «👀 AI test is enough»' : '· All passed → «👀 AI test is enough» only — mark done yourself with «Mark AI-passed done» (turn on «mark done too» in ⚙ Team ③)')))) act('/api/browse-check-all', { project: pk }, b); });
-    if (fin.length) mk(bulkLabel(fin), function (b) { bulkConfirm(fin, b, pk); }, 'btn ok');
-    var psum = OWN_NOW ? todoSplit(lastData, pk) : null;
-    if (bb.todo) mk(K('🤖 할 일 ' + bb.todo + '개 AI 에게', '🤖 ' + bb.todo + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
     if (ps.length) mk(K('✓ AI 통과 ' + ps.length + '개 완료', '✓ ' + ps.length + ' AI-passed done'), function (b) { bulkConfirm(ps, b, pk); }, 'btn ok');
+    if (fin.length && fin.length > ps.length) mk(bulkLabel(fin), function (b) { bulkConfirm(fin, b, pk); }, ps.length === fin.length ? 'btn ok' : 'btn');
+    ub.forEach(function (u) { mk(K('↩ ' + hm(Date.parse(u.at)) + ' 한꺼번에 완료한 ' + u.n + '개 되돌리기', '↩ Undo bulk done of ' + u.n + ' (' + hm(Date.parse(u.at)) + ')'), function (b) { bulkUndo(u, pk, b); }); w.appendChild(bulkHideBtn(u, pk)); });
+    if (bb.todo) mk(psum && psum.all ? K('🤖 직접 할 일 ' + psum.all + '개 중 ' + bb.todo + '개 AI 에게', '🤖 ' + bb.todo + ' of ' + psum.all + ' to-dos to AI') : K('🤖 할 일 ' + bb.todo + '개 AI 에게', '🤖 ' + bb.todo + ' to-dos to AI'), function (b) { if (window.confirm(K('이 솔루션의 직접 할 일 ' + bb.todo + '개를 AI 에게 맡길까요?\n\n· 서버에서 되는 일은 AI 가 하고 카드에 «AI 가 함» 표시\n· 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요(그 컴퓨터에서 승인하면 실행)\n· 녹음·전화 같은 일은 그대로', 'Hand ' + bb.todo + ' to-do(s) to AI?\n\n· Server-doable ones: AI does them\n· Personal-login ones go to «💻 My computer Chrome» (run after you approve on the Mac)\n· Recording/calls stay with you'))) act('/api/todo-try-all', { project: pk }, b); });
     var hint = [];
     if (bb.check && OWN_NOW) hint.push(browseAutoHint(bb));
-    if (psum && psum.all && psum.all !== (bb.todo || 0)) hint.push(todoRestShort(psum));
+    if (psum && psum.all && psum.all !== (bb.todo || 0)) hint.push(todoWhereLine(psum));
     if (hint.length) { var d = el('div', 'rmeta', '💡 ' + hint.join(' / ')); d.style.cssText = 'flex:1 1 100%;font-size:11.5px;line-height:1.35;overflow-wrap:anywhere;'; w.appendChild(d); }
     return w.childNodes.length ? w : null;
   }
   function todoSplit(data, pk) {
-    var all = (data.asks || []).filter(function (a) { return isMine(a) && !a.deferred && !a.waiting && (!pk || a.project === pk); }).length;
-    var s = { all: all, cards: 0, mac: 0, busy: 0, tried: 0 };
-    Object.keys(data.browseBulk || {}).forEach(function (k) { if (pk && k !== pk) return; var v = data.browseBulk[k]; s.cards += v.cards || 0; s.mac += v.mac || 0; s.busy += v.busy || 0; s.tried += v.tried || 0; });
-    s.memo = Math.max(0, all - s.cards);
+    var s = { all: 0, cards: 0, memo: 0, open: 0, queued: 0, running: 0, person: 0, mac: 0, macOff: 0, qPos: null, qSince: null };
+    var tc = data.todoCounts || {};
+    Object.keys(tc).forEach(function (k) { if (pk && k !== pk) return; var v = tc[k];
+      ['all', 'cards', 'memo', 'open', 'queued', 'running', 'person', 'mac', 'macOff'].forEach(function (f) { s[f] += v[f] || 0; });
+      if (pk && v.qPos) s.qPos = v.qPos;   // 대기열 몇 번째는 솔루션마다 달라 한 솔루션일 때만
+      if (v.qSince && (!s.qSince || v.qSince < s.qSince)) s.qSince = v.qSince; });
     return s;
   }
   // 한꺼번에 처리 칸 한 줄 — 왼쪽 굵은 «무엇 몇 개» + 작은 풀이 (+ 진행 줄) · 오른쪽 끝에 실행 단추
@@ -3777,18 +3808,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (t) {
       var b2 = el('button', 'btn', K('🤖 AI 에게 맡기기', '🤖 Hand to AI')); b2.type = 'button';
       b2.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 직접 할 일 ' + t + '개를 AI 에게 맡길까요?\n서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요', 'Hand all ' + t + ' to-dos to AI?\nServer-doable ones AI does; personal-login ones go to «💻 My computer Chrome»'))) act('/api/todo-try-all', {}, b2); });
-      bulkRow(box, b2, K('직접 할 일 ' + tsum.all + '개 중 ' + t + '개', t + ' of ' + tsum.all + ' to-dos'), tsum.all !== t ? todoSplitRest(tsum) : K('서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 내 컴퓨터 크롬으로 넘겨요', 'AI does server-doable ones; personal-login ones go to your computer\'s Chrome'), null, K('AI 에게 맡길 할 일 ' + t, t + ' to-dos for AI'));
+      bulkRow(box, b2, K('직접 할 일 ' + tsum.all + '개 중 ' + t + '개', t + ' of ' + tsum.all + ' to-dos'), tsum.all !== t ? todoWhereLine(tsum, true) : K('서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 내 컴퓨터 크롬으로 넘겨요', 'AI does server-doable ones; personal-login ones go to your computer\'s Chrome'), null, K('AI 에게 맡길 할 일 ' + t, t + ' to-dos for AI'));
     }
     try { if (!localStorage.getItem('aiTestIntro2')) { localStorage.setItem('aiTestIntro2', '1'); setTimeout(function () { toast(K('🤖 새 기능 — AI 가 끝난 일을 화면으로 직접 열어 테스트하고 보고 내용이 맞는지 대조해요. 작업방 «✓ 완료 처리» 앞 · 솔루션 카드 · 맨 위 «한꺼번에 처리». 자세히는 «AI 테스트란?»', '🤖 New — AI opens finished work in a browser, tests it and checks the report. Before «✓ Mark done» · project card · «Bulk actions» at the top. More: «What is AI test?»')); }, 800); } } catch (_) {}
-  }
-  // 맡길 것 말고 나머지가 무엇인지 — 한꺼번에 처리 칸 풀이 (todoSplitLine 의 짧은 판)
-  function todoSplitRest(s) {
-    var never = !(lastData && lastData.mac && lastData.mac.seenAt), parts = [];
-    if (s.tried) parts.push(K('AI 가 이미 해 봄(사람 몫) ' + s.tried, 'AI already tried (needs a person) ' + s.tried));
-    if (s.mac) parts.push(K('💻 내 컴퓨터 크롬 차례 ' + s.mac + (never ? '(컴퓨터 연결 전)' : ''), '💻 your computer\'s Chrome ' + s.mac + (never ? ' (not connected yet)' : '')));
-    if (s.busy) parts.push(K('AI 가 하는 중 ' + s.busy, 'AI working ' + s.busy));
-    if (s.memo) parts.push(K('작업기록 메모 ' + s.memo, 'work-log notes ' + s.memo));
-    return K('나머지: ', 'The rest: ') + parts.join(' · ');
   }
   function AI_TEST_HELP() {
     return K('🤖 AI 테스트\n\n'
@@ -3970,19 +3992,59 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function bulkLabel(fin) {
     var nd = fin.filter(function (r) { return r.status.code === 'done'; }).length, no = fin.length - nd;
-    return EN ? '✓ Mark all ' + fin.length + ' finished as done' + (no ? ' (incl. ' + no + ' past)' : '')
-      : '✓ 끝난 방 ' + fin.length + '개 모두 완료 처리' + (no ? '(지난 방 ' + no + '개 포함)' : '');
+    var g = aiGroups(fin), un = fin.length - g.pass.length;
+    return EN ? '✓ Mark all ' + fin.length + ' finished as done' + (un ? ' (' + un + ' not AI-passed)' : no ? ' (incl. ' + no + ' past)' : '')
+      : '✓ 끝난 방 ' + fin.length + '개 모두 완료 처리' + (un ? '(AI 통과 아닌 ' + un + '개 포함)' : no ? '(지난 방 ' + no + '개 포함)' : '');
+  }
+  function aiGroups(list) {
+    var g = { pass: [], person: [], problem: [], wait: [], none: [] };
+    list.forEach(function (r) { g[aiState(r)].push(r); });
+    return g;
+  }
+  var BULK_UNDO_MS = 6 * 3600e3;
+  function bulkUndoBatches(pk) {
+    if (!OWN_NOW) return [];
+    var m = {}, now = Date.now();
+    ((lastData && lastData.completed) || []).forEach(function (c) {
+      if (!c.bulk || !c.bulk.bid || c.bulk.hidden || (pk && c.project !== pk) || now - Date.parse(c.bulk.at) > BULK_UNDO_MS) return;
+      var u = m[c.bulk.bid] || (m[c.bulk.bid] = { bid: c.bulk.bid, at: c.bulk.at, n: 0, names: [] });
+      u.n++; if (u.names.length < 12) u.names.push(c.name);
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).filter(function (u) { return u.n >= 2; }).sort(function (a, b) { return b.at.localeCompare(a.at); });
+  }
+  function bulkHide(u, pk, btn) {
+    var body = { bid: u.bid }; if (pk) body.project = pk;
+    act('/api/completed/bulk-hide', body, btn);
+  }
+  function bulkHideBtn(u, pk) {
+    var x = el('button', 'btn', '✕'); x.type = 'button'; x.style.cssText = 'font-size:12px;padding:4px 7px;';
+    x.title = K('이 되돌리기 줄 닫기 — 완료 목록은 그대로(하나씩 다시 꺼낼 수 있음)', 'Hide this undo line — the done list stays (restore one by one there)');
+    x.addEventListener('click', function () { bulkHide(u, pk, x); });
+    return x;
+  }
+  function bulkUndo(u, pk, btn) {
+    var names = u.names.map(function (x) { return '· ' + x; }).join('\n') + (u.n > u.names.length ? (EN ? '\n… and ' + (u.n - u.names.length) + ' more' : '\n… 외 ' + (u.n - u.names.length) + '개') : '');
+    if (!window.confirm(EN ? 'Move the ' + u.n + ' session(s) finished together at ' + hm(Date.parse(u.at)) + ' back to «Finished»?\n' + names + '\n\n«Seen» marks come back, and a deploy check this recorded is undone.'
+      : hm(Date.parse(u.at)) + ' 에 한꺼번에 완료한 ' + u.n + '개를 «끝남» 으로 되돌릴까요?\n' + names + '\n\n«봤어요» 표시도 되살리고, 이때 같이 기록된 «배포 전 확인 완료» 도 «확인 전» 으로 돌려요.')) return;
+    var body = { bid: u.bid }; if (pk) body.project = pk;
+    act('/api/completed/undo-bulk', body, btn);
   }
   function bulkConfirm(fin, btn, project) {
-    var names = fin.slice(0, 12).map(function (r) { return '· ' + r.name; }).join('\n') + (fin.length > 12 ? (EN ? '\n… and ' + (fin.length - 12) + ' more' : '\n… 외 ' + (fin.length - 12) + '개') : '');
+    // 이름을 AI 테스트 결과별로 나눠 보임 — «테스트 다 됐다» 와 «아직 안 함» 이 한눈에
+    var g = aiGroups(fin), left = 14;
+    var part = function (arr, head) { if (!arr.length) return ''; var sh = arr.slice(0, Math.max(2, left)); left -= sh.length; return '\n' + head + ' ' + arr.length + (EN ? '' : '개') + '\n' + sh.map(function (r) { return '  · ' + r.name; }).join('\n') + (arr.length > sh.length ? (EN ? '\n  … and ' + (arr.length - sh.length) + ' more' : '\n  … 외 ' + (arr.length - sh.length) + '개') : ''); };
+    var names = part(g.pass, K('✅ AI 테스트 통과 — 완료해도 됨', '✅ AI test passed — OK to finish')) + part(g.problem, K('❌ AI 테스트에서 문제 나옴', '❌ AI test found problems')) + part(g.person, K('👤 사람 확인 필요', '👤 Needs a person'))
+      + part(g.wait, K('⏳ AI 테스트 기다리는 중', '⏳ AI test pending')) + part(g.none, K('⬜ 아직 테스트 안 함', '⬜ Not tested yet'));
+    var notOk = fin.length - g.pass.length;
+    var warn = notOk ? (EN ? '⚠ ' + notOk + ' of them are NOT AI-passed — finish only if you tested them yourself.\n' : '⚠ 이 중 ' + notOk + '개는 AI 테스트 통과가 아니에요 — 직접 테스트했을 때만 완료하세요.\n') : '';
     var unc = {}; if (OWN_NOW) ((lastData && lastData.projects) || []).forEach(function (p) { (p.unchecked || []).forEach(function (x) { if (!(x.why || []).some(function (w) { return /^raised:/.test(w); })) unc[x.sid] = x; }); });
     var ckL = fin.filter(function (r) { return r.sessionId && unc[r.sessionId]; }), ckN = ckL.filter(function (r) { return unc[r.sessionId].need; }).length;
     var ckMsg = ckL.length ? (EN ? '\n\n' + ckL.length + ' of them also count as «checked before deploy»' + (ckN ? ' (incl. ' + ckN + ' «final check needed»)' : '') + ' — not asked again at deploy.' : '\n\n이 중 ' + ckL.length + '개는 «배포 전 확인 완료» 로도 기록됩니다' + (ckN ? '(«최종 확인 필요» ' + ckN + '개 포함)' : '') + ' — 배포 때 다시 묻지 않아요.') : '';
     // 검수만 한 방·검수도 안 한 방을 밝힘 — 묶음 완료 처리가 «봤어요 ≠ 완료» 를 몰래 무너뜨리지 않게 (Fable 꼭 고칠 것 2)
     var rvN = fin.filter(function (r) { return r.reviewed; }).length, nrN = fin.filter(function (r) { return r.status.code === 'done' && !r.reviewed; }).length;
     if (rvN || nrN) ckMsg += EN ? '\n\nIncludes ' + rvN + ' seen but «check pending» and ' + nrN + ' not seen yet — mark them done only if checked.' : '\n\n«봤어요 · 확인 남음» ' + rvN + '개 · 아직 안 본 ' + nrN + '개가 들어 있어요 — 확인까지 했을 때만 완료 처리하세요.';
-    if (!window.confirm((EN ? 'Move these ' + fin.length + ' finished session(s) to the done list?\n' : '끝난 방 ' + fin.length + '개를 완료 목록으로 옮길까요?\n') + names
-      + (EN ? '\n\nNothing is deleted — «Done list» can bring them back. Sessions that start working again meanwhile are skipped.' : '\n\n지우는 게 아니라 «완료 목록» 에서 다시 꺼낼 수 있어요. 그사이 다시 일을 시작한 방은 건너뜁니다.') + ckMsg)) return;
+    if (!window.confirm(warn + (EN ? 'Move these ' + fin.length + ' finished session(s) to the done list?\n' : '끝난 방 ' + fin.length + '개를 완료 목록으로 옮길까요?\n') + names
+      + (EN ? '\n\nNothing is deleted — «↩ Undo bulk done» on the project card brings them all back. Sessions that start working again meanwhile are skipped.' : '\n\n지우는 게 아니라 솔루션 카드 «↩ 한꺼번에 완료한 n개 되돌리기» 로 한 번에 다시 꺼낼 수 있어요. 그사이 다시 일을 시작한 방은 건너뜁니다.') + ckMsg)) return;
     var body = { ids: fin.map(function (r) { return r.id; }) };
     if (project) body.project = project;
     confirmNow(body.ids, '/api/rooms/confirm-done', body, btn);
@@ -4841,6 +4903,35 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       row.appendChild(document.createTextNode(' ')); row.appendChild(gb);
     }
     return row;
+  }
+  function todoWalkOn() { try { return localStorage.getItem('todoWalk') === '1'; } catch (_) { return false; } }
+  function todoWalkSkips() { try { return JSON.parse(localStorage.getItem('todoWalkSkip') || '{}') || {}; } catch (_) { return {}; } }
+  function todoWalkHost(a) { var u = (a.links || []).filter(function (x) { return !/^https?:\/\/(claude\.ai|[^/]*workapp\.kr|localhost)/i.test(String(x)); })[0] || ''; var m = String(u).match(/^https?:\/\/([^/]+)/i);   // 참고 링크(claude.ai 확인 페이지·우리 사이트)는 로그인 묶음이 아님
+    if (!m) return ''; var h = m[1].toLowerCase().split('.'); return h.slice(-2).join('.'); }   // business.facebook.com·www.instagram.com 처럼 다른 하위 주소라도 같은 로그인 묶음
+  function todoWalkOrder(items) {
+    var sk = todoWalkSkips(), seen = [], groups = {};
+    items.forEach(function (a) { var h = todoWalkHost(a) || ('~' + askKey(a)); if (!groups[h]) { groups[h] = []; seen.push(h); } groups[h].push(a); });
+    var out = []; seen.forEach(function (h) { out = out.concat(groups[h]); });
+    var now = out.filter(function (a) { return !sk[askKey(a)]; }), later = out.filter(function (a) { return sk[askKey(a)]; });
+    later.sort(function (a, b) { return sk[askKey(a)] - sk[askKey(b)]; });   // 건너뛴 것은 건너뛴 순서대로 맨 뒤
+    return now.concat(later);
+  }
+  function todoWalkBox(items, rooms) {
+    var list = todoWalkOrder(items), cur = list[0], box = el('div', 'todo-walk');
+    var bar = el('div', 'mine-sub'); bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
+    var nxt = list[1];
+    bar.appendChild(el('b', null, K('👣 하나씩 같이 하기 — 차례 1/' + list.length, '👣 One at a time — 1/' + list.length)));
+    var host = todoWalkHost(cur), same = host ? list.filter(function (a) { return todoWalkHost(a) === host; }).length : 0;
+    if (same > 1) bar.appendChild(el('span', null, K('· 같은 사이트(' + host + ') 일 ' + same + '개 이어서', '· ' + same + ' on ' + host + ' in a row')));
+    var sb = el('button', 'btn', K('⏭ 건너뛰기(맨 뒤로)', '⏭ Skip (to the end)')); sb.type = 'button';
+    sb.addEventListener('click', function () { var sk = todoWalkSkips(); sk[askKey(cur)] = Date.now(); try { localStorage.setItem('todoWalkSkip', JSON.stringify(sk)); } catch (_) {} render(lastData); });
+    var xb = el('button', 'more', K('목록으로 보기', 'Show the list')); xb.type = 'button';
+    xb.addEventListener('click', function () { try { localStorage.removeItem('todoWalk'); localStorage.removeItem('todoWalkSkip'); } catch (_) {} render(lastData); });
+    bar.appendChild(sb); bar.appendChild(xb);
+    box.appendChild(bar);
+    box.appendChild(todoList([cur], rooms));
+    if (nxt) box.appendChild(el('div', 'mine-sub', K('다음: ', 'Next: ') + (nxt.projectName ? nxt.projectName + ' · ' : '') + nxt.title + K(' — 이 카드를 «✓ 다 했어요»·«🕓 나중에»·건너뛰면 다음 카드가 올라와요', ' — after «Done», «Later» or Skip the next card comes up')));
+    return box;
   }
   function todoList(items, rooms) {
     var wrap = el('div', 'asks'); wrap.setAttribute('data-v', vsig([items, lastData && lastData.browse, lastData && lastData.mac]));
@@ -6155,7 +6246,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var it = el('div');
       it.style.cssText = 'padding:8px 0;border-bottom:1px dashed var(--line);';
       it.appendChild(el('div', 'rname', '✓ ' + c.name));
-      it.appendChild(el('div', 'rmeta', K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.id ? K(' · 방 번호 ', ' · session id ') + c.id : '')));
+      it.appendChild(el('div', 'rmeta', K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.bulk ? K(' · 한꺼번에 완료', ' · bulk done') : '') + (c.id ? K(' · 방 번호 ', ' · session id ') + c.id : '')));
       if (c.reviewed) it.appendChild(el('span', 'rmeta', '👀 ' + K('봤어요 ', 'Seen ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
       var first = (c.report || '').split('\n').filter(function (x) { return x.trim(); })[0] || '';
       if (first) it.appendChild(el('div', 'rmeta', first.slice(0, 160)));
@@ -7819,7 +7910,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     //
     var rvw = data.todoReview || [], drp = data.todoDropped || [];
     if (mine.length || rvw.length || drp.length || (TODO_TEAM && nowTeam.length)) {
-      var mb = el('div', 'mine-box'); mb.setAttribute('data-v', vsig([mine, rvw, drp, TODO_TEAM ? todoViewOf() : '', lastData && lastData.browse, lastData && lastData.mac, runnerPair && runnerPair.code]));
+      var mb = el('div', 'mine-box'); mb.setAttribute('data-v', vsig([mine, rvw, drp, TODO_TEAM ? todoViewOf() : '', lastData && lastData.browse, lastData && lastData.mac, runnerPair && runnerPair.code, todoWalkOn(), todoWalkOn() ? todoWalkSkips() : '']));   // 👣 하나씩 보기 켬·건너뛰기도 다시 그림
       var nMy = nowTeam.filter(function (a) { return !a.sent && todoMineCard(a); }).length, nAllT = nowTeam.filter(function (a) { return !a.sent; }).length;
       mb.appendChild(foldHead('mine', TODO_TEAM ? K('직접 할 일 ' + nAllT + '개 · 내 것 ' + nMy + ' · 다른 사람 ' + (nAllT - nMy), 'To-dos: ' + nAllT + ' · mine ' + nMy + ' · others ' + (nAllT - nMy))
         : EN ? 'For __OWNER__ to do: ' + nMine : '__OWNER__ 님이 직접 할 일 ' + nMine + '개', '',
@@ -7842,8 +7933,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         mb.appendChild(cl);
       }
       if (TODO_TEAM) mb.appendChild(todoFilterBar(nowTeam));
-      if (mine.length) mb.appendChild(todoList(mine, rooms));
-      else if (TODO_TEAM) mb.appendChild(el('div', 'mine-sub', K('이 거르기에 맞는 할 일이 없어요', 'No to-dos for this filter')));
+      if (mine.length) mb.appendChild(todoWalkOn() && mine.length > 1 ? todoWalkBox(mine, rooms) : todoList(mine, rooms));
+      if (mine.length > 1 && !todoWalkOn()) { var wb = el('button', 'btn', K('👣 하나씩 같이 하기', '👣 One at a time')); wb.type = 'button'; wb.style.cssText = 'margin:6px 0 0;font-size:12.5px;';
+        wb.title = K('카드를 한 장씩 크게 — 같은 사이트 로그인 일끼리 붙여서. 했어요·묻기는 그 카드의 원래 방으로 가요', 'One card at a time, same-site logins grouped. Done/ask go to the card\'s own session');
+        wb.addEventListener('click', function () { try { localStorage.setItem('todoWalk', '1'); } catch (_) {} render(lastData); }); mb.appendChild(wb); }
+      if (!mine.length && TODO_TEAM) mb.appendChild(el('div', 'mine-sub', K('이 거르기에 맞는 할 일이 없어요', 'No to-dos for this filter')));
       if (rvw.length || drp.length) {
         var ru = el('ul', 'todo-review');
         rvw.forEach(function (v) {

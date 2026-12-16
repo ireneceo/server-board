@@ -2949,16 +2949,60 @@ function browseBulkView(st, projects, rooms) {
     const todo = browseTodoTargets(st, rooms, p.key).length;
     // 직접 할 일 칸 숫자와 단추 숫자가 왜 다른지 화면에 그대로 보이게 — 카드 전체 · AI 가 이미 해 봄 · 내 컴퓨터 크롬 기다림 · AI 가 하는 중
     //
-    const cards = Object.values(st.asks || {}).filter((t) => t && t.kind === 'todo' && t.project === p.key);
-    const mac = cards.filter((t) => macJobOpen(st, t.aid)).length;
-    const busy = cards.filter((t) => !macJobOpen(st, t.aid) && browseBusy(st, t.aid, rooms)).length;
-    const tried = cards.filter((t) => !macJobOpen(st, t.aid) && !browseBusy(st, t.aid, rooms) && todoTried(st, t)).length;
-    if (check || cards.length) out[p.key] = { check, auto, autoOn, todo, cards: cards.length, mac, busy, tried };
+    const cards = Object.values(st.asks || {}).filter((t) => t && t.kind === 'todo' && t.project === p.key).length;
+    if (check || cards) out[p.key] = { check, auto, autoOn, todo };
   }
   return out;
 }
 function browseTodoTargets(st, rooms, key) {
-  return Object.values(st.asks || {}).filter((t) => t && t.kind === 'todo' && (!key || t.project === key) && !browseBusy(st, t.aid, rooms) && !macJobOpen(st, t.aid) && !todoTried(st, t));
+  const now = Date.now();   // 날짜 전·앞 카드 먼저(나중에 칸)는 파란 칸 숫자에 없으니 단추에도 없음 — «n개 중 k개» 가 늘 부분이 되게
+  return Object.values(st.asks || {}).filter((t) => t && t.kind === 'todo' && (!key || t.project === key) && !todoWaiting(st, t, now) && todoAiState(st, t, rooms) === 'open');
+}
+function memoDupOfCard(text, pk, st) {
+  const s = String(text || '');
+  const tids = s.match(/\btodo[0-9a-z]{6,16}\b/g) || [];
+  if (tids.some((t) => st.asks && st.asks[t])) return true;
+  const nums = s.match(/#\d{2,6}\b/g) || [];
+  if (!nums.length) return false;
+  return Object.values(st.asks || {}).some((t) => t && t.kind === 'todo' && t.project === pk && nums.some((n) => new RegExp(n + '\\b').test(String(t.title || ''))));
+}
+/** 직접 할 일 카드 하나의 AI 상태 — 맨 위 파란 칸·솔루션 카드·«AI 에게» 단추가 모두 이것 하나로 센다
+ *   person = AI 가 «사람이 해야 함» 등으로 가름 · mac = 내 컴퓨터 크롬 차례 · macOff = 내 컴퓨터 크롬 일인데 컴퓨터가 연결된 적 없음(사람 몫으로 셈) */
+function todoAiState(st, t, rooms) {
+  if (macJobOpen(st, t.aid)) return macSeenAny(st) ? 'mac' : 'macOff';
+  const v = (st.browseJobs || {})[t.aid];
+  if (!v || v.kind !== 'todo' || !v.at) return 'open';
+  if (t.postedAt && t.postedAt > v.at) return 'open';   // AI 가 해 본 뒤 고쳐 올림 — 다시 맡길 수 있음
+  if ((st.queue || []).some((q) => q.qid === v.qid)) return 'queued';
+  const s = (st.qStarted || {})[v.qid];
+  const r = s && s.id && (rooms || []).find((x) => x.id === s.id);
+  if (r && (r.alive || r.status.code === 'working' || r.status.code === 'stuck' || r.turnOpen)) return 'running';
+  const c = !r && s && s.id && st.completed ? Object.values(st.completed).find((x) => x && x.id === s.id) : null;
+  const rep = r ? r.lastReport : c ? c.report : '';
+  if (rep && todoVerdict(rep, t.aid)) return 'person';
+  return 'open';   // 판정 없이 끝남·방이 사라짐 → 다시 맡길 수 있음
+}
+function macSeenAny(st) { return !!((st.runnerSeen || {})[OWNER_ID] || (st.macRunner || {}).seenAt); }   // 화면 «(연결 전)» 과 같은 기준(주인 runnerView.seenAt)
+/** 솔루션마다 «직접 할 일» 숫자 한 벌 — asks = 화면에 내려 보내는 목록(작업기록 줄 포함) · 맨 위 파란 칸과 같은 셈(미룸·기다림 뺌) */
+function todoCountsView(st, asks, rooms) {
+  const out = {};
+  for (const a of asks || []) {
+    if (!a || !(a.kind === 'todo' || a.owner) || a.deferred || a.waiting) continue;
+    const o = out[a.project] || (out[a.project] = { all: 0, cards: 0, memo: 0, open: 0, queued: 0, running: 0, person: 0, mac: 0, macOff: 0, qPos: null, qSince: null });
+    o.all++;
+    if (a.kind !== 'todo') { o.memo++; continue; }
+    o.cards++;
+    const t = (st.asks || {})[a.aid] || a;
+    const k = todoAiState(st, t, rooms);
+    o[k]++;
+    if (k === 'queued') {
+      const v = st.browseJobs[t.aid];
+      const w = inqWhere(st, a.project, v.qid, 'q');
+      if (w.qWait && (o.qPos == null || w.qWait < o.qPos)) o.qPos = w.qWait;
+      if (!o.qSince || v.at < o.qSince) o.qSince = v.at;
+    }
+  }
+  return out;
 }
 /**
  * — 카드 하나의 «🤖 AI 가 먼저 해 보기» 로는 다시 맡길 수 있음 */
@@ -4409,6 +4453,7 @@ function collectAsks(projects, rooms, st, side) {
       && !queuedAnswers.some((q) => q.project === p.key && (q.title === y.text || sameWork(q.title, y.short) || similarAsk(q.title, y.short))))) {
       const shown = out.concat(covered);
       if (x.owner && /상황판에 올림|posted to the board|on the board/i.test(x.text) && out.some((o) => o.kind === 'todo' && o.project === p.key)) continue;
+      if (x.owner && memoDupOfCard(x.text, p.key, st)) continue;
       if (shown.some((o) => o.project === p.key && (askCoversState(o, x) || (o.roomName && sameWork(o.roomName, x.short))))) continue;
       // 같은 일을 하는(했던) 방 — 이름이 같거나 마지막 보고에 그 제목이 들어 있는 방
       const head = x.short.replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*/g, ' ').trim().slice(0, 14);
@@ -5506,6 +5551,7 @@ async function buildBoard0(gen) {
       ...devInfo[p.key] })),
     rooms: visible
   };
+  try { data.todoCounts = todoCountsView(st, data.asks, visible); } catch (e) { data.todoCounts = {}; }
   cache.data = data; cache.allRooms = agents.ok ? rooms : null; if (gen === cache.gen) cache._at = now;   // allRooms = 숨기기 전 전체(공개판 «내는 중» 판단용)   // 계산 중에 바뀌었으면 다음 요청이 새로 계산
   return data;
 }
@@ -6852,7 +6898,8 @@ function inqFlowView(st, key) {
 }
 /** 팀원·보기 전용에게 보낼 상황판 자료 — 맡은 솔루션 것만 */
 function scopeBoard(out, who) {
-  if (!isOwner(who) && out && 'claudeUsage' in out) out = Object.assign({}, out, { claudeUsage: null });   // 사용량 — 주인만(솔루션별 숫자)
+  if (!isOwner(who) && out && 'claudeUsage' in out) out = Object.assign({}, out, { claudeUsage: null });
+  if (!isOwner(who) && out && 'todoCounts' in out) out = Object.assign({}, out, { todoCounts: {} });   // 직접 할 일 숫자 풀이 — 주인만(AI 맡기기·내 컴퓨터 크롬이 주인 것)   // 사용량 — 주인만(솔루션별 숫자)
   if (!isOwner(who) && out && out.browse) {   // 🤖 AI 테스트 — 볼 수 있는 솔루션의 «테스트» 결과 줄만(할 일 해 보기·내 컴퓨터 크롬은 주인만) · 묶음 숫자는 중간 컨펌자의 맡은 솔루션만
     const human = who && who.role !== 'agent';
     const br = {}; if (human) for (const [k, v] of Object.entries(out.browse)) if (v && v.kind === 'check' && v.project && canSee(who, v.project)) br[k] = v;
@@ -10485,13 +10532,58 @@ async function handleAction(req, res, url, who) {
       await confirmRoom(a, proj);
       done.push({ id: r.id, name: a.name, project: proj.key, sid: a.sessionId });
     }
+    const prevCk = {}; { const s0 = loadState(); for (const d of done) prevCk[d.sid] = (s0.deployChecked || {})[d.sid] || null; }
     const ck = await checkByConfirm(who, done.map((d) => [d.project, d.sid]), true);
     const skipped = ids ? ids.filter((x) => !done.some((d) => d.id === x)) : [];
-    writeLog({ action: 'confirm-bulk', project: body.project || 'all', ids: done.map((d) => d.id), skipped: skipped.length ? skipped : undefined });
+    // 묶음 표지 — «↩ 한꺼번에 되돌리기» 가 이 묶음만 꺼내게
+    const bid = 'b' + Date.now().toString(36);
+    if (done.length) { const s1 = loadState(), at = new Date().toISOString(), ckS = new Set(ck.map((x) => x.sid));
+      for (const d of done) { const c = s1.completed[d.sid]; if (!c) continue; c.bulk = { bid, at, by: actorOf(who) };
+        if (ckS.has(d.sid) && s1.deployChecked && s1.deployChecked[d.sid]) c.bulk.ck = { prev: prevCk[d.sid], at: s1.deployChecked[d.sid].at }; }
+      saveState(s1); }
+    writeLog({ action: 'confirm-bulk', bid, project: body.project || 'all', ids: done.map((d) => d.id), skipped: skipped.length ? skipped : undefined });
     cache.at = 0;
     if (!done.length) return send(res, 409, { ok: false, message: K('완료 처리할 끝난 방이 없습니다(그사이 다시 일을 시작했을 수 있어요)', 'No finished sessions to mark done (they may have started working again)') });
-    return send(res, 200, { ok: true, done: done.map((d) => ({ id: d.id, name: d.name, project: d.project })), skipped, checked: ck.length, message: (EN ? `Moved ${done.length} finished session(s) to the done list` + (skipped.length ? ` · skipped ${skipped.length} whose state changed` : '')
-      : `끝난 방 ${done.length}개를 완료 목록으로 옮겼습니다` + (skipped.length ? ` · 그사이 상태가 바뀐 ${skipped.length}개는 건너뜀` : '')) + checkedNote(ck) });
+    return send(res, 200, { ok: true, bid, done: done.map((d) => ({ id: d.id, name: d.name, project: d.project })), skipped, checked: ck.length, message: (EN ? `Moved ${done.length} finished session(s) to the done list` + (skipped.length ? ` · skipped ${skipped.length} whose state changed` : '')
+      : `끝난 방 ${done.length}개를 완료 목록으로 옮겼습니다` + (skipped.length ? ` · 그사이 상태가 바뀐 ${skipped.length}개는 건너뜀` : '')) + checkedNote(ck)
+      + K(' · 잘못 눌렀으면 솔루션 카드 «↩ 한꺼번에 완료한 n개 되돌리기»', ' · pressed by mistake? «↩ Undo bulk done» on the project card') });
+  }
+
+  // 한꺼번에 완료 처리 되돌리기 — 그 묶음(bid)으로 옮긴 방을 모두 진행 목록으로
+  //   { bid, project? } · 그사이 하나씩 다시 꺼낸 방은 이미 빠져 있음 · «봤어요» 표시 되살림 · 이 묶음이 남긴 «배포 전 확인 완료» 도 되돌림(그 뒤 다른 확인이 덮었으면 그대로)
+  //   되살리지 못하는 것: 완료 때 정리한 «답 이어서» 대기·Fable 대기·⚡ 우선 진행 — 끝난 방이라 보통 없음
+  if (url === '/api/completed/undo-bulk') {
+    const bid = String(body.bid || '');
+    if (!/^[bL][0-9a-z]+$/.test(bid)) return send(res, 400, { ok: false, message: K('묶음 번호가 없습니다', 'No batch id') });
+    const st = loadState(); const back = []; let ckBack = 0;
+    for (const [sid, c] of Object.entries(st.completed)) {
+      if (!c.bulk || c.bulk.bid !== bid || (body.project && c.project !== body.project)) continue;
+      delete st.completed[sid];
+      if (c.reviewed) { st.reviewed = st.reviewed || {}; st.reviewed[sid] = c.reviewed; }
+      const dc = c.bulk.ck && st.deployChecked && st.deployChecked[sid];
+      if (dc && dc.at === c.bulk.ck.at) { if (c.bulk.ck.prev) st.deployChecked[sid] = c.bulk.ck.prev; else delete st.deployChecked[sid]; ckBack++; }
+      back.push({ sid, id: c.id, name: c.name, project: c.project });
+    }
+    if (!back.length) return send(res, 404, { ok: false, message: K('되돌릴 방이 없습니다(이미 되돌렸거나 하나씩 꺼냈어요)', 'Nothing to undo (already restored)') });
+    saveState(st); cache.at = 0;
+    writeLog({ action: 'confirm-bulk-undo', bid, project: body.project || 'all', ids: back.map((x) => x.id), deployCheckUndone: ckBack || undefined });
+    return send(res, 200, { ok: true, back, message: K('한꺼번에 완료한 ' + back.length + '개를 진행 목록(끝남)으로 되돌렸습니다' + (ckBack ? ' · 배포 전 확인 ' + ckBack + '개도 «확인 전» 으로' : ''), 'Moved ' + back.length + ' back to the active list (Finished)' + (ckBack ? ' · ' + ckBack + ' deploy check(s) undone too' : '')) });
+  }
+
+  // «↩ 한꺼번에 완료한 n개 되돌리기» 줄 닫기(✕) — 되돌릴 일 없으면 내내 떠 있을 필요가 없다
+  //   { bid, project? } · 줄만 숨김(완료 목록·묶음 표지는 그대로 — 필요하면 완료 목록에서 하나씩 다시 꺼냄)
+  if (url === '/api/completed/bulk-hide') {
+    const bid = String(body.bid || '');
+    if (!/^[bL][0-9a-z]+$/.test(bid)) return send(res, 400, { ok: false, message: K('묶음 번호가 없습니다', 'No batch id') });
+    const st = loadState(), at = new Date().toISOString(); let n = 0;
+    for (const c of Object.values(st.completed)) {
+      if (!c.bulk || c.bulk.bid !== bid || (body.project && c.project !== body.project)) continue;
+      c.bulk.hidden = at; n++;
+    }
+    if (!n) return send(res, 404, { ok: false, message: K('닫을 줄이 없습니다', 'Nothing to hide') });
+    saveState(st); cache.at = 0;
+    writeLog({ action: 'confirm-bulk-hide', bid, project: body.project || 'all', n });
+    return send(res, 200, { ok: true, n, message: K('되돌리기 줄을 닫았어요 — 필요하면 완료 목록에서 하나씩 다시 꺼낼 수 있어요', 'Undo line hidden — you can still restore sessions one by one from the done list') });
   }
 
   const mm = url.match(/^\/api\/rooms\/([0-9a-f]{8})\/(reply|stop|delete|confirm|resume|check|priority|review)$/);
@@ -12136,8 +12228,8 @@ function inqFirstOn(st, key) { return !((st && st.inqFirstOff) || {})[key]; }
 function queueOrder(list, projects, now, st) {
   const byKey = new Map((projects || []).map((p) => [p.key, p]));
   const stI = st || peekState();
-  const pin = [], inq = [], rest = [];
-  list.forEach((q, i) => { (pinnedItem(q) ? pin : inqItem(q) && inqFirstOn(stI, q.project) ? inq : rest).push(q); });
+  const pin = [], inq = [], rest = [], tryq = [];
+  list.forEach((q, i) => { (pinnedItem(q) ? pin : inqItem(q) && inqFirstOn(stI, q.project) ? inq : /^browsetodo:/.test(String(q.ref || '')) ? tryq : rest).push(q); });
   inq.sort((a, b) => (Date.parse(a.createdAt || 0) || 0) - (Date.parse(b.createdAt || 0) || 0));
   const score = new Map(rest.map((q, i) => {
     const age = q.createdAt ? Math.max(0, now - Date.parse(q.createdAt)) : 0;
@@ -12148,9 +12240,9 @@ function queueOrder(list, projects, now, st) {
   pin.sort((a, b) => pinRank(a) - pinRank(b));   // 안정 정렬 — 같은 등급은 원래 순서
   // «들어온 문의 먼저» 를 켰으면 문의 일은 점검·배포 고치기· 바로 다음 — «답 이어서»·되돌린 일·계획 단계보다 앞
   //
-  if (!inq.length) return pin.concat(rest);
+  if (!inq.length) return pin.concat(tryq, rest);
   const head = pin.filter((q) => q.gate || q.deployFix || q.priority), tail = pin.filter((q) => !(q.gate || q.deployFix || q.priority));
-  return head.concat(inq, tail, rest);
+  return head.concat(inq, tail, tryq, rest);
 }
 function planPath(proj, q) { return path.join(proj.dir, '.claude', 'plans', 'q' + q.qid + '.md'); }
 function planNote(proj, q) {
@@ -14470,6 +14562,26 @@ function tidyDeployFix() {
   }
   if (n) { saveState(st); writeLog({ action: 'deploy-fix-tidy', n }); }
 }
+function bulkBackfill() {
+  const st = loadState(); let n = 0;
+  for (let d = 0; d < 7; d++) {
+    const day = new Date(Date.now() - d * 86400e3).toISOString().slice(0, 10);
+    let txt = ''; try { txt = fs.readFileSync(path.join(LOG_DIR, day + '.log'), 'utf8'); } catch (_) { continue; }
+    for (const line of txt.split('\n')) {
+      if (line.indexOf('"confirm-bulk"') < 0) continue;
+      let e; try { e = JSON.parse(line); } catch (_) { continue; }
+      if (e.action !== 'confirm-bulk' || e.bid || !Array.isArray(e.ids) || !e.ids.length) continue;
+      const t = Date.parse(e.at), bid = 'L' + t.toString(36), ids = new Set(e.ids);
+      for (const c of Object.values(st.completed)) {
+        if (c.bulk || !ids.has(c.id)) continue;
+        const ct = Date.parse(c.confirmedAt || 0);
+        if (!(ct <= t + 5000 && ct >= t - 15 * 60e3)) continue;   // 그 묶음 누름 동안 옮긴 것만(그 뒤 하나씩 다시 완료한 것은 아님)
+        c.bulk = { bid, at: e.at, by: e.by }; n++;
+      }
+    }
+  }
+  if (n) { saveState(st); writeLog({ action: 'confirm-bulk-backfill', n }); }
+}
 backup.init({ home: HOME, boardDir: __dirname, loadState, peekState, saveState, writeLog, K, onChange: () => { cache.at = 0; } });
 try { backup.bootSweep(); } catch (_) {}
 runner.init({ home: HOME, boardDir: __dirname, loadState, saveState, writeLog, memAvailableMb, readProdMarker, K, onDone: runnerDone, approvedInLog, projOf: (k) => loadProjects().find((p) => p.key === k) });
@@ -14481,6 +14593,7 @@ server.requestTimeout = 30 * 60e3;
 if (require.main === module) {
   try { runner.recover(); } catch (e) { writeLog({ action: 'deploy-runner-recover-error', err: String(e.message || e).slice(0, 200) }); }
   try { tidyDeployFix(); } catch (e) { writeLog({ action: 'deploy-fix-tidy-error', err: String(e.message || e).slice(0, 200) }); }
+  try { bulkBackfill(); } catch (e) { writeLog({ action: 'confirm-bulk-backfill-error', err: String(e.message || e).slice(0, 200) }); }
   server.listen(PORT, HOST, () => console.log(`dev-board on http://${HOST}:${PORT}`));
   // AI 로그인 열쇠 지킴이 — Claude 관리 프로그램이 갱신 한 번 실패로 열쇠 파일을 비우면 직전 열쇠를 되돌려 놓는다(cred-guard.js 머리말)
   try {
@@ -14545,4 +14658,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG };
+module.exports = { bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG };
