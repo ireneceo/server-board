@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.71] - 2026-12-16
+
+- **Room cards file for hooks** — the board now keeps `board/log/room-cards.json` (session id → who asked for it and their role rank, plus resumed-copy links), rewritten only when it changes. Hooks can read it to know whose session is editing; background sessions do not get environment values from the board, so this is the way to pass the requester. Nothing reads it unless you install a hook (the collaboration guard hook is not part of the public release yet).
+
 ## [0.6.70] - 2026-12-16
 
 - **To-do counts come from one function** — the top blue box, the project card and the «to AI» button now share one server count per project (cards + work-log notes, minus later/waiting). Hand-offs still in the queue show as «waiting for AI (queue #k · n h)» instead of «AI working»; «needs a person» only when the session actually judged the card (cards whose try ended without a verdict can be handed off again); a computer-Chrome job with no computer ever connected counts as «needs you». Work-log lines that repeat an open card (its id or the same «#number») are no longer counted twice. The button reads «n to-dos — k to AI».

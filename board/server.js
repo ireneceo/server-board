@@ -292,6 +292,7 @@ function saveState(st) {
   fs.writeFileSync(tmp, JSON.stringify(st, null, 2));
   fs.renameSync(tmp, STATE_FILE);   // 쓰다 끊겨도 반쪽 파일이 안 남게
   try { boardBump(); } catch (_) { /* 켜지는 중(아래 정의 전) */ }
+  try { roomCardsExport(st); } catch (_) { /* 켜지는 중(TEAM 정의 전) — 다음 저장 때 */ }
 }
 
 function queueAppend(st, qid, raw, now) {
@@ -1900,6 +1901,31 @@ function noteRoomOrigin(st, id, origin) {
   if (!st.roomOrigin[id]) st.roomOrigin[id] = { origin, at: new Date().toISOString() };
   const old = Object.entries(st.roomOrigin).sort((x, y) => String(x[1].at).localeCompare(String(y[1].at)));
   if (old.length > 500) for (const [k] of old.slice(0, old.length - 500)) delete st.roomOrigin[k];
+}
+const ROOM_CARDS_FILE = path.join(__dirname, 'log', 'room-cards.json');   // LOG_DIR 정의 전이라 직접
+const ROLE_RANK = { owner: 4, reviewer: 3, member: 2, designer: 2, viewer: 1 };
+let roomCardsLast = '';
+function roomCardsOf(st) {
+  const rankOfUser = (u) => { const m = TEAM.members.find((x) => x.user === u); return m ? (ROLE_RANK[m.role] || 1) : 1; };
+  const rooms = {};
+  for (const [id, v] of Object.entries(st.roomOrigin || {})) {
+    const o = (v && v.origin) || {};
+    const of = o.k === 'scout' && o.of && o.of.k === 'member' ? o.of : null;
+    rooms[id] = of ? { k: 'member', name: of.name, rank: 2 } : { k: o.k || 'board', name: o.name || (o.k === 'owner' ? OWNER : undefined), rank: 4 };
+  }
+  for (const [id, b] of Object.entries(st.roomBy || {})) rooms[id] = { k: 'member', user: b.user, name: b.name || b.user, rank: rankOfUser(b.user) };
+  const forks = {};
+  for (const [c, f] of Object.entries(st.forks || {})) if (f && f.from) forks[c] = f.from;
+  for (const [c, d] of Object.entries(st.direct || {})) if (d && d.copyOf) forks[c] = d.copyOf;
+  return { owner: OWNER, rooms, forks };
+}
+function roomCardsExport(st) {
+  try {
+    const s = JSON.stringify(roomCardsOf(st));
+    if (s === roomCardsLast) return;
+    const tmp = ROOM_CARDS_FILE + '.tmp';
+    fs.writeFileSync(tmp, s); fs.renameSync(tmp, ROOM_CARDS_FILE); roomCardsLast = s;
+  } catch (_) { /* 기록 실패 — 훅은 «모름 → 통과» */ }
 }
 /** 방을 넣은 사람 — 팀원(roomBy) · 주인·AI 방·상황판·직접 할 일·선검사(roomOrigin) · 기록 없으면 undefined(추측해 채우지 않음) */
 function roomAuthor(st, id) {
@@ -5987,6 +6013,7 @@ function normTeam(t) {
   };
 }
 let TEAM = normTeam(CONFIG.team), teamVer = 1;
+setImmediate(() => { try { roomCardsExport(peekState()); } catch (_) {} });   // 켤 때 방 기록 파일(bin/collab-guard) — 저장이 없어도
 let passwdAt = 0, passwd = new Map();
 function unixUser(uid) {
   if (!passwd.has(uid) && Date.now() - passwdAt > 60000) {
@@ -6354,7 +6381,7 @@ function saveTeam(t) {
   let cur = {}; try { cur = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   cur.team = t;
   fs.writeFileSync(cf + '.tmp', JSON.stringify(cur, null, 2) + '\n'); fs.renameSync(cf + '.tmp', cf);
-  TEAM = normTeam(t); teamVer++;   // 열려 있는 접속도 다음 요청부터 새 역할로
+  TEAM = normTeam(t); teamVer++;   try { roomCardsExport(peekState()); } catch (_) {}   // 역할이 바뀌면 방 기록 파일 권한도   // 열려 있는 접속도 다음 요청부터 새 역할로
 }
 function deployBase(st, key) {
   return Math.max(Date.parse(((st.prodSeen || {})[key] || {}).at || 0) || 0, Date.parse((st.deployDoneAt || {})[key] || 0) || 0,
