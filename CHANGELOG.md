@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.73] - 2026-12-17
+
+- **AI test batch «k problems» card says what to do** — when a manual AI test batch reports problems, the card no longer shows the last 14 lines of the results table (problem rows and the question were often cut off). It now shows a bold summary line per problem (with its link, plus «differs from notes» lines), a «What to do» box, the session's recommendation, and «🔧 Fix» / «As recommended» / «Reply» buttons; the full results table opens with «Show all results». The batch prompt now asks for one bold line per problem, a «Recommendation:» line and one bold question, and once answered the report's first line is «✅ Done …» so the same card does not come back.
+
 ## [0.6.72] - 2026-12-17
 
 - **Much lighter first load on slow phone links** — the first `/api/board` answer for the page (`X-Board-Lite`) now carries previews instead of full texts: finished work is the latest 30 summaries plus counts (counted after the viewer's scope filter), long session prompts/reports are cut to a preview (running sessions keep their full report), and the full text loads when you open an item (`/api/board/room-text`, `/api/board/done-item`); the done list and «Find work» search on the server (`/api/board/search`). Compressed size went from about 2 MB to about 120 KB. Downloads are cut only when progress stalls for 10 s (not a fixed 40 s), the first screen shows «loading n%» / «retrying» with 1/2/4/8 s back-off, the page file answers 304 when unchanged, and phones record open → loaded → painted timings to the board log (`/api/client-mark`, kept on the device until it reaches the server; no content). Requests without the lite header (dev menu, routine check, old tabs) get the full data as before; the temporary `ts-req` request log is removed.

@@ -385,6 +385,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .btn.lnk { font-size: 13px; font-weight: 500; padding: 6px 12px; color: var(--text); text-decoration: none; white-space: normal; text-align: left; overflow-wrap: anywhere; }   /* 확인할 곳 링크 — 연회색(선택) · 보통 글자색 */
   .todo.fyi { background: var(--panel); border-color: var(--line); }   /* 볼 것이 «끝났어요 — 보세요» 뿐 — 바탕을 깔지 않음 */
   .qb-sep { align-self: stretch; width: 1px; background: var(--line, #ddd); margin: 2px 4px; }   /* 작업방 줄: 맨 위 카드와 같은 단추 │ 방 관리 */
+  .bulk-prob { margin: 6px 0 4px; padding-left: 18px; } .bulk-prob li { margin: 3px 0; line-height: 1.45; }
   .btn.seen { background: var(--urgent); border-color: var(--urgent); color: var(--urgent-text); }   /* 👀 봤어요 — «권고대로» 와 같은 주황 */
   .btn.dep-on { border-color: var(--ok); color: var(--ok); }
   .dep-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; animation: depPulse 1.4s ease-in-out infinite; }
@@ -4368,6 +4369,40 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var part = at >= 0 ? lines.slice(at) : lines.slice(-14);
     return part.join('\n').replace(/^>\s?/gm, '').trim();   // ** 는 남긴다 — richText 가 굵게   // 자르지 않는다 — 칸 안에서 끝까지 스크롤
   }
+  // 🤖 AI 테스트 묶음 «문제 k개» 보고 — 결과표 끝 14줄 대신 문제 줄만 굵게 + 권고 + 할 일
+  function bulkProblems(report) {
+    var lines = String(report || '').split('\n');
+    if (!/AI\s*테스트\s*묶음\s*문제|AI test batch:?\s*\d+\s*problem/i.test((lines[0] || '').replace(/[*`]/g, ''))) return null;
+    var item = '', rows = [], diffs = [], sums = [], rec = '', q = '';
+    lines.forEach(function (l) {
+      var x = l.replace(/[*`]/g, '').trim(), m;
+      if ((m = x.match(/^#{1,4}\s*(항목|item)\s*(\d+)/i))) { item = m[2]; return; }
+      if ((m = x.match(/^[-•]\s*(\d+)\s*\|\s*(문제|problem)\s*\|\s*([^|]*)\|\s*([^|]*)\|\s*(.*)$/i))) { rows.push({ item: item, n: m[1], url: m[3].trim(), what: m[5].trim() }); return; }
+      if ((m = x.match(/^[-•]\s*(대조|check)\s*\|\s*(다름|differs?)\s*\|\s*([^|]*)\|\s*[^|]*\|?\s*(.*)$/i))) { diffs.push({ item: item, claim: m[3].trim(), what: m[4].trim() }); return; }
+      if (/^(문제|problem)\s*[—–:-]/i.test(x) && /\*\*/.test(l)) { sums.push(x); return; }
+      if ((m = x.match(/^(권고|recommendation)\s*[:：—-]\s*(.+)$/i))) { rec = m[2].trim(); return; }
+      if (/[?？]\s*$/.test(x) && /\*\*/.test(l)) q = x;
+    });
+    if (!rows.length && !sums.length) return null;
+    return { rows: rows, diffs: diffs, sums: sums, rec: rec, q: q };
+  }
+  function bulkProblemBox(bp, r, pj) {
+    var box = el('div', 'need-q');
+    var cut = function (t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n) + '…' : t; };
+    var n = Math.max(bp.rows.length, bp.sums.length);
+    box.appendChild(el('b', '', K('🔴 요약 — 설명대로 안 된 것 ' + n + '개', '🔴 Summary — ' + n + ' thing(s) not working as described')));
+    var ul = el('ul', 'bulk-prob');
+    if (bp.sums.length) bp.sums.forEach(function (t) { ul.appendChild(richText('li', '', '**' + cut(t, 240) + '**')); });
+    else bp.rows.forEach(function (x) { var li = el('li', ''); li.appendChild(el('b', '', K('항목 ' + x.item + ' · ', 'Item ' + x.item + ' · ') + cut(x.what, 240))); if (/^https?:/.test(x.url)) { li.appendChild(document.createTextNode(' — ')); var a = el('a', '', x.url.replace(/^https?:\/\//, '')); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; li.appendChild(a); } ul.appendChild(li); });
+    bp.diffs.forEach(function (d) { ul.appendChild(el('li', '', K('설명과 다름 — 항목 ' + d.item + ': «' + cut(d.claim, 80) + '» → ', 'Differs — item ' + d.item + ': «' + cut(d.claim, 80) + '» → ') + cut(d.what, 160))); });
+    box.appendChild(ul);
+    var end = el('div', 'todo-do ask-end');
+    end.appendChild(el('span', 'lab', K('할 것', 'What to do')));
+    end.appendChild(el('div', '', K('고칠 거면 «🔧 고치기» — 문제마다 ' + pj + ' 대기열에 고칠 일로 들어가요(이 방은 고치지 않음). 괜찮으면(시험 환경 탓·일부러 그런 것) «✓ 완료 처리».', 'To fix, press «🔧 Fix» — each problem is queued for ' + pj + ' (this session does not fix). If it is fine, «✓ Mark done».')));
+    if (bp.rec) { var rl = el('div', 'ask-end-rec'); rl.appendChild(el('span', 'lab', K('권고 — 그대로면 «권고대로»', 'Recommendation — if fine, «As recommended»'))); rl.appendChild(el('div', '', bp.rec)); end.appendChild(rl); }
+    box.appendChild(end);
+    return box;
+  }
   var showAll = {};
   var expandAll = {};      // 방별 «이전 대화 더 보기»
   var expanded = {};     // 펼친 긴 말풍선
@@ -7941,7 +7976,30 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           copy: function () { return '[' + pj + '] ' + r.name + ' — ' + r.status.label + (r.status.hint ? '\n\n' + r.status.hint : '') + (body ? '\n\n' + body : r.question ? '\n\n' + simple(r.question) : ''); }
         });
         if (r.id) it.setAttribute('data-room', r.id);
-        if (r.status.fromReport) {
+        var bp = r.status.fromReport ? bulkProblems(r.lastReport || '') : null;
+        if (bp) {
+          body = (r.lastReport || '');
+          it.appendChild(bulkProblemBox(bp, r, pj));
+          var fkb = 'bulkfull:' + r.id;
+          if (askFull[fkb]) it.appendChild(richText('div', 'ask-rep', String(r.lastReport || '').replace(/^#{1,6}\s*/gm, '').replace(/`/g, '')));
+          var fbb = el('button', 'more', askFull[fkb] ? K('결과표 접기', 'Hide results') : K('전체 결과표 보기', 'Show all results'));
+          fbb.addEventListener('click', function (ev) { ev.stopPropagation(); askFull[fkb] = !askFull[fkb]; renderAgain(); });
+          it.appendChild(fbb);
+          var kb = 'rep:' + r.id, bb = el('div', 'ask-bar');
+          var a0 = { title: r.name, project: r.project };
+          var fx = el('button', 'btn urgent', K('🔧 고치기', '🔧 Fix'));
+          fx.title = K('문제마다 ' + pj + ' 대기열에 고칠 일로 넣으라고 이 방에 보내요', 'Tells this session to queue each problem as a fix for ' + pj);
+          fx.addEventListener('click', function () { sendAnswer(a0, r, kb, fx, K('고쳐 줘 — 문제마다 대기열에 고칠 일로 넣고, 보고 첫 줄은 «✅ 완료 — AI 테스트 묶음: 문제 k개 고칠 일로 넣음».', 'Fix them — queue each problem as a task; first line «✅ Done — AI test batch: k problem(s) queued as fixes».'), false, false, K('✓ 고치기 보냄', '✓ Sent «fix»')); });
+          bb.appendChild(fx);
+          if (bp.rec) { var rb2 = el('button', 'btn', K('권고대로', 'As recommended')); rb2.title = K('권고: ', 'Recommendation: ') + bp.rec; rb2.addEventListener('click', function () { sendAnswer(a0, r, kb, rb2, K('권고대로 진행해 줘. (권고: ', 'Go ahead as recommended. (Recommendation: ') + bp.rec + ')', false, false, K('✓ 권고대로 보냄', '✓ Sent «as recommended»')); }); bb.appendChild(rb2); }
+          var ab2 = el('button', 'btn', K('답하기', 'Reply'));
+          ab2.addEventListener('click', function () { askOpen[kb] = !askOpen[kb]; renderAgain(); if (askOpen[kb]) focusAsk(kb); });
+          bb.appendChild(ab2);
+          if (r.kind === 'background') bb.appendChild(roomDoneBtn(r));
+          bb.appendChild(openBtn(r));
+          it.appendChild(bb);
+          if (askOpen[kb]) it.appendChild(askForm({ title: r.name, project: r.project, live: true }, r, kb, false));
+        } else if (r.status.fromReport) {
           var qx = el('div', 'need-q');
           if (r.status.hint) qx.appendChild(richText('b', '', r.status.hint));
           var rest = askPart(r.lastReport || '');
