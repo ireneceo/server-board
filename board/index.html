@@ -6,7 +6,7 @@
 <script>/* 화면 오류 잡기 — 하얀 화면 대신 오류를 보여 주고 서버 기록(log «submit-trace» kind page-error)에 남김 */
 (function(){var n=0;function rep(m,s,l,c,st){if(++n>5)return;var t={kind:'page-error',msg:String(m||'').slice(0,400),src:String(s||'').slice(-80),line:l||0,col:c||0,stack:String(st||'').slice(0,1500),w:innerWidth,touch:('ontouchstart' in window),standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),path:location.pathname};
 try{fetch('/api/submit-trace',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({trace:t})}).catch(function(){});}catch(_){}
-function show(){if(!document.body)return setTimeout(show,300);var b=document.getElementById('pageErrBox');if(!b){b=document.createElement('div');b.id='pageErrBox';b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#fff3f3;color:#a00;border:1px solid #e99;border-radius:10px;padding:10px 12px;font:13px/1.45 -apple-system,sans-serif;white-space:pre-wrap;word-break:break-all;max-height:40vh;overflow:auto';document.body.appendChild(b);}b.textContent='화면 오류 (서버에 기록됨) — '+t.msg+(t.line?' @'+t.line+':'+t.col:'')+'\n새로 고침해도 같으면 이 화면을 그대로 알려 주세요.';}
+function show(){if(!document.body)return setTimeout(show,300);var b=document.getElementById('pageErrBox');if(!b){b=document.createElement('div');b.id='pageErrBox';b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#fff3f3;color:#a00;border:1px solid #e99;border-radius:10px;padding:10px 12px;font:13px/1.45 -apple-system,sans-serif;white-space:pre-wrap;word-break:break-all;max-height:40vh;overflow:auto';document.body.appendChild(b);}b.textContent='화면 오류 (서버에 기록됨) — '+t.msg+(t.line?' @'+t.line+':'+t.col:'')+'\n새로 고침해도 같으면 이 화면을 그대로 알려 주세요.';if(!document.getElementById('pageErrFresh')){var a=document.createElement('button');a.id='pageErrFresh';a.textContent='↻ 화면 새로 받기';a.style.cssText='display:block;margin-top:6px;font:inherit;padding:4px 10px';a.onclick=function(){var g=function(){location.reload();};try{window.caches?caches.delete('board-shell-v1').then(g,g):g();}catch(_){g();}};b.appendChild(a);}}
 show();}
 window.addEventListener('error',function(e){if(e&&e.message)rep(e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack);});
 window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('Promise: '+(r&&r.message||r),'',0,0,r&&r.stack);});})();
@@ -423,6 +423,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .srch-x { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); margin: 0; }
   .srch-x[hidden] { display: none; }
   .srch-res:empty { display: none; }
+  section.card.srch-on > .srch ~ * { display: none !important; }
   .srch-res { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
   .srch-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
   .srch-chip { all: unset; cursor: pointer; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
@@ -1576,7 +1577,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   <footer class="support" id="support" hidden></footer>
 </main>
 <script>
-  (function () { var f = window.fetch, gone = false; window.fetch = function () { return f.apply(this, arguments).then(function (r) { if (r.status === 401 && r.headers.get('X-Board-Login') && !gone) { gone = true; location.replace('/'); } return r; }); }; })();
+  (function () { var f = window.fetch, gone = false; window.fetch = function () { return f.apply(this, arguments).then(function (r) { if (r.status === 401 && r.headers.get('X-Board-Login') && !gone) { gone = true; var go = function () { location.replace('/'); }; try { window.caches ? caches.delete('board-shell-v1').then(go, go) : go(); } catch (_) { go(); } /* 저장해 둔 화면(sw)을 지워야 로그인 화면이 뜸 */ } return r; }); }; })();
 (function () {
   var LANG = '__LANG__', EN = LANG === 'en', AI_LANG = '__AI_LANG__';
   function K(ko, en) { return EN ? en : ko; }
@@ -4155,6 +4156,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (open[key(r)] && r.kind === 'background' && r.id && (r.alive || r.turnOpen)) d.appendChild(flowBox(r));
       else if (r.status.code === 'working' || r.status.code === 'stuck') d.appendChild(el('div', 'typing', (r.doing ? K('지금: ', 'Now: ') + r.doing.text + (r.doing.at ? (EN ? ' — since ' + hm(r.doing.at) + ' (' + since(r.doing.at) + ')' : ' — ' + hm(r.doing.at) + '부터(' + since(r.doing.at) + ')') : '') + (r.doing.say && r.doing.say.text ? K(' · 마지막 말: «', ' · last said: «') + r.doing.say.text + '»' : '') : K('일하는 중…', 'Working…')) + K(' · 답이 오면 여기에 바로 뜹니다(3초마다 확인).', ' · the reply appears here (checked every 3 s).')));
     } else {
+      needRoomFull(r);   // 미리보기면 전문을 받아 다시 그림
       d.appendChild(block(K('맡긴 일 (처음 지시)', 'Task (first instruction)'), r.firstPrompt, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file')));
       d.appendChild(block(K('마지막 보고', 'Last report'), r.lastReport, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file')));
     }
@@ -6066,6 +6068,52 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
   })();
   function renderAgain() { lastSig = ''; if (!last) return; renderAgain._me = true; try { render(last); } finally { renderAgain._me = false; } }
+  var bigSrv = {}, bigPend = {}, bigPrev = {};
+  function bigStamp(d) { return d ? (d.doneCount || 0) + ':' + (((d.completed || [])[0] || {}).sessionId || '') : ''; }   // 확인 완료·되돌리기 뒤 다시 받게
+  function bigSearch(q, p, n, cb) {   // 돌려줌 { res(없으면 null), loading } — 받은 뒤 cb()
+    var slot = p + '|' + n, k = [q, p, n, bigStamp(last)].join('|'), c = bigSrv[k];
+    if (c && c.failAt && Date.now() - c.failAt > 5000) { delete bigSrv[k]; c = null; }
+    if (c) { c.cb = cb; return { res: c.res || bigPrev[slot] || null, loading: !c.res }; }
+    if (Object.keys(bigSrv).length > 60) bigSrv = {};
+    if (bigPend[slot] && bigSrv[bigPend[slot]] && !bigSrv[bigPend[slot]].res) { clearTimeout(bigSrv[bigPend[slot]].t); delete bigSrv[bigPend[slot]]; }   // 앞서 치던 글자는 버림
+    bigSrv[k] = c = { cb: cb }; bigPend[slot] = k;
+    c.t = setTimeout(function () {
+      fetch('/api/board/search?q=' + encodeURIComponent(q) + '&p=' + encodeURIComponent(p) + '&n=' + n, { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (j) { c.res = j; bigPrev[slot] = j; }, function (e) { c.res = { ok: false, err: e.message, items: [], rooms: [], total: 0, all: 0, byProj: {} }; c.failAt = Date.now(); })
+        .then(function () { if (bigSrv[k] === c && c.cb) try { c.cb(); } catch (_) {} });
+    }, q ? 300 : 0);
+    return { res: bigPrev[slot] || null, loading: true };
+  }
+  var doneFull = {};
+  function doneItemFull(c, cb) {   // 끝난 일 한 건 전문(보고 전체·파일) — 요약(cut)이면 받아서 cb()
+    if (!c || !c.cut) return c;
+    var f = doneFull[c.sessionId];
+    if (f && f.item) return f.item;
+    if (!f || (f.failAt && Date.now() - f.failAt > 5000)) {
+      f = doneFull[c.sessionId] = {};
+      fetch('/api/board/done-item/' + encodeURIComponent(c.sessionId), { cache: 'no-store' }).then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.ok) f.item = j.item; else f.failAt = Date.now(); }, function () { f.failAt = Date.now(); })
+        .then(function () { if (cb) cb(); });
+    }
+    return c;
+  }
+  var roomFull = {};
+  function roomFullKey(r) { return r.id || r.sessionId; }
+  function applyRoomFull(data) {   // 받아 둔 방 전문으로 미리보기를 바꿔 끼움 — 지문(th)이 같을 때만
+    (data && data.rooms || []).forEach(function (r) {
+      var f = r.cut && roomFull[roomFullKey(r)];
+      if (f && f.v && f.th === r.th) { r.firstPrompt = f.v.firstPrompt; r.lastReport = f.v.lastReport; r.links = f.v.links; delete r.cut; }
+    });
+  }
+  function needRoomFull(r) {   // 펼친 방이 미리보기면 전문을 한 번 받아 다시 그림
+    var k = r && r.cut && roomFullKey(r); if (!k) return;
+    var f = roomFull[k]; if (f && f.th === r.th && !(f.failAt && Date.now() - f.failAt > 5000)) return;
+    f = roomFull[k] = { th: r.th };
+    fetch('/api/board/room-text/' + encodeURIComponent(k), { cache: 'no-store' }).then(function (x) { return x.json(); })
+      .then(function (j) { if (j && j.ok && j.th === f.th) f.v = j; else f.failAt = Date.now(); }, function () { f.failAt = Date.now(); })
+      .then(function () { if (!f.v || !last) return; applyRoomFull(last); if (!typing()) renderAgain(); });
+  }
   // 커서가 있던 입력칸(data-draft)과 고르던 글자 위치 — 다시 그려 그 칸이 새것으로 바뀌었으면 새 칸에 커서를 되돌린다
   function focusKey() {
     var a = document.activeElement;
@@ -6427,7 +6475,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   //   쓰는 동안은 화면 전체를 다시 그리지 않으니(typing) 결과 칸만 그 자리에서 바꾼다 · 고른 범위는 기기에 기억
   var srchScope = {}; try { srchScope = JSON.parse(localStorage.getItem('board.srchScope') || '{}') || {}; } catch (_) {}
   var srchOpen = {};   // 끝난 일 결과 중 펼쳐 본 것
-  function srchItems(pk, data) {
+  function srchItems(pk, data, srv) {   // srv = 서버 찾기 결과(가벼운 자료일 때) — 끝난 일은 그 결과로
     var out = [];
     (data.rooms || []).forEach(function (r) {
       if (r.project !== pk) return;
@@ -6440,9 +6488,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (x.project !== pk) return;
       out.push({ k: 'queue', q: x, badge: 'b-off', label: K('대기', 'Queued'), name: x.title || x.task.slice(0, 40), at: x.createdAt ? Date.parse(x.createdAt) : 0, text: [x.title || '', x.task].join('\n') });
     });
-    (data.completed || []).forEach(function (c) {
+    (data.doneLite ? (srv && srv.items) || [] : data.completed || []).forEach(function (c) {
       if (c.project !== pk) return;
-      out.push({ k: 'done', comp: c, badge: 'b-done', label: K('완료', 'Done'), name: c.name, at: Date.parse(c.confirmedAt) || c.startedAt || 0, text: [c.name, c.report || ''].join('\n') });
+      out.push({ k: 'done', comp: c, srv: !!data.doneLite, badge: 'b-done', label: K('완료', 'Done'), name: c.name, at: Date.parse(c.confirmedAt) || c.startedAt || 0, text: [c.name, c.report || ''].join('\n') });
     });
     return out;
   }
@@ -6467,9 +6515,18 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function fillSearch(res, pk) {
     while (res.firstChild) res.removeChild(res.firstChild);
     var q = (drafts['search:' + pk] || '').trim().toLowerCase();
+    // 찾는 동안은 아래 작업방 목록(AI 테스트 줄·방·대기열)을 숨긴다 — 전엔 결과 아래에 전체 목록이 그대로 남아 검색이 안 되는 것처럼 보였다
+    // · 칸을 비우면(✕·Esc) 다시 보임
+    var cardEl = res.closest && res.closest('section.card'); if (cardEl) cardEl.classList.toggle('srch-on', !!q);
     if (!q || !last) return;
     var words = q.split(/\s+/).filter(Boolean), scope = srchScope[pk] || 'all';
-    var all = srchItems(pk, last).filter(function (it) { var t = it.text.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+    // 가벼운 자료 — 끝난 일·방 전문은 서버가 찾는다(화면엔 미리보기뿐 · 끝난 방이 찾기에서 빠지지 않게 · Fable ②)
+    var sv = last.doneLite ? bigSearch(q, pk, 30, function () { fillSearch(res, pk); }) : null, srv = sv && sv.res;
+    var all = srchItems(pk, last, srv).filter(function (it) {
+      if (it.srv) return true;   // 서버가 이미 거름
+      if (it.room && srv && srv.rooms && srv.rooms.indexOf(it.room.id || it.room.sessionId) >= 0) return true;
+      var t = it.text.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; });
+    });
     var cnt = { all: all.length, run: 0, queue: 0, done: 0 }; all.forEach(function (it) { cnt[it.k]++; });
     var chips = el('div', 'srch-chips');
     [['all', K('전체', 'All')], ['run', K('진행 중', 'In progress')], ['queue', K('대기', 'Queued')], ['done', K('끝남', 'Done')]].forEach(function (c) {
@@ -6486,7 +6543,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       return it.k === 'queue' ? STATE_ORDER.queued + 0.5 : STATE_ORDER.off + 1;
     }
     hits.sort(function (a, b) { return rank(a) - rank(b) || (b.at || 0) - (a.at || 0); });
-    if (!hits.length) { res.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말로 찾아 보세요', 'Nothing found — try other words'))); return; }
+    if (sv && sv.loading) res.appendChild(el('div', 'srch-none', K('끝난 일까지 찾는 중…', 'Searching done items too…')));
+    if (srv && srv.err) res.appendChild(el('div', 'srch-none', K('끝난 일 찾기가 안 됐어요(' + srv.err + ') — 잠시 뒤 다시 찾습니다', 'Done-item search failed (' + srv.err + ') — retrying shortly')));
+    if (srv && srv.total > (srv.items || []).length) res.appendChild(el('div', 'srch-none', EN ? 'Done items: showing ' + srv.items.length + ' of ' + srv.total + ' — add a word to narrow down' : '끝난 일 ' + srv.total + '개 중 최근 ' + srv.items.length + '개만 — 낱말을 더 넣어 좁혀 보세요'));
+    if (!hits.length) { if (!(sv && sv.loading)) res.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말로 찾아 보세요', 'Nothing found — try other words'))); return; }
     var MAX = 30;
     hits.slice(0, MAX).forEach(function (it) {
       var row = el('button', 'srch-hit'); row.type = 'button';
@@ -6503,8 +6563,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (oid && srchOpen[oid]) res.appendChild(it.room ? srchRoomDetail(it.room, res, pk) : srchQueueDetail(it.q, res, pk));
       if (cid && srchOpen[cid]) {   // 끝난 일 — 보고 글·확인할 곳 링크
         var d = el('div', 'srch-detail');
-        d.appendChild(el('div', 'srch-rep', (it.comp.report || K('보고 글 없음', 'No report')).slice(0, 1500)));
-        if (it.comp.links && it.comp.links.length) { var ll = linkList(it.comp.links, 8); ll.style.marginTop = '6px'; d.appendChild(ll); }
+        var fc = doneItemFull(it.comp, function () { fillSearch(res, pk); });   // 요약이면 전문을 받아 다시
+        d.appendChild(el('div', 'srch-rep', (fc.report || K('보고 글 없음', 'No report')).slice(0, 1500)));
+        if (fc.links && fc.links.length) { var ll = linkList(fc.links, 8); ll.style.marginTop = '6px'; d.appendChild(ll); }
         var rb = el('button', 'more', K('다시 꺼내기', 'Bring back'));
         rb.addEventListener('click', function () { act('/api/completed/' + cid + '/reopen', {}, rb); });
         d.appendChild(rb);
@@ -6518,6 +6579,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (srchOpen[k]) setTimeout(function () { var t = res.querySelector('.srch-detail textarea'); if (t) t.focus({ preventScroll: true }); }, 30);
       });
     });
+    res.appendChild(el('div', 'srch-none', K('찾는 동안 아래 작업방 목록은 숨겨요 — ✕ 로 지우면 다시 보여요', 'The session list below is hidden while searching — clear with ✕ to show it')));
     if (hits.length > MAX) res.appendChild(el('div', 'srch-none', EN ? 'Showing ' + MAX + ' of ' + hits.length + ' — add a word to narrow down' : hits.length + '개 중 ' + MAX + '개만 보임 — 낱말을 더 넣어 좁혀 보세요'));
     iconize(res);
   }
@@ -6537,6 +6599,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   // 일 찾기 결과에서 펼친 방 — 마지막 보고 · 그 방에 말 남기기(같은 방으로 · 일하는 중이면 차례 끝나고) · 아래 방 줄 열기
   function srchRoomDetail(r, res, pk) {
     var d = el('div', 'srch-detail');
+    needRoomFull(r);
     d.appendChild(el('div', 'srch-rep', (r.lastReport || K('아직 보고 없음', 'No report yet')).slice(0, 1500)));
     if (r.id) {
       var busy = r.alive && !r.permission && r.status.code !== 'waiting' && (r.status.code === 'working' || r.status.code === 'stuck' || !!r.turnOpen);
@@ -6560,7 +6623,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (go) bar.appendChild(go);
     var ob = el('button', 'btn', K('방 전체 보기 ↓', 'Open full session ↓')); ob.type = 'button'; ob.style.cssText = 'font-size:12px;padding:4px 10px;';
     ob.title = K('아래 방 줄을 펼쳐 대화·버튼을 모두 봅니다', 'Expands the session row below with its conversation and buttons');
-    ob.addEventListener('click', function () { openRoom(r); });
+    ob.addEventListener('click', function () {   // 찾는 동안 숨긴 목록에 그 방이 있으니 찾기를 비우고 연다
+      delete drafts['search:' + pk]; var sc = res.closest && res.closest('section.card'); if (sc) sc.classList.remove('srch-on');
+      openRoom(r);
+    });
     bar.appendChild(ob); d.appendChild(bar);
     return d;
   }
@@ -6722,12 +6788,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       .then(function () { refreshDone(); });
   }
   function buildDone(data, w) {
-    var list = data.completed || [];
-    var t = el('button', 'more', (showDone ? '▾ ' : '▸ ') + (EN ? 'Done list (' + list.length + ')' : '완료 목록 ' + list.length + '개') + (list.length ? '' : K(' (끝난 방에서 «✓ 확인 완료» 를 누르면 여기에 모입니다)', ' (press «✓ Confirm done» on a finished session to collect it here)')));
+    var list = data.completed || [], nAll = data.doneLite ? (data.doneCount || 0) : list.length;
+    var t = el('button', 'more', (showDone ? '▾ ' : '▸ ') + (EN ? 'Done list (' + nAll + ')' : '완료 목록 ' + nAll + '개') + (nAll ? '' : K(' (끝난 방에서 «✓ 확인 완료» 를 누르면 여기에 모입니다)', ' (press «✓ Confirm done» on a finished session to collect it here)')));
     t.style.fontSize = '14px';
     t.addEventListener('click', function () { showDone = !showDone; renderDone(last); });
     w.appendChild(t);
-    if (!showDone || !list.length) return;
+    if (!showDone || !nAll) return;
     var box = el('section', 'card'); box.style.marginTop = '8px';
     // 찾기 칸
     var sb = el('div', 'srch');
@@ -6761,7 +6827,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var H = doneHits(data), pn = H.pn;
     // 솔루션 고르기 — 찾은 것 안에서 솔루션마다 몇 개인지
     var pk = function (c) { return c.project || '-'; };   // 솔루션 칸이 빈 옛 기록은 «솔루션 없음»
-    var cnt = {}; H.matched.forEach(function (c) { cnt[pk(c)] = (cnt[pk(c)] || 0) + 1; });
+    var cnt = {}, sv = null, srv = null;
+    if (data.doneLite) {   // 가벼운 자료 — 찾기·솔루션 고르기·쪽 단위는 서버가 (첫 자료엔 최근 30건 요약뿐)
+      sv = bigSearch((drafts['donesearch'] || '').trim(), doneProj, doneMax, refreshDone); srv = sv.res;
+      if (!srv) { box.appendChild(el('div', 'srch-none', K('완료 목록을 받는 중…', 'Loading the done list…'))); return; }
+      Object.keys(srv.byProj || {}).forEach(function (k) { cnt[k || '-'] = srv.byProj[k]; });
+      H.matched = { length: srv.all || 0 };
+    } else H.matched.forEach(function (c) { cnt[pk(c)] = (cnt[pk(c)] || 0) + 1; });
     var keys = (data.projects || []).map(function (p) { return p.key; }).filter(function (k) { return cnt[k] || k === doneProj; });
     Object.keys(cnt).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });   // 지금 목록에 없는 옛 솔루션 것도
     if (doneProj !== 'all' && keys.indexOf(doneProj) < 0) doneProj = 'all';
@@ -6772,11 +6844,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       b.addEventListener('click', function () { doneProj = c[0]; doneMax = DONE_PAGE; try { localStorage.setItem('board.doneProj', doneProj); } catch (_) {} refreshDone(); });
       chips.appendChild(b);
     });
-    var hits = H.matched.filter(function (c) { return doneProj === 'all' || pk(c) === doneProj; });
-    if (!hits.length) box.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말이나 «전체» 로 찾아 보세요', 'Nothing found — try other words or «All»')));
+    var hits = srv ? srv.items || [] : H.matched.filter(function (c) { return doneProj === 'all' || pk(c) === doneProj; });
+    var nHits = srv ? srv.total || 0 : hits.length;
+    if (sv && sv.loading) box.appendChild(el('div', 'srch-none', K('찾는 중…', 'Searching…')));
+    if (srv && srv.err) box.appendChild(el('div', 'srch-none', K('완료 목록을 못 받았어요(' + srv.err + ') — 잠시 뒤 다시 받습니다', 'Could not load the done list (' + srv.err + ') — retrying shortly')));
+    if (!hits.length && !(sv && sv.loading)) box.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말이나 «전체» 로 찾아 보세요', 'Nothing found — try other words or «All»')));
     var words = H.words;
     hits.slice(0, doneMax).forEach(function (c) {
       var sid = c.sessionId, isOpen = !!doneOpen[sid];
+      if (isOpen) c = doneItemFull(c, refreshDone);   // 펼친 것은 전문(보고 전체·파일)
       var it = el('div'); it.style.cssText = 'padding:6px 6px;border-bottom:1px solid var(--line);';
       var row = el('button', 'srch-hit'); row.type = 'button'; row.setAttribute('aria-expanded', String(isOpen));
       row.title = isOpen ? K('접기', 'Collapse') : K('누르면 보고 글·확인할 곳·그 방 대화를 봅니다', 'Click for the report, links and the conversation');
@@ -6817,8 +6893,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       }
       box.appendChild(it);
     });
-    if (hits.length > doneMax) {
-      var mb = el('button', 'more', EN ? 'Show more (' + Math.min(doneMax, hits.length) + ' of ' + hits.length + ')' : '더 보기 (' + hits.length + '개 중 ' + Math.min(doneMax, hits.length) + '개 보임)');
+    if (nHits > doneMax) {
+      var mb = el('button', 'more', EN ? 'Show more (' + Math.min(doneMax, nHits) + ' of ' + nHits + ')' : '더 보기 (' + nHits + '개 중 ' + Math.min(doneMax, nHits) + '개 보임)');
       mb.style.cssText = 'margin:8px 16px;';
       mb.addEventListener('click', function () { doneMax += DONE_PAGE; refreshDone(); });
       box.appendChild(mb);
@@ -8025,7 +8101,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       side.appendChild(lb);
     }
     var nbLive = document.getElementById('noticebar'), nb = nbLive.cloneNode(false);
-    var nLater = later.length + nLaterAsk + fw.length + nLaterMine, nDone = (data.completed || []).length;
+    var nLater = later.length + nLaterAsk + fw.length + nLaterMine, nDone = data.doneLite ? (data.doneCount || 0) : (data.completed || []).length;
     // 펼쳤을 때·접었을 때 같은 줄 — 화살표와 «접기/펼치기» 만 다름
     var nbSum = EN ? ' — in progress ' + going.length + ' · to answer ' + nAll + (nMine ? ' · for you to do ' + nMine : '') + ' · waiting ' + nLater + ' · done ' + nDone
                    : ' — 진행 중 ' + going.length + ' · 답할 것 ' + nAll + (nMine ? ' · 직접 할 일 ' + nMine : '') + ' · 조건 대기 ' + nLater + ' · 완료 ' + nDone;
@@ -8263,6 +8339,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (p.key === 'other' && !mine.length) return;
       var card = el('section', 'card' + (p.key === cardTab ? ' cur' : '') + (!narrow && p.key !== 'other' && sel.indexOf(p.key) < 0 ? ' off' : '') + (!narrow && p.key === 'other' ? ' off' : ''));
       card.setAttribute('data-p', p.key);
+      if ((drafts['search:' + p.key] || '').trim()) card.classList.add('srch-on');   // 일 찾기 중엔 아래 작업방 목록을 숨긴다 (fillSearch 와 같은 규칙)
       var h = el('h2', null, p.name);
       var cnt = mine.filter(function (r) { return r.kind === 'background'; }).length;
       var hs = el('small', null, p.dir || '');
@@ -8546,14 +8623,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (Date.now() - actedAt < 5000) return false;
     return Date.now() - lastKey < 120000;
   }
-  var pageVer = 0, pendVer = null, pendAt = 0;   // pendVer = 아직 안 바꾼 새 화면
+  var pageVer = window.__shellVer || 0, pendVer = null, pendAt = 0;
   // 자료 모양 번호 — 상황판이 새 종류의 자료(예: 할 일 kind todo)를 보내기 시작하면 올린다. 서버가 이 줄을 읽어 /api/board pageApi 로 돌려준다
   //   다르면 이 화면은 새 자료를 잘못 그린다(할 일이 «답하기» 질문 카드로) → 보는 중이라도 바로 새로 고침(쓰는 중엔 load 가 여기 안 옴 · 써 둔 글은 보관)
   var PAGE_API = 5;
   function reloadKeep() {
     var f = focusKey(); if (f) delete f.el;
     try { sessionStorage.setItem('board-keep', JSON.stringify({ open: open, y: window.scrollY, drafts: drafts, focus: f })); } catch (e) {}
-    location.reload();
+    var go = function () { location.reload(); };   // 저장본(sw)을 지우고 — 안 지우면 다시 옛 화면이 뜸
+    try { window.caches ? caches.delete('board-shell-v1').then(go, go) : go(); } catch (_) { go(); }
   }
   function newPageBar() {
     if (document.getElementById('newpage')) return;
@@ -8603,16 +8681,95 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     (data.rooms || []).forEach(function (r, i) { heavy.rooms[heavyKeyOf(r, i)] = { firstPrompt: r.firstPrompt, lastReport: r.lastReport, links: r.links }; });
     return true;
   }
-  function timedFetch(u, hd, asJson) {
+  function timedFetch(u, hd, asJson, onProg) {
     var ac = typeof AbortController === 'function' ? new AbortController() : null;
-    var t = null, giveUp;
+    var lastProg = Date.now(), gotHead = false, why = null, giveUp, tm = null;
     var late = new Promise(function (_, no) { giveUp = no; });
-    t = setTimeout(function () { if (ac) ac.abort(); giveUp(new Error(K('40초 안에 응답 없음', 'no reply in 40s'))); }, LOAD_MAX);
+    var stop = function () { clearInterval(tm); };
+    tm = setInterval(function () {
+      if (document.hidden) { lastProg = Date.now(); return; }
+      var idle = Date.now() - lastProg, lim = gotHead ? 10000 : 20000;
+      if (idle < lim) return;
+      why = gotHead ? K(Math.round(lim / 1000) + '초 동안 받는 것이 멈춤', 'stalled for ' + Math.round(lim / 1000) + 's') : K(Math.round(lim / 1000) + '초 안에 응답 없음', 'no reply in ' + Math.round(lim / 1000) + 's');
+      stop(); if (ac) ac.abort(); giveUp(new Error(why));
+    }, 1000);
+    timedFetch.lastKill = function (r) { why = r; stop(); if (ac) ac.abort(); var er = new Error(r); er.back = true; giveUp(er); };
+    timedFetch.lastPoke = function () { lastProg = Date.now(); };   // 화면이 통째로 재워졌다 깨면 시계가 안 돌았으니 보일 때 밀어 줌
     var p = fetch(u, { cache: 'no-store', headers: hd, signal: ac ? ac.signal : undefined })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return asJson ? r.json() : r; });
-    return Promise.race([p, late]).then(function (v) { clearTimeout(t); return v; },
-      function (e) { clearTimeout(t); throw (e && e.name === 'AbortError') ? new Error(K('40초 안에 응답 없음', 'no reply in 40s')) : e; });
+      .then(function (r) {
+        gotHead = true; lastProg = Date.now();
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (!asJson) return r;
+        var total = Number(r.headers.get('X-Board-Raw')) || 0;
+        if (!r.body || !r.body.getReader || typeof TextDecoder !== 'function') return r.json();
+        var rd = r.body.getReader(), dec = new TextDecoder('utf-8'), parts = [], got = 0;
+        var pump = function () {
+          return rd.read().then(function (x) {
+            if (x.done) { parts.push(dec.decode()); var txt = parts.join(''); timedFetch.lastKb = Math.round(got / 1024); return JSON.parse(txt); }
+            got += x.value.length; lastProg = Date.now(); parts.push(dec.decode(x.value, { stream: true }));
+            if (onProg) try { onProg(got, total); } catch (_) {}
+            return pump();
+          });
+        };
+        return pump();
+      });
+    return Promise.race([p, late]).then(function (v) { stop(); return v; },
+      function (e) { stop(); throw (e && e.name === 'AbortError') ? new Error(why || K('끊김', 'aborted')) : e; });
   }
+  var markPid = Math.random().toString(36).slice(2, 12), paintedLive = false, markBusy = false;
+  function markNow() { return Math.round(window.performance && performance.now ? performance.now() : 0); }
+  function markQ() { try { return JSON.parse(localStorage.getItem('board.marks') || '[]') || []; } catch (_) { return []; } }
+  function markSave(q) { try { localStorage.setItem('board.marks', JSON.stringify(q.slice(-40))); } catch (_) {} }
+  var hidMs = 0, hidAt = document.hidden ? markNow() : null;
+  function markVt() { return markNow() - hidMs - (hidAt !== null ? markNow() - hidAt : 0); }
+  function mark(ev, x) {
+    var m = { ev: ev, pid: markPid, t: markNow(), vt: Math.max(0, markVt()), vis: !document.hidden, at: Date.now() }; if (x) for (var k in x) m[k] = x[k];
+    var q = markQ(); q.push(m); markSave(q);
+  }
+  function markFlush(beacon) {
+    var q = markQ(); if (!q.length || markBusy) return;
+    var body = JSON.stringify({ marks: q });
+    // 비콘 true 는 «맡김» 이지 «도착» 이 아니다 — 대기열은 비우지 않고 다음 보내기에 다시(서버가 중복을 거름 · Fable 완료 검증 ④)
+    if (beacon && navigator.sendBeacon) { try { navigator.sendBeacon('/api/client-mark', new Blob([body], { type: 'application/json' })); } catch (_) {} return; }
+    markBusy = true;
+    fetch('/api/client-mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, cache: 'no-store' })
+      .then(function (r) { if (r.ok || r.status === 403) { var now = markQ(); markSave(now.slice(q.length)); } }, function () {})   // 403 = 보기 전용 — 쌓아 두지 않음
+      .then(function () { markBusy = false; });
+  }
+  (function () {   // 화면 파일 받은 내역 — ts 작음(헤더만) = 304 · ts 0 = 캐시(sw) · rs/re = 받기 시작·끝 ms
+    var x = {}; try { var nv = performance.getEntriesByType('navigation')[0]; if (nv) { x.rs = nv.responseStart; x.re = nv.responseEnd; x.ts = nv.transferSize; x.eb = nv.encodedBodySize; } } catch (_) {}
+    if (window.__shellCached) x.sh = true;
+    mark('start', x);
+  })();
+  var boardKill = null, boardPoke = null;
+  document.addEventListener('visibilitychange', function () {
+    var gone = 0;
+    if (document.hidden) { if (hidAt === null) hidAt = markNow(); } else if (hidAt !== null) { gone = markNow() - hidAt; hidMs += gone; hidAt = null; }
+    if (!document.hidden && loading && boardPoke) boardPoke();
+    if (paintedLive) return;
+    if (document.hidden) { mark('hide'); markFlush(true); return; }
+    // 처음 그리기 전에 다시 보임 — 숨은 동안 iOS 가 죽였을 수 있는 요청을 붙들지 않고 바로 새로 받는다(뒤 visibilitychange 의 load() 가 loadAgain 으로 이어 받음)
+    mark('show', { ms: gone });
+    retryN = 0;
+    if (loading && boardKill && gone >= 2000) boardKill(K('앱으로 돌아옴 — 바로 다시 받기', 'back to app — refetching'));
+  });
+  function loadProg(got, total) {   // 처음 그리기 전에만 — 1.5초 넘게 걸리면 «받는 중 n%»
+    if (paintedLive) return;
+    var b = document.getElementById('loadprog');
+    if (!b) {
+      if (window.performance && markNow() < 1500) return;
+      b = el('div', 'rmeta'); b.id = 'loadprog'; b.setAttribute('role', 'status');
+      b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 12px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);';
+      document.body.appendChild(b);
+    }
+    b.textContent = total ? K('받는 중 ' + Math.min(99, Math.round(got / total * 100)) + '%', 'Loading ' + Math.min(99, Math.round(got / total * 100)) + '%') : K('받는 중 ' + Math.round(got / 1024) + 'KB', 'Loading ' + Math.round(got / 1024) + 'KB');
+  }
+  function loadProgMsg(txt) {
+    if (paintedLive) return;
+    var b = document.getElementById('loadprog'); if (!b) { loadProg(0, 0); b = document.getElementById('loadprog'); }
+    if (b) b.textContent = txt;
+  }
+  var retryN = 0;
   // 받는 중에 버튼·실시간 알림으로 또 부르면 버리지 않고 끝난 뒤 한 번 더 받는다 — 진행 중인 요청은 버튼 처리 전 내용일 수 있다
   //   (전엔 그냥 버려 다음 3초 확인까지 옛 화면이 남았다)
   var loadAgain = false;
@@ -8627,12 +8784,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       timedFetch('/api/ping', fgHdr()).then(function () { end(); connOk(); }).catch(function (e) { end(); connFail(e); });
       return;
     }
-    var hd = fgHdr(); hd['X-Board-Heavy'] = heavy.key; hd['X-Board-Delta'] = '1';
-    timedFetch('/api/board', hd, true)
-      .then(function (data) {
+    var hd = fgHdr(); hd['X-Board-Heavy'] = heavy.key; hd['X-Board-Delta'] = '1'; hd['X-Board-Lite'] = '1';   // 가벼운 첫 자료(끝난 일 요약·방 큰 글 미리보기)
+    var bp = timedFetch('/api/board', hd, true, loadProg); boardKill = timedFetch.lastKill; boardPoke = timedFetch.lastPoke;
+    bp.then(function (data) {
         end();
         connOk();
+        if (!paintedLive) { mark('board-ok', { kb: timedFetch.lastKb, n: retryN, ms: Date.now() - t0 }); }
+        retryN = 0;
         if (!heavyApply(data)) { setTimeout(load, 0); return; }
+        applyRoomFull(data);   // 펼쳐 받아 둔 방 전문 다시 끼움
         if (data.pageApi && data.pageApi !== PAGE_API) {   // 써 둔 글·펼친 방·위치는 reloadKeep 이 보관 · 1분에 한 번까지(새로 받은 화면도 다르면 되풀이 안 함)
           var lastApi = 0; try { lastApi = Number(sessionStorage.getItem('board-api-reload') || 0); } catch (e) {}
           if (Date.now() - lastApi > 60000) { try { sessionStorage.setItem('board-api-reload', String(Date.now())); } catch (e) {} reloadKeep(); return; }
@@ -8645,8 +8805,21 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           } else { pendVer = null; var nb = document.getElementById('newpage'); if (nb) nb.remove(); }
         }
         render(data);
+        if (!paintedLive) {   // 처음으로 실제 자료로 그림
+          paintedLive = true; mark('painted'); markFlush();
+          var lp = document.getElementById('loadprog'); if (lp) lp.remove();
+        } else if (Math.random() < 0.05) markFlush();
       })
-      .catch(function (e) { if (loading) end(); connFail(e); });
+      .catch(function (e) {
+        if (loading) end();
+        if (!paintedLive) {   // 아직 한 번도 못 그림 — 3초 확인을 기다리지 않고 1·2·4·8초 뒤 다시 (받은 만큼 버리는 건 같지만 첫 자료가 작아 한 번에 끝남)
+          mark('board-fail', { err: String(e && e.message || e).slice(0, 120), n: retryN, ms: Date.now() - t0 });
+          var wait = Math.min(8000, 1000 * Math.pow(2, retryN++));
+          loadProgMsg(K('다시 받는 중… (' + (e && e.message || '') + ')', 'Retrying… (' + (e && e.message || '') + ')'));
+          setTimeout(function () { if (!loading && !paintedLive) load(); }, wait);
+        }
+        if (!(e && e.back)) connFail(e);   // 앱으로 돌아와 일부러 끊은 것은 끊김으로 안 셈
+      });
   }
   var tickAt = Date.now(), wakeAt = 0, downSince = 0;
   function noteTick() { var n = Date.now(); if (n - tickAt > 20000) { wakeAt = n; if (downSince) downSince = n; } tickAt = n; }
@@ -9415,7 +9588,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             document.body.appendChild(d);
           });
         }
-        if (v === 'out') return post('/api/auth/logout', {}).then(function () { location.replace('/'); });
+        if (v === 'out') return post('/api/auth/logout', {}).then(function () { var go = function () { location.replace('/'); }; try { window.caches ? caches.delete('board-shell-v1').then(go, go) : go(); } catch (_) { go(); } });
         if (v !== 'pw') return;
         var old = window.prompt(K('지금 비밀번호', 'Current password')); if (!old) return;
         var nw = window.prompt(K('새 비밀번호 (10자 이상)', 'New password (10+ characters)')); if (!nw) return;

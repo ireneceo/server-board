@@ -5829,6 +5829,104 @@ function heavyOf(data) {
   return v;
 }
 
+// 폰이 남기는 기록 — 열기(start)·첫 자료 받음(board-ok)·그림(painted)·실패(board-fail)·숨김(hide). 증명은 이 분포로 (painted 95%↑·중앙값 3초)
+//   기록도 같은 나쁜 길로 오므로 화면이 기기에 쌓아 두었다가 다음에 닿을 때 원래 시각(at)과 함께 보낸다 (Fable ⑥)
+const CM_EV = new Set(['start', 'board-ok', 'painted', 'board-fail', 'hide', 'retry', 'show', 'off-shown', 'off-reload']);
+const cmRate = new Map(), cmSeen = new Set();
+async function clientMark(req, res, who) {
+  let body; try { body = await readBody(req); } catch (_) { return send(res, 400, { ok: false }); }
+  const list = (Array.isArray(body.marks) ? body.marks : [body]).slice(0, 40);
+  const ua = String(req.headers['user-agent'] || ''), dev = /iPhone|iPad/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : /Macintosh/.test(ua) ? 'mac' : 'other';
+  const via = req.headers['tailscale-user-login'] ? 'ts' : (who && who.via) || '';
+  const now = Date.now(); let n = 0;
+  for (const m of list) {
+    if (!m || typeof m.ev !== 'string' || !CM_EV.has(m.ev) || typeof m.pid !== 'string' || !/^[0-9a-z]{6,16}$/.test(m.pid)) continue;
+    const num = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x)) : undefined);
+    const uk = String((who && who.user) || '') + '|' + m.pid;   // 한 사람 안에서 pid 마다 30줄/분 · 사람마다 120줄/분 (pid 만 바꿔 무제한 못 하게 · Fable 완료 검증 ②)
+    const r = cmRate.get(uk) || { at: now, n: 0 }; if (now - r.at > 60000) { r.at = now; r.n = 0; }
+    const ru = cmRate.get(String((who && who.user) || '')) || { at: now, n: 0 }; if (now - ru.at > 60000) { ru.at = now; ru.n = 0; }
+    if (++r.n > 30 || ++ru.n > 120) continue; cmRate.set(uk, r); cmRate.set(String((who && who.user) || ''), ru);
+    const dk = uk + '|' + m.ev + '|' + num(m.t) + '|' + num(m.at); if (cmSeen.has(dk)) continue; cmSeen.add(dk); if (cmSeen.size > 4000) cmSeen.clear();   // 같은 기록을 두 번 보내도(비콘·다시 보내기) 한 번만
+    writeLog({ action: 'client-mark', ev: m.ev, pid: m.pid, t: num(m.t), kb: num(m.kb), at: num(m.at), late: m.at ? Math.max(0, now - Number(m.at)) : undefined, err: m.err ? String(m.err).slice(0, 200) : undefined,
+      vt: num(m.vt), vis: typeof m.vis === 'boolean' ? m.vis : undefined, ms: num(m.ms), n: num(m.n), rs: num(m.rs), re: num(m.re), ts: num(m.ts), eb: num(m.eb), sh: typeof m.sh === 'boolean' ? m.sh : undefined,   // vt = 보인 시간만 · rs/re/ts/eb = 화면 파일 받은 내역(ts 작으면 304·0 이면 sw 캐시) · sh = sw 캐시로 연 화면
+      dev, via, user: who && who.user });
+    n++;
+  }
+  if (cmRate.size > 2000) cmRate.clear();
+  return send(res, 200, { ok: true, n });
+}
+
+const LITE_FP = 400, LITE_LR_DONE = 200, LITE_DONE_N = 30, LITE_BULK_MS = 6 * 3600e3;
+const liteHash = (x) => crypto.createHash('sha1').update(JSON.stringify(x)).digest('hex').slice(0, 12);
+const TASK_MARKS = ['[할 일]', '[Task]'];
+function litePrompt(fp) {   // «[할 일]» 표시 글자는 남긴다 — 화면이 그 글자로 맡긴 일 한 줄을 가른다(Fable ③)
+  if (typeof fp !== 'string') return { v: fp, cut: false };
+  let s = fp; for (const m of TASK_MARKS) { const i = fp.indexOf(m); if (i > 0) { s = fp.slice(i); break; } }
+  const v = s.length > LITE_FP ? s.slice(0, LITE_FP) + '…' : s;
+  return { v, cut: v !== fp };
+}
+function liteReport(lr, fin) {   // 끝난·꺼진 방은 앞 200자(첫 줄·찾기 토막) · 진행 중 방은 전체(맨 끝 질문을 화면이 읽음) — 너무 길면 앞 300자 + 끝 8KB (Fable ④)
+  if (typeof lr !== 'string') return { v: lr, cut: false };   // null(기록 없음)은 그대로
+  if (fin) return lr.length > LITE_LR_DONE ? { v: lr.slice(0, LITE_LR_DONE) + '…', cut: true } : { v: lr, cut: false };
+  return lr.length > 8300 ? { v: lr.slice(0, 300) + '\n…\n' + lr.slice(-8000), cut: true } : { v: lr, cut: false };
+}
+const roomFin = (r) => !!(r && r.status && (r.status.code === 'done' || r.status.code === 'off'));
+function liteRoom(r) {
+  const fp = litePrompt(r.firstPrompt), lr = liteReport(r.lastReport, roomFin(r));
+  const o = Object.assign({}, r, { firstPrompt: fp.v, lastReport: lr.v, th: liteHash([r.firstPrompt, r.lastReport, r.links]) });   // links 는 자르지 않음(작음 · 끝난 방 단추)
+  if (fp.cut || lr.cut) o.cut = { fp: fp.cut, lr: lr.cut };
+  return o;
+}
+function liteDone(c) { const rp = String(c.report || ''); return rp.length > 400 ? Object.assign({}, c, { report: rp.slice(0, 400) + '…', cut: true }) : c; }
+/** 이미 범위를 거른(scopeBoard) 자료를 가볍게 — 개수도 거른 뒤에 센다(팀원에게 다른 솔루션 건수가 새지 않게 · Fable ⑤) */
+function liteBoard(o) {
+  const all = Array.isArray(o.completed) ? o.completed : [];
+  const byProj = {}; for (const c of all) { const k = c.project || '-'; byProj[k] = (byProj[k] || 0) + 1; }   // 찾기와 같은 열쇠(솔루션 칸 빈 옛 기록 '-')
+  const now = Date.now();
+  const list = all.filter((c, i) => i < LITE_DONE_N || (c.bulk && c.bulk.at && now - Date.parse(c.bulk.at) < LITE_BULK_MS)).map(liteDone);
+  return Object.assign({}, o, { rooms: (o.rooms || []).map(liteRoom), completed: list, doneCount: all.length, doneByProj: byProj, doneLite: true });
+}
+/** 가벼운 자료의 큰 글 묶음 번호 — 화면이 가진 번호와 같으면 큰 글을 빼고, 방마다 같은 것은 빼고 보낸다(예전 X-Board-Heavy 와 같은 약속) */
+const liteSnaps = new Map();
+function liteHeavy(o, req) {
+  const rooms = {};
+  (o.rooms || []).forEach((r, i) => { rooms[heavyRoomKey(r, i)] = liteHash([r.firstPrompt, r.lastReport, r.links]); });
+  const done = liteHash(o.completed || []);
+  const key = liteHash([rooms, done]);
+  liteSnaps.delete(key); liteSnaps.set(key, { rooms, done });
+  while (liteSnaps.size > 60) liteSnaps.delete(liteSnaps.keys().next().value);
+  const out = Object.assign({}, o, { heavy: key });
+  const had = req.headers['x-board-heavy'];
+  const strip = (r) => { const x = Object.assign({}, r); delete x.firstPrompt; delete x.lastReport; delete x.links; return x; };
+  if (had === key) { out.heavySame = true; out.rooms = (out.rooms || []).map(strip); delete out.completed; }
+  else if (had && liteSnaps.has(had)) {
+    const base = liteSnaps.get(had);
+    out.heavyBase = had;
+    out.rooms = (out.rooms || []).map((r, i) => { const k = heavyRoomKey(r, i); return base.rooms[k] && base.rooms[k] === rooms[k] ? Object.assign(strip(r), { heavyKept: true }) : r; });
+    if (base.done === done) { delete out.completed; out.doneKept = true; }   // 30건 요약은 압축 14KB — 건별 차이는 두지 않음(Fable: 고리 하나 더 생김)
+  }
+  return out;
+}
+/** 찾기·한 건·방 전문 — 화면 범위(scopeBoard)를 그대로 거친 방·끝난 일 */
+async function scopedBig(who) {
+  const data = await buildBoard();
+  const o = scopeBoard({ rooms: data.rooms || [], completed: data.completed || [], projects: data.projects || [] }, who);
+  return { rooms: o.rooms || [], completed: o.completed || [], projects: o.projects || [] };
+}
+function bigWords(q) { return String(q || '').slice(0, 200).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 12); }
+async function boardSearch(who, qs) {
+  const { rooms, completed, projects } = await scopedBig(who);
+  const words = bigWords(qs.get('q')), p = qs.get('p') || 'all';
+  const off = Math.max(0, Math.min(1e6, Number(qs.get('off')) || 0)), n = Math.max(1, Math.min(100, Number(qs.get('n')) || 40));
+  const pn = {}; projects.forEach((x) => { pn[x.key] = x.name; });
+  const has = (t) => { const s = t.toLowerCase(); return words.every((w) => s.indexOf(w) >= 0); };
+  const hits = completed.filter((c) => !words.length || has([c.name, pn[c.project] || '', c.id || '', c.report || ''].join('\n')));
+  const byProj = {}; for (const c of hits) { const k = c.project || '-'; byProj[k] = (byProj[k] || 0) + 1; }   // 솔루션 칸이 빈 옛 기록은 '-'
+  const inP = p === 'all' ? hits : hits.filter((c) => (c.project || '-') === p);
+  const roomHits = words.length ? rooms.filter((r) => has([r.name || '', String(r.firstPrompt || ''), String(r.lastReport || '')].join('\n'))).map((r) => r.id || r.sessionId).filter(Boolean) : [];
+  return { ok: true, total: inP.length, all: hits.length, byProj, off, items: inP.slice(off, off + n).map(liteDone), rooms: roomHits };
+}
+
 const INDEX = path.join(__dirname, 'index.html');
 let pageVerCache = { m: -1, v: 0, api: 0 };
 function pageVer() {
@@ -5927,9 +6025,9 @@ function offlinePage() {
     + '<li><b>' + K('SSH 통로(예비)', 'SSH tunnel (fallback)') + '</b> — ' + a(lh) + '<br>' + K('휴대폰은 Termius 에서 포트 포워딩(' + PORT + ')을 다시 켠 뒤. 컴퓨터는 통로(ssh)가 열려 있을 때.', 'Phone: turn the Termius port forward (' + PORT + ') back on first. Computer: while the ssh tunnel is open.') + '</li></ol>'
     + '<p>' + K('주소를 잊었으면 — 서버에 SSH 로 접속하면 첫 화면(상황판 줄)에 주소가 나와요.', 'Forgot the address? Log in to the server over SSH — the first screen shows it.') + '</p></div>'
     + '<p><a href="javascript:location.reload()">' + K('↻ 지금 다시 시도', '↻ Try now') + '</a></p>'
-    // 서버가 무엇이든 답하면(로그인 필요 401 포함, 중계의 502·503·504 는 아님) 다시 연다 — 이 요청은 화면 열기가 아니라 일꾼(sw.js)이 가로채지 않음
+    + '<script>(function(){var pid="off"+Math.random().toString(36).slice(2,10);function mk(ev){try{var q=JSON.parse(localStorage.getItem("board.marks")||"[]")||[];q.push({ev:ev,pid:pid,t:Math.round(performance.now()),at:Date.now(),vis:!document.hidden});var k=0;for(var i=q.length-1;i>=0;i--){if(/^off-/.test(q[i].ev)&&++k>4)q.splice(i,1);}localStorage.setItem("board.marks",JSON.stringify(q.slice(-40)));}catch(_){}}mk("off-shown");window.__offMk=mk;})();</script>'
     + '<script>(function(){var t0=Date.now(),n=0,st=document.getElementById("st"),hp=document.getElementById("help");'
-    + 'function go(){n++;fetch("/api/ping",{cache:"no-store"}).then(function(r){if(r.status<500){location.reload();return;}throw 0;}).catch(function(){var s=Math.round((Date.now()-t0)/1000);'
+    + 'function go(){n++;fetch("/api/ping",{cache:"no-store"}).then(function(r){if(r.status<500){if(window.__offMk)window.__offMk("off-reload");location.reload();return;}throw 0;}).catch(function(){var s=Math.round((Date.now()-t0)/1000);'
     + 'st.textContent=' + JSON.stringify(K('5초마다 다시 시도 중 · ', 'Retrying every 5 seconds · ')) + '+s+' + JSON.stringify(K('초째', 's so far')) + ';if(s>=60)hp.hidden=false;setTimeout(go,5000);});}setTimeout(go,3000);})();</script>'
     + '</body></html>';
 }
@@ -6595,6 +6693,7 @@ function inquiriesView(st) {
       const lk = (st.inqRefs || {})[q.project + '|look:' + x.ref];
       if (lk) { o.lookAt = lk.at; Object.assign(o, inqWhere(st, q.project, lk.qid, 'look')); }
       const fl = (st.inqFlow || {})[q.project + '|' + x.ref];   // 끝까지 자동 흐름의 단계 — 카드 표시를 «개발 필요» 대신 지금 단계로
+      Object.assign(o, inqShownTitle(x, fl));
       if (fl && fl.stage !== 'withdrawn') { o.flowStage = fl.stage; if (fl.commits) o.flowCommits = fl.commits; Object.assign(o, inqWhere(st, q.project, fl.stage === 'fixed' && fl.doneQid ? fl.doneQid : fl.qid, 'flow')); }
       if (x.queueRef && !fl) { const rq = (st.queue || []).find((y) => y.project === q.project && y.ref === x.queueRef); const sn = (st.inqRefs || {})[q.project + '|' + x.queueRef]; o.queueReal = !!(rq || (sn && sn.qid)); if (rq) Object.assign(o, inqWhere(st, q.project, rq.qid, 'flow')); else if (sn) Object.assign(o, inqWhere(st, q.project, sn.qid, 'flow')); }
       return o;
@@ -6866,7 +6965,7 @@ const INQ_SENSITIVE_EN = 'money (refund, payment, billing, compensation, plan, p
 function inqFlowTask(p, x, follow, prev) {
   const wasFixed = prev && prev.stage === 'fixed' && prev.commits && prev.commits.length ? prev.commits.join(' ') : '';   // 배포 대기 중 고객 새 글 — 완료 답장이 빠지지 않게 (Fable 완료 검증 2)
   const cmd = path.join(p.dir, '.claude', 'commands', CMD.devstart.replace(/^\//, '') + '.md');
-  const stage = `curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:${PORT}' --data-binary @- http://127.0.0.1:${PORT}/api/inquiries/stage <<'EOF'\n{"project":"${p.key}","ref":"${x.ref}","stage":"<replied|guided-closed|approved|fixing|fixed|waiting-owner|no-path|done|skipped>","basis":"<200자 — 근거 한 줄>","commits":["<고친 커밋 해시 — fixed 일 때>"]}\nEOF`;
+  const stage = `curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:${PORT}' --data-binary @- http://127.0.0.1:${PORT}/api/inquiries/stage <<'EOF'\n{"project":"${p.key}","ref":"${x.ref}","stage":"<replied|guided-closed|approved|fixing|fixed|waiting-owner|no-path|done|skipped>","summary":"<60자 — 고객이 무엇을 말했는지 우리 말 한 줄(원문 베끼기·이름·메일 금지)>","basis":"<200자 — 근거 한 줄>","commits":["<고친 커밋 해시 — fixed 일 때>"]}\nEOF`;
   return EN
     ? `[Board — automatic inquiry handling ${x.ref} (${OWNER} set «auto-handle end to end» for ${p.name})]\n` +
       `${x.adopt ? 'This inquiry was already answered and approved for work, but no session took it (the board picked it up).' : follow ? 'The customer wrote again on this inquiry.' : 'A new inquiry came in.'} Number: ${x.ref} · kind: ${x.kind || '-'} · received: ${x.at || '-'}\n` +
@@ -6881,7 +6980,7 @@ function inqFlowTask(p, x, follow, prev) {
       `5. Sensitive (${INQ_SENSITIVE_EN}) → do NOT approve yourself: send only a neutral first reply («we are checking; the person in charge will get back to you»), post the draft and one bold question to /api/asks, stage waiting-owner, and keep doing the non-blocked investigation and dev-server work.\n` +
       `6. Fix it under this project's rules (Fable rules as usual). Put the inquiry number in a commit trailer (WorkApp: «Feedback-Closes:» only when fully fixed). Never deploy to production. When the fix is committed: stage fixed with commits — the board queues the completion reply after the next production deploy.\n` +
       `7. No established reply path for this kind (e.g. guest email) → do not send; stage no-path with the draft in the report, and keep going with the rest.\n` +
-      `Post every stage:\n${stage}\n` +
+      `Post every stage (include summary on the first post after reading the original — it becomes the board list title):\n${stage}\n` +
       `Report ✅ with: number · class · each reply sent (full text, time) · approval note · commits · stage.`
     : `[상황판 — 문의 ${x.ref} 자동 처리(${OWNER} 가 ${p.name} «끝까지 자동» 을 켜 둠)]\n` +
       `${x.adopt ? '이미 고객에게 답했고 «진행» 으로 승인된 문의인데 아무 방도 맡지 않았다(상황판이 이어받음).' : follow ? '이 문의에 고객이 새 글을 썼다.' : '새 문의가 들어왔다.'} 번호: ${x.ref} · 종류: ${x.kind || '-'} · 접수: ${x.at || '-'}\n` +
@@ -6896,7 +6995,7 @@ function inqFlowTask(p, x, follow, prev) {
       `5. 예민(${INQ_SENSITIVE_KO}) → 스스로 승인하지 않는다: 중립 첫 답(«확인 중이며 담당자가 안내드리겠다»)만 보내고, /api/asks 에 답장 초안과 굵은 질문 하나, stage waiting-owner, 막히지 않는 조사·개발서버 작업은 계속.\n` +
       `6. 이 솔루션 규칙대로 고친다(Fable 기준 그대로). 커밋에 문의 번호 트레일러(WorkApp 는 다 고쳤을 때만 «Feedback-Closes:»). 운영 배포는 하지 않는다. 커밋했으면 stage fixed + commits — 다음 운영 배포 뒤 상황판이 완료 답장 일을 넣는다.\n` +
       `7. 이 종류에 정해진 답글 길이 없으면(예: 손님 메일) 보내지 않고 stage no-path, 초안은 보고에 — 나머지 일은 계속.\n` +
-      `단계는 할 때마다 올린다:\n${stage}\n` +
+      `단계는 할 때마다 올린다(summary 는 원문을 읽은 뒤 첫 단계에 꼭 — 상황판 목록 제목이 이 한 줄이다):\n${stage}\n` +
       `✅ 보고에: 번호 · 가른 결과 · 보낸 답장(전문·시각) · 승인 메모 · 커밋 · 단계.`;
 }
 /** 배포 뒤 완료 답장·닫기 — 배포당 한 일에 여러 번호 */
@@ -10195,6 +10294,7 @@ async function handleAction(req, res, url, who) {
     const st = loadState(), flows = inqFlowAll(st), k = proj.key + '|' + ref, at = new Date().toISOString();
     if (!flows[k]) return send(res, 404, { ok: false, message: K('상황판이 맡긴 문의가 아닙니다 — ' + ref, 'Not an inquiry the board handed over — ' + ref) });   // 없던 번호로 완료 답장 일을 만들지 못하게 (Fable 완료 검증 4)
     const f = flows[k] = Object.assign({ project: proj.key, ref }, flows[k] || {}, { stage, at, basis: inqText(body.basis, 200) || (flows[k] || {}).basis || '' });
+    const sum = inqSummaryText(body.summary); if (sum) f.summary = sum;
     if (commits.length) f.commits = commits;
     if (stage === 'fixed') { f.fixedAt = at; delete f.doneQid; delete f.doneQueuedAt; }
     if (stage === 'approved') f.approvedAt = at;
@@ -11142,12 +11242,6 @@ function renderLogin() {
 }
 gate.init({ secretsDir: process.env.BOARD_AUTH_DIR || path.join(__dirname, 'secrets'), boardDir: __dirname, loadProjects, personOf, needTotpFor, canSee: (w, k) => canSee(w, k), writeLog, K, auth, totpWrongMessage, nginxUser: String(CONFIG.nginxUser || 'www-data') });
 const server = http.createServer(async (req, res) => {
-  if (req.headers['tailscale-user-login']) {
-    const t0 = Date.now(), sk = req.socket, b0 = sk.bytesWritten || 0; let done = false;
-    const end = (how) => { if (done) return; done = true; writeLog({ action: 'ts-req', how, m: req.method, u: String(req.url || '').slice(0, 80), st: res.statusCode, kb: Math.round(((sk.bytesWritten || 0) - b0) / 1024), ms: Date.now() - t0, ua: /iPhone|iPad/.test(String(req.headers['user-agent'] || '')) ? 'ios' : String(req.headers['user-agent'] || '').slice(0, 40) }); };
-    res.on('finish', () => end('finish')); res.on('close', () => end('close'));
-  }
-  // 같은 기계 안에서 온 요청만 — 127.0.0.1 에만 열어 두지만 한 겹 더
   const ra = req.socket.remoteAddress || '';
   if (!(ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1')) {
     res.writeHead(403); return res.end('forbidden');
@@ -11211,6 +11305,7 @@ async function serveReq(req, res, who) {
       if (!ALLOWED_ORIGINS.has(String(req.headers.origin || ''))) return send(res, 403, { ok: false, message: 'bad origin' });
       if (url === '/api/attach') { try { return await attachUpload(req, res, who); } finally { boardBump(); } }   // 📎 파일 그대로(JSON 아님)
       if (!/^application\/json\b/.test(String(req.headers['content-type'] || ''))) return send(res, 415, { ok: false, message: 'json only' });
+      if (url === '/api/client-mark') return clientMark(req, res, who);   // 폰이 남기는 «열기→받음→그림» 기록 — 상태를 바꾸지 않아 화면 새로 알림(boardBump) 없음
       // 버튼 처리 뒤 묵은 화면 묶음을 버리고 열린 화면에 알림 + 방 상태(멈춤·시작)도 바로 다시 받아 한 번 더
       try { return await handleAction(req, res, url, who); } finally { boardBump(); if (url !== '/api/submit-trace') refreshAgents().then(() => boardBump()); }
     }
@@ -11238,11 +11333,12 @@ async function serveReq(req, res, who) {
       // 서버별 값 채우기 — 주인 이름·터미널 접속 명령 (config.json)
       const html = renderIndex({ plain: /(^|&)nocustom(=|&|$)/.test(String(req.url || '').split('?')[1] || '') });
       if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
-        if (indexGz.src !== html) { indexGz.src = html; indexGz.gz = zlib.gzipSync(html, { level: 6 }); }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+        if (indexGz.src !== html) { indexGz.src = html; indexGz.gz = zlib.gzipSync(html, { level: 6 }); indexGz.etag = '"' + crypto.createHash('sha1').update(html).digest('hex').slice(0, 20) + '"'; }
+        if (String(req.headers['if-none-match'] || '') === indexGz.etag) { res.writeHead(304, { ETag: indexGz.etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', 'X-Board-Shell': '1', 'X-Board-Ver': String(pageVer()) }); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ETag: indexGz.etag, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', 'X-Board-Shell': '1', 'X-Board-Ver': String(pageVer()) });   // X-Board-Shell = 일꾼(sw)이 저장해도 되는 상황판 화면
         return res.end(indexGz.gz);
       }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Board-Shell': '1', 'X-Board-Ver': String(pageVer()) });
       return res.end(html);
     }
     { const fm = url.match(/^\/api\/files\/(f[0-9a-z]{8,24})$/); if (fm) return fileServe(req, res, who, fm[1]); }
@@ -11344,7 +11440,8 @@ async function serveReq(req, res, who) {
       const data = await buildBoard();
       const stBA = peekState();
       const out = Object.assign({}, data, { browseSeenAt: (stBA.browseSummarySeen || {})[isOwner(who) ? '@owner' : String(who.user || '')] || null, browseAutoOff: isOwner(who) ? Object.keys(stBA.browseAutoOff || {}) : [], browseAutoSince: stBA.browseAuto ? stBA.browseAuto.since : null, update: isOwner(who) ? data.update : null, projects: isOwner(who) ? data.projects : (data.projects || []).map((p) => (p.backup ? Object.assign({}, p, { backup: backupForViewer(p.backup) }) : p)), tsUrl: tsHost ? 'https://' + tsHost : null, loginKeep: { idleH: Math.round(auth.IDLE_MS / 3600e3), absD: Math.round(auth.ABS_MS / 86400e3) } });
-      if (req.headers['x-board-heavy'] !== undefined) {
+      const lite = req.headers['x-board-lite'] === '1';
+      if (!lite && req.headers['x-board-heavy'] !== undefined) {
         const hv = heavyOf(data);
         out.heavy = hv.key;
         const had = req.headers['x-board-heavy'];
@@ -11365,8 +11462,16 @@ async function serveReq(req, res, who) {
       { const ps = peekState(); out.proposals = Object.values(ps.proposals || {}); out.proposalDone = (ps.proposalDone || []).slice(-30); }
       if (TEAM.deployConfirm.length) { const ps2 = peekState(); out.projects = (out.projects || []).map((p) => TEAM.deployConfirm.includes(p.key) ? Object.assign({}, p, { unchecked: uncheckedWork(data, ps2, p.key), reviewMode: reviewMode(p.key) }) : p); }
       out.team = { members: TEAM.members.length, approval: isWorker(who) ? memberRule(who.user).approval : TEAM.approval, deployConfirm: TEAM.deployConfirm };
+      if (lite) { const lo = liteHeavy(liteBoard(scopeBoard(out, who)), req); res.setHeader('X-Board-Raw', String(Buffer.byteLength(JSON.stringify(lo)))); return send(res, 200, lo); }
       return send(res, 200, scopeBoard(out, who));
     }
+    // 가벼운 첫 자료의 나머지 — 찾기(끝난 일 쪽 단위·방 전문) · 끝난 일 한 건 전문 · 방 큰 글 전문 (범위 거친 뒤 · 못 보는 것은 404)
+    if (url === '/api/board/search') return send(res, 200, await boardSearch(who, new URL(req.url, ORIGIN).searchParams));
+    { const dm = url.match(/^\/api\/board\/done-item\/([0-9a-f-]{36})$/);
+      if (dm) { const c = (await scopedBig(who)).completed.find((x) => x.sessionId === dm[1]); return c ? send(res, 200, { ok: true, item: c }) : send(res, 404, { ok: false, message: K('완료 목록에 없습니다', 'Not in the done list') }); } }
+    { const rm = url.match(/^\/api\/board\/room-text\/([0-9a-z-]{8,36})$/);
+      if (rm) { const r = (await scopedBig(who)).rooms.find((x) => x.id === rm[1] || x.sessionId === rm[1]);   // 방 키는 id·sessionId 만(#순번 안 받음)
+        return r ? send(res, 200, { ok: true, firstPrompt: r.firstPrompt, lastReport: r.lastReport, links: r.links, th: liteHash([r.firstPrompt, r.lastReport, r.links]) }) : send(res, 404, { ok: false, message: K('그 방이 없습니다', 'No such session') }); } }
     // 알림 — 화면이 since 뒤 새 알림만 받아 시스템 알림으로 띄운다 (가벼움 · 숨은 탭도 읽음)
     if (url === '/api/notices' && who.view) return send(res, 200, { ok: true, last: 0, notices: [], ntfy: { on: false }, kinds: notifyKinds(), pushDevices: [] });   // 👁 설정 쓰기 없이 빈 모양
     if (url === '/api/notices') {
@@ -11400,8 +11505,12 @@ async function serveReq(req, res, who) {
         "e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(function(l){for(var i=0;i<l.length;i++){var c=l[i];if('focus' in c){return c.focus().catch(function(){return c;}).then(function(w){(w||c).postMessage({open:h});return w;});}}return clients.openWindow(u);}));});",
         // 연결이 안 될 때(통로 끊김·다시 켜는 중 — Tailscale 중계는 502 로 답함) 빈 오류 화면 대신 «다시 켜는 중 · 저절로 다시 연결» + 주소 안내 — 주소는 일꾼을 받을 때 넣어 둔다
         "var OFF=" + JSON.stringify(offlinePage()) + ";",
-        // 답이 15초 넘게 안 오면(Tailscale 중계가 붙은 채 패킷만 안 감 — 폰은 하얀 화면으로 무한 대기) 안내 화면으로 — 첫 줄(머리)만 기다림, 내용 받는 중엔 안 끊음
-        "self.addEventListener('fetch',function(e){if(e.request.mode!=='navigate')return;var off=function(){return new Response(OFF,{headers:{'Content-Type':'text/html; charset=utf-8'}});};var slow=new Promise(function(ok){setTimeout(function(){ok(off());},15000);});e.respondWith(Promise.race([fetch(e.request).then(function(r){return r.status===502||r.status===503||r.status===504?off():r;},off),slow]));});",
+        "var SHELL='board-shell-v1';",
+        "self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return /^board-shell-/.test(n)&&n!==SHELL;}).map(function(n){return caches.delete(n);}));}));});",
+        "// 저장 약속(done)은 waitUntil 로 붙든다 — 머리글만 받고 일꾼이 재워지면 저장이 안 돼 옛 화면이 오래 남음(Fable 완료 검증 ②) · 저장본엔 그 화면 버전(__shellVer)을 끼워 화면이 «옛 화면» 임을 알게 함(①)",
+        "function shellNet(req){var saved;var p=fetch(req).then(function(r){if(r.ok&&r.headers.get('X-Board-Shell')){var v=String(r.headers.get('X-Board-Ver')||'').replace(/[^0-9a-z]/gi,'');saved=r.clone().text().then(function(t){return caches.open(SHELL).then(function(s){return s.put('/',new Response(t.replace('<head>','<head><script>window.__shellCached=1;window.__shellVer=\"'+v+'\"</script>'),{headers:{'Content-Type':'text/html; charset=utf-8','X-Board-Shell':'1'}}));});}).catch(function(){});}else if(r.ok){saved=caches.delete(SHELL).catch(function(){});}return r;});return{p:p,done:p.then(function(){return saved;},function(){})};}",
+        "self.addEventListener('fetch',function(e){if(e.request.mode!=='navigate')return;var u=new URL(e.request.url);if(u.pathname==='/'&&!u.search&&self.caches){var nt=shellNet(e.request);nt.p.catch(function(){});try{e.waitUntil(nt.done);}catch(_){}e.respondWith(caches.open(SHELL).then(function(s){return s.match('/');}).catch(function(){return null;}).then(function(hit){return hit||go(nt.p);}));return;}e.respondWith(go(fetch(e.request)));});",
+        "function go(p){var off=function(){return new Response(OFF,{headers:{'Content-Type':'text/html; charset=utf-8'}});};var slow=new Promise(function(ok){setTimeout(function(){ok(off());},15000);});return Promise.race([p.then(function(r){return r.status===502||r.status===503||r.status===504?off():r;},off),slow]);}",
       ].join('\n'));
     }
     // 홈 화면 앱 정보 — 이게 있어야 홈 화면에 «앱» 으로 붙고(브라우저 탭이 아니라), 아이폰·안드로이드가 그 앱으로 알림을 받는다
@@ -12667,6 +12776,18 @@ function inqrNode(p, args, input) {
 }
 const INQR_KIND = { feedback: ['피드백', 'feedback'], inquiry: ['문의', 'inquiry'], landing: ['손님 문의', 'visitor inquiry'] };
 function inqrMachineTitle(x) { const k = INQR_KIND[x.kind] || ['문의', 'inquiry']; return K('새 ' + k[0] + ' ' + x.ref + ' — 요약 전(다음 문의 확인 때 채움)', 'New ' + k[1] + ' ' + x.ref + ' — not summarised yet'); }
+const INQR_MACHINE_RE = /— 요약 전\(다음 문의 확인 때 채움\)$|— not summarised yet$/;
+function inqrIsMachine(t) { return !t || INQR_MACHINE_RE.test(String(t)); }
+const INQ_PII_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b/;
+function inqSummaryText(v) { const t = inqText(String(v == null ? '' : v).replace(/\s+/g, ' ').trim(), 80); return t && !INQ_PII_RE.test(t) && !/^</.test(t) ? t : ''; }
+/** 목록 줄의 제목 — 요약이 아직 없으면(«요약 전») 처리 방이 남긴 한 줄 요약 → 처리 방 메모 순으로 채움 · 둘 다 없으면 무엇을 보면 되는지 */
+function inqShownTitle(x, fl) {
+  if (!inqrIsMachine(x.title)) return { title: x.title };
+  const k = INQR_KIND[x.kind] || ['문의', 'inquiry'];
+  if (fl && fl.summary) return { title: x.ref + ' — ' + fl.summary, titleFrom: 'flow' };
+  if (fl && fl.basis) return { title: x.ref + ' — ' + K('처리 방 메모: ', 'handling note: ') + fl.basis, titleFrom: 'basis' };
+  return { title: K('새 ' + k[0] + ' ' + x.ref + ' — 아직 요약 없음 · 내용은 «관리자 화면 열기» 에서', 'New ' + k[1] + ' ' + x.ref + ' — no summary yet · open the admin screen to read it'), titleFrom: 'none' };
+}
 function inqrFp(x) { return crypto.createHash('sha1').update([x.verdict, x.basis, x.replied, x.next, x.needsOwner ? 1 : 0, x.queueRef].map((v) => String(v == null ? '' : v)).join('\u0000')).digest('hex').slice(0, 12); }
 /** 빌드 뼈대 + 지난 목록 → 올릴 줄 · 바뀐 것 · 기계 지문 (순수 — 시험용) */
 function inqrFill(items, prevQ, fpPrev) {
@@ -12677,7 +12798,7 @@ function inqrFill(items, prevQ, fpPrev) {
     const f = inqrFp(b); fp[b.ref] = f;
     const pv = prev.get(b.ref);
     const same = pv && (fpPrev && fpPrev[b.ref] ? fpPrev[b.ref] === f : (pv.replied === b.replied && !!pv.needsOwner === !!b.needsOwner));
-    const x = Object.assign({}, b, { title: (pv && pv.title) || inqrMachineTitle(b) });
+    const x = Object.assign({}, b, { title: (pv && !inqrIsMachine(pv.title) && pv.title) || b.title || inqrMachineTitle(b) });   // 솔루션 build 가 우리 말 요약(AI 조사 요약 등)을 주면 «요약 전» 대신
     if (same) Object.assign(x, { verdict: pv.verdict || b.verdict, basis: pv.basis || b.basis, next: pv.next || b.next, draft: pv.draft || '' });
     else x.draft = '';
     if (!pv) changed.added.push(b.ref); else if (!same) changed.moved.push(b.ref);
@@ -14685,4 +14806,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG };
+module.exports = { liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG };
