@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.74] - 2026-12-18
+
+- **Source server: no empty «Release new version» after a bundle** — the unreleased-changes count compared commit times with the last tag, so a commit made seconds after bundling (with content that was already in the bundle) was counted as an unreleased change and queued an empty release. The export script now writes a content list of the source files it bundled (next to the bundle, outside the public repo), and the board skips the count when HEAD's board files are identical to that list. Without the list it falls back to commit times as before.
+
 ## [0.6.73] - 2026-12-17
 
 - **AI test batch «k problems» card says what to do** — when a manual AI test batch reports problems, the card no longer shows the last 14 lines of the results table (problem rows and the question were often cut off). It now shows a bold summary line per problem (with its link, plus «differs from notes» lines), a «What to do» box, the session's recommendation, and «🔧 Fix» / «As recommended» / «Reply» buttons; the full results table opens with «Show all results». The batch prompt now asks for one bold line per problem, a «Recommendation:» line and one bold question, and once answered the report's first line is «✅ Done …» so the same card does not come back.

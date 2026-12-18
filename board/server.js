@@ -864,6 +864,29 @@ function pubUnreleased(text) {
   const heads = (body.match(/^\*\*(.+?)\*\*\s*$/gm) || []).map((x) => x.replace(/\*\*/g, '').trim());
   return { heads, items: (body.match(/^- /gm) || []).length };
 }
+/** 마지막 묶음 때 쓴 원본 파일 내용표(kit/export-public.sh 가 dist/server-board.src-manifest 에 씀)와 지금 HEAD 가 공개판 파일에서 같은가
+ *  — 같으면 마지막 태그 뒤 커밋은 «묶은 뒤 커밋» 일 뿐 안 낸 고침이 아님. 내용표가 없거나 다른 판 것이면 false(커밋 시각으로 셈) */
+function pubPathMatch(f) {
+  let hit = false;
+  for (const p of PUB_PATHS) {
+    if (p.startsWith(':(exclude)')) { const x = p.slice(10); if (f === x || f.startsWith(x + '/')) return false; }
+    else if (f === p || f.startsWith(p + '/')) hit = true;
+  }
+  return hit;
+}
+async function pubSameAsPacked(tag) {
+  let txt = ''; try { txt = fs.readFileSync(PUB_DIST + '.src-manifest', 'utf8'); } catch (_) { return false; }
+  const lines = txt.split('\n'); if (lines[0].trim() !== tag) return false;
+  const packed = new Map(); for (const l of lines.slice(1)) { const i = l.indexOf(' '); if (i > 0) packed.set(l.slice(i + 1), l.slice(0, i)); }
+  const tree = await pubGit(UPD_DIR, ['-c', 'core.quotePath=false', 'ls-tree', '-r', '--full-tree', 'HEAD']); if (tree == null) return false;
+  let n = 0;
+  for (const l of tree.split('\n')) {
+    const m = l.match(/^\d+ blob ([0-9a-f]+)\t(.+)$/); if (!m || !pubPathMatch(m[2])) continue;
+    n++; if (packed.get(m[2]) !== m[1]) return false;
+  }
+  for (const f of packed.keys()) if (pubPathMatch(f) && !tree.includes('\t' + f + '\n') && !tree.endsWith('\t' + f)) return false;   // 묶은 뒤 지운 파일
+  return n > 0;
+}
 const pubNext = (t) => { const v = updater.parseVer(t); return v ? v[0] + '.' + v[1] + '.' + (v[2] + 1) : null; };
 async function publishScan() {
   if (pubCache.busy) return pubCache.v; pubCache.busy = true;
@@ -879,7 +902,8 @@ async function publishScan() {
     const un = pubUnreleased(cl);
     const since = lastAt ? '@' + Math.floor(lastAt / 1000) : null;
     const log = since ? ((await pubGit(UPD_DIR, ['log', '--since=' + since, '--format=%ct', '--'].concat(PUB_PATHS))) || '') : '';
-    const commits = log ? log.split('\n').filter(Boolean).map((x) => Number(x) * 1000) : [];
+    let commits = log ? log.split('\n').filter(Boolean).map((x) => Number(x) * 1000) : [];
+    if (commits.length && last && await pubSameAsPacked(last)) commits = [];
     const dirty = ((await pubGit(UPD_DIR, ['status', '--porcelain', '--untracked-files=no', '--'].concat(PUB_PATHS))) || '').split('\n').filter(Boolean).length;
     pubCache = { at: Date.now(), busy: false, v: { last: last ? last.replace(/^v/, '') : null, lastAt: lastAt ? new Date(lastAt).toISOString() : null, pushed, head, heads: un.heads, items: un.items, commits: commits.length,
       lastCommitAt: commits.length ? new Date(Math.max.apply(null, commits)).toISOString() : null, dirty, next: last ? pubNext(last) : '0.1.0' } };
