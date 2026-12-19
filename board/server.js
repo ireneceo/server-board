@@ -2559,6 +2559,7 @@ function browseView(st, rooms, fbr) {
   }
   return out;
 }
+const BROWSE_SINGLE_WAIT = 5;
 function browseQueue(st, proj, ref, title, task, meta) {
   const qid = Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
   const item = { qid, project: proj.key, task, title: title.slice(0, 40), ref, createdAt: new Date().toISOString() };
@@ -9386,9 +9387,10 @@ async function handleAction(req, res, url, who) {
       if (n0 >= BROWSE_MEMBER_DAY) return send(res, 429, { ok: false, message: K('오늘 AI 테스트를 ' + BROWSE_MEMBER_DAY + '번 다 썼어요 — 내일 다시, 급하면 최종 컨펌자에게', 'You used today\'s ' + BROWSE_MEMBER_DAY + ' AI tests — try tomorrow or ask the final approver') });
     }
     const links = browseLinks(proj, src.report);
-    if (!links.length) return send(res, 400, { ok: false, message: K('보고에 이 솔루션 주소의 «확인할 곳» 이 없어요', 'No «Where to check» links on this project\'s sites in the report') });
+    if (!links.length) { writeLog({ action: 'browse-check-refuse', project: proj.key, session: src.sessionId, why: 'no-links' }); } if (!links.length) return send(res, 400, { ok: false, message: K('보고에 이 솔루션 주소의 «확인할 곳» 이 없어요', 'No «Where to check» links on this project\'s sites in the report') });
     if (browseBusy(st, src.sessionId, rooms)) return send(res, 409, { ok: false, message: K('이 일의 AI 테스트가 이미 대기·진행 중이에요', 'An AI test for this task is already queued or running') });
-    if ((st.queue || []).some((q) => q.project === proj.key && /^browsecheck:(?!all:|auto:)/.test(String(q.ref || '')))) return send(res, 409, { ok: false, message: K(proj.name + ' 에 기다리는 AI 테스트가 이미 있어요 — 그게 시작된 뒤 눌러 주세요', 'An AI test for ' + proj.name + ' is already waiting — press again once it starts') });
+    const waitN = (st.queue || []).filter((q) => q.project === proj.key && /^browsecheck:(?!all:|auto:)/.test(String(q.ref || ''))).length;
+    if (waitN >= BROWSE_SINGLE_WAIT) { writeLog({ action: 'browse-check-refuse', project: proj.key, session: src.sessionId, why: 'wait-full', waitN }); return send(res, 409, { ok: false, message: K(proj.name + ' 에 기다리는 AI 테스트가 이미 ' + waitN + '개예요 — 하나 시작된 뒤 눌러 주세요', proj.name + ' already has ' + waitN + ' AI tests waiting — press again once one starts') }); }
     const name = String(src.name || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 80);
     const front = body.now === true && isOwner(who);   // «지금 바로» — 방 하나 · 최종 컨펌자만 (BROWSE_PLAN 9절 B3 · 묶음·서버 전체는 늘 뒤)
     const qid = browseQueue(st, proj, 'browsecheck:' + src.sessionId, K('🤖 AI 테스트: ', '🤖 AI test: ') + name, browseCheckTask(proj, { id: src.id, name, claims: browseClaims(src.report) }, links), { key: src.sessionId, front, v: { kind: 'check', n: links.length, cl: links.length, src: src.id || null, fp: browseFp(src.report) } });

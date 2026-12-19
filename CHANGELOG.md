@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.77] - 2026-12-19
+
+- **A second single-session AI test for the same project is no longer refused silently** — pressing «🤖 AI test» on a finished session while another one for the same project was still waiting answered 409, so nothing was queued and the done card stayed as it was. Up to five single-session AI tests per project can now wait in the queue and run in turn; refusals (no «Where to check» links, queue full) are written to the board log.
+- **Project card batch buttons moved just above the first finished session** — the row with «test finished work», «mark all done» and «hand to-dos to AI» now sits after running sessions, the queue and log to-dos (right above the finished list it acts on) instead of directly under «Find work». Short labels and low height stay the same.
+
 ## [0.6.76] - 2026-12-19
 
 - **AI-test «👤» lines no longer show empty marks** — the 👤 emoji was stripped by the simple-icon filter, so the AI-test summary read «the «» line on that task card». 👤 now maps to a line icon, and the per-task lines are labelled «👤 For a person: …» (the summary points to that label).

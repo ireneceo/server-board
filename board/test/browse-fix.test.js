@@ -52,7 +52,11 @@ test('고치기 → 고친 뒤 AI 테스트 1번 → 또 문제면 사람 확인
     let r = await req('/api/browse-check', { sessionId: S(2), now: true }, 'terminal');
     assert.equal(r.code, 200, JSON.stringify(r.j));
     st = board.loadState(); assert.equal(st.queue[0].qid, r.j.qid, '맨 앞'); assert.equal(st.queue[0].priority, true);
-    st.queue = []; board.saveState(st);   // 솔루션당 기다리는 AI 테스트는 하나 — 비우고 다음
+    r = await req('/api/browse-check', { sessionId: S(1) }, 'terminal');
+    assert.equal(r.code, 200, '두 번째도 받음 ' + JSON.stringify(r.j));
+    st = board.loadState(); assert.equal(st.queue.filter((x) => /^browsecheck:/.test(x.ref || '')).length, 2);
+    assert.equal((await req('/api/browse-check', { sessionId: S(1) }, 'terminal')).code, 409, '같은 일은 두 번 안 받음');
+    st.queue = []; delete st.browseJobs[S(1)]; board.saveState(st);   // 비우고 다음
     // ② 원래 일 S1 의 AI 테스트가 문제로 끝남
     r = await req('/api/browse-check', { sessionId: S(1) }, 'terminal');
     st = board.loadState(); const q1 = st.queue.find((x) => x.qid === r.j.qid); assert.ok(q1 && !q1.priority, '고르지 않으면 뒤');
