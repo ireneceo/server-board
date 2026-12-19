@@ -5419,8 +5419,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var okb = el('button', 'btn', a.notLive ? K('✓ 알았어요 — 카드 닫기', '✓ Got it — close') : K('✓ 확인함', '✓ OK')); okb.addEventListener('click', function () { act('/api/need', { aid: a.aid, answer: 'ok' }, okb); });
         var rdb = el('button', 'btn', K('✗ 안 됐어요 — 다시 하기', '✗ Not done — redo')); rdb.title = K('뺀 일을 대기열에 되돌립니다 — 방이 근거가 왜 틀렸는지 먼저 봅니다', 'Puts the task back in the queue — the session first checks why the evidence was wrong');
         rdb.addEventListener('click', function () { act('/api/need', { aid: a.aid, answer: 'redo' }, rdb); });
-        bar.appendChild(okb); bar.appendChild(rdb);
+        var qb = el('button', 'btn', K('💬 묻기·설명', '💬 Ask / explain'));
+        qb.title = K('이 알림에 대해 묻거나 설명합니다 — 그 솔루션 새 방이 알림 내용과 이 말을 들고 답하거나 이어서 해요', 'Ask or explain about this notice — a new session takes the notice and your note and answers or continues');
+        qb.setAttribute('aria-expanded', askOpen[ak] ? 'true' : 'false');
+        qb.addEventListener('click', function () { askOpen[ak] = !askOpen[ak]; renderAgain(); if (askOpen[ak]) focusAsk(ak); });
+        bar.appendChild(okb); bar.appendChild(rdb); bar.appendChild(qb);
         it.appendChild(bar);
+        if (askOpen[ak]) it.appendChild(askForm(a, null, ak, false));
         wrap.appendChild(it); return;
       }
       // 한도 때 다른 AI 계정으로 바꾸기
@@ -5617,12 +5622,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function askForm(a, r, k, perm) {
     var f = el('div', 'ask-form'); f.setAttribute('data-ask', k);
-    var ta = draftArea('ask:' + k, a.watch ? enterLabel(K('덧붙일 말 — 고칠 것·더 할 것·궁금한 것 (Enter 로 보내기, 줄바꿈 Shift+Enter)', 'Your note — fixes, more to do, questions (Enter to send, Shift+Enter for a new line)')) : perm ? K('예: 그 명령은 하지 말고, 화면에서 내가 고칠 수 있게 방법만 적어 줘', 'e.g. don\'t run that command — just write down how I can fix it in the UI') : enterLabel(K('답을 적고 Enter (줄바꿈 Shift+Enter)', 'Write your answer and press Enter (Shift+Enter for a new line)')));
+    var ta = draftArea('ask:' + k, a.seen && !a.watch ? enterLabel(K('묻거나 설명할 말 — 예: 뭘 근거로 됐다는 거야? / 이건 이런 뜻이었어 (Enter 로 보내기, 줄바꿈 Shift+Enter)', 'Your question or explanation (Enter to send, Shift+Enter for a new line)')) : a.watch ? enterLabel(K('덧붙일 말 — 고칠 것·더 할 것·궁금한 것 (Enter 로 보내기, 줄바꿈 Shift+Enter)', 'Your note — fixes, more to do, questions (Enter to send, Shift+Enter for a new line)')) : perm ? K('예: 그 명령은 하지 말고, 화면에서 내가 고칠 수 있게 방법만 적어 줘', 'e.g. don\'t run that command — just write down how I can fix it in the UI') : enterLabel(K('답을 적고 Enter (줄바꿈 Shift+Enter)', 'Write your answer and press Enter (Shift+Enter for a new line)')));
     ta.setAttribute('aria-label', (perm ? K('아니오 · 다른 지시: ', 'No + other instruction: ') : K('답: ', 'Answer: ')) + a.title);
     f.appendChild(ta);
     var aKey = 'ask:' + k, aProj = (r && r.project && r.project !== 'other') ? r.project : a.project;
-    if (!perm && aProj && aProj !== 'other') f.appendChild(attBox(aKey, function () { return aProj; }, ta, f));
+    if (!perm && !(a.seen && !a.watch) && aProj && aProj !== 'other') f.appendChild(attBox(aKey, function () { return aProj; }, ta, f));
     var who = el('div', 'ask-who', r ? (EN ? '«' + r.name + '» continues ' + (perm ? 'with this instruction instead of that command' : 'in the same conversation with this answer') : '«' + r.name + '» 방이 ' + (perm ? '그 명령은 하지 않고 이 지시대로' : '이 답을 들고 같은 대화로') + ' 이어서 합니다')
+                                   : a.seen && !a.watch ? K('새 방이 이 알림 내용과 이 말을 들고 답하거나 이어서 합니다(대기열 · 카드는 빠짐)', 'A new session takes this notice and your note and answers or continues (queued · the card goes)')
                                    : K('이 답을 들고 새 방이 이어서 합니다(대기열)', 'A new session continues with this answer (queued)'));
     var row = el('div', 'row');
     var send = el('button', 'btn ' + (a && a.deferred ? 'primary' : 'urgent'), perm ? K('아니오 + 보내기', 'No + send') : enterLabel(K('보내기 (Enter)', 'Send (Enter)')));
@@ -5664,6 +5670,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       return post('/api/asks/answered', { aid: a.aid || undefined, project: a.project, stateText: a.from === 'state' ? (a.stateText || undefined) : undefined })
         .catch(function () {}).then(function () { lastSig = ''; load(); return j; });
     };
+    if (a.seen && !a.watch) return act('/api/need', { aid: a.aid, answer: 'ask', text: ans }, btn).then(function (j) { if (j && j.ok) { lastSig = ''; load(); } return j; });   // 첨부 칸은 이 카드엔 안 보임(askForm)
     if (r && a.watch) {
       var wh = String(a.question || '').replace(/\*\*/g, '').trim();
       var wtext = EN ? meName() + ' read your finished report («' + wh + '») and adds: ' + ans + '\n\nContinue in this conversation accordingly and report again when done.'
@@ -6884,6 +6891,20 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (sv && sv.loading) box.appendChild(el('div', 'srch-none', K('찾는 중…', 'Searching…')));
     if (srv && srv.err) box.appendChild(el('div', 'srch-none', K('완료 목록을 못 받았어요(' + srv.err + ') — 잠시 뒤 다시 받습니다', 'Could not load the done list (' + srv.err + ') — retrying shortly')));
     if (!hits.length && !(sv && sv.loading)) box.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말이나 «전체» 로 찾아 보세요', 'Nothing found — try other words or «All»')));
+    // 🤖 완료 목록 묶음 AI 테스트 — 지금 보이는 일 중 확인할 곳 링크가 있고 아직 안 본 것 · 한 번에 최근 20개까지
+    var bcan = lastData && lastData.browseOn && (OWN_NOW || (doneProj !== 'all' && ((lastData.browseCan || {}).projects || []).indexOf(doneProj) >= 0));
+    var dc = bcan ? hits.slice(0, doneMax).filter(function (c) { return c.sessionId && c.links && c.links.length && !browseInfo(c.sessionId) && !/^🤖 /.test(c.name || ''); }) : [];
+    if (dc.length) {
+      var dn = Math.min(dc.length, 20), drow = el('div'); drow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 6px 8px;';
+      var dbt = el('button', 'btn', K('🤖 보이는 완료 일 ' + dn + '개 AI 테스트', '🤖 AI-test ' + dn + ' shown done item(s)')); dbt.type = 'button'; dbt.style.cssText = 'font-size:12px;padding:4px 10px;';
+      dbt.addEventListener('click', function () {
+        if (!window.confirm(K('지금 목록에 보이는 완료 일 중 아직 AI 테스트 안 한 ' + dn + '개를 서버 크롬으로 확인할까요?\n\n· 최근 확인한 것부터 한 번에 20개까지 · 5개씩 한 방 · 대기열 맨 뒤(코드는 안 고침)\n· 이미 완료한 일이라 완료 상태는 그대로 — 결과 줄만 각 일에 붙어요', 'AI-check ' + dn + ' done item(s) shown here that were never AI-tested?\n\n· Newest first, up to 20 per press · five per session · end of the queue (no code changes)\n· They stay done — results show on each item'))) return;
+        act('/api/browse-check-all', { done: true, project: doneProj !== 'all' && doneProj !== '-' ? doneProj : undefined, sids: dc.map(function (c) { return c.sessionId; }) }, dbt);
+      });
+      drow.appendChild(dbt);
+      drow.appendChild(el('small', null, K('솔루션 단추·찾기로 고른 목록 안에서만 · 끝난 방 «🤖 AI 테스트» 단추는 아직 완료 처리 안 한 방만 세요', 'Only within the list picked by the project chips/search · the «🤖 AI test» button at the top counts only rooms not yet confirmed')));
+      box.appendChild(drow);
+    }
     var words = H.words;
     hits.slice(0, doneMax).forEach(function (c) {
       var sid = c.sessionId, isOpen = !!doneOpen[sid];

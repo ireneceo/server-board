@@ -2634,6 +2634,25 @@ function browseCheckTargets(st, projects, rooms, key) {
   }
   return out;
 }
+/** 완료 목록(«✓ 확인 완료» 한 일) 묶음 대상 — 화면이 보낸 sessionId 중 확인할 곳 링크가 있고 AI 테스트를 안 한 것 · 최근 확인한 것부터 BROWSE_DONE_MAX 개
+ */
+const BROWSE_DONE_MAX = 20;
+function browseDoneTargets(st, projects, rooms, key, sids) {
+  const want = new Set((Array.isArray(sids) ? sids : []).map(String).filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 500));
+  const out = [];
+  const list = Object.values(st.completed || {}).filter((c) => c && c.sessionId && want.has(c.sessionId) && (!key || c.project === key))
+    .sort((a, b) => String(b.confirmedAt || '').localeCompare(String(a.confirmedAt || '')));
+  for (const c of list) {
+    if (out.length >= BROWSE_DONE_MAX) break;
+    if (BROWSE_ROOM_RE.test(c.name || '')) continue;
+    const proj = projects.find((p) => p.key === c.project); if (!proj) continue;
+    const v = (st.browseJobs || {})[c.sessionId];
+    if (v && (v.result || browseBusy(st, c.sessionId, rooms))) continue;
+    const links = browseLinks(proj, c.report); if (!links.length) continue;
+    out.push({ proj, r: { id: c.id, sessionId: c.sessionId, name: c.name, lastReport: c.report }, links: links.slice(0, BROWSE_BULK_LINKS) });
+  }
+  return out;
+}
 function browseChunks(items) {
   const out = []; let cur = [], nl = 0;
   for (const it of items) {
@@ -7361,7 +7380,7 @@ const CHECK_TTL_MS = 24 * 3600 * 1000;   // 「필요함」 판정은 하루 동
 const CHECK_VERDICTS = ['needed', 'done', 'superseded', 'unclear'];
 const checkingQ = new Map();   // qid → 시작 시각 (같은 일을 두 번 동시에 보지 않게)
 function needsCheck(q) {
-  if (!q || !q.task || q.gate || q.note || q.priority || q.manualRun || q.front || q.program || q.todoAsk || q.todoCheck || q.handoverFrom || q.task.startsWith('/') || /^audit(-fix)?:/.test(String(q.ref || ''))) return false;
+  if (!q || !q.task || q.gate || q.note || q.priority || q.manualRun || q.front || q.program || q.todoAsk || q.seenAsk || q.todoCheck || q.handoverFrom || q.task.startsWith('/') || /^audit(-fix)?:/.test(String(q.ref || ''))) return false;
   if (q.resumeSessionId && !q.fableFid) return false;
   if (q.inqFlow || q.inqDone) return false;   // 문의 자동 처리 — «이미 됐나» 는 방이 운영 기록으로 봄(답장은 커밋으로 못 가름)
   // 문의 답장(«답장 보내기»·자동 보내기 · ref = reply:번호:지문)은 빼다 — «이 일이 이미 됐나» 를 개발 커밋으로 보면 «고침 끝남» 을 «답장도 끝남» 으로 잘못 읽고
@@ -7756,11 +7775,13 @@ function seenLive(st, a) {
       'Nothing to check yet — it is on the dev server only (last production deploy ' + ps.at.slice(0, 16).replace('T', ' ') + ' UTC · this fix ' + a.evAt.slice(0, 16).replace('T', ' ') + ' UTC). Deploy ' + proj.name + ' with its «Deploy» button to use it in production. If it still fails after the deploy, «Not done — redo»') };
 }
 // «확인함» = 알림만 뺌 · «안 됐어요 — 다시 하기» = 뺀 일을 대기열에 되돌림(선검사 다시 안 함)
-function seenAnswer(st, aid, answer) {
+function seenAnswer(st, aid, answer, text) {
   const a = st.asks[aid];
   if (!a || a.kind !== 'seen') return { ok: false, message: K('이미 없는 알림입니다', 'Already gone') };
+  if (answer === 'ask' && (a.watch || !String(text || '').trim())) return { ok: false, message: K('물을 말을 적어 주세요', 'Write your question first') };
   delete st.asks[aid];
   if (a.watch) { writeLog({ action: 'done-watch-ok', aid, room: a.room }); return { ok: true, message: K('카드를 닫았어요', 'Card closed') }; }
+  if (answer === 'ask') return seenAsk(st, a, text);
   if (answer !== 'redo') { writeLog({ action: 'seen-ok', aid, qid: a.qid }); return { ok: true, message: K('확인함', 'OK') }; }
   const cl = (st.checkClosed || []).find((x) => x.qid === a.qid);
   if (!cl) return { ok: false, message: K('뺀 일 기록이 없어요 — 새 일로 다시 넣어 주세요', 'No record of the removed task — add it again as a new task') };
@@ -7768,6 +7789,21 @@ function seenAnswer(st, aid, answer) {
   cl.decision = 'redo'; cl.redoAt = new Date().toISOString();
   writeLog({ action: 'seen-redo', aid, qid: a.qid, project: cl.project });
   return { ok: true, message: K('다시 하기 — 대기열 차례에 시작합니다', 'Re-queued — it starts at its turn') };
+}
+// «💬 묻기·설명» — «이미 했어요 — 대기열에서 뺐어요» 카드는 확인함/다시 하기 두 단추뿐이라 깊게 묻거나 설명할 길이 없었다
+//
+function seenAsk(st, a, text) {
+  const ans = String(text || '').trim().slice(0, 4000);
+  const qid = Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+  const task = K('[상황판 «이미 했어요» 알림에 ' + OWNER + ' 가 묻거나 설명함]\n상황판 선검사가 대기열의 일을 «' + (a.verdict === 'done' ? '이미 했음' : '이제 필요 없음') + '» 으로 보고 뺐고, 맨 위에 이 알림을 띄웠다:\n\n',
+      '[' + OWNER + ' asked or explained on the board\'s «already done» notice]\nThe board\'s pre-start check removed a queued task as «' + (a.verdict === 'done' ? 'already done' : 'no longer needed') + '» and showed this notice:\n\n')
+    + K('제목: ', 'Title: ') + (a.title || '-') + '\n' + String(a.question || '').replace(/\*\*/g, '') + (a.recommend ? K('\n권고: ', '\nAdvice: ') + a.recommend : '')
+    + '\n\n' + K(OWNER + ' 말: ', OWNER + ' says: ') + ans
+    + K('\n\n할 것: 질문이면 근거(커밋·끝난 일·기록)를 직접 읽고 답한다. 설명·덧붙인 지시면 그대로 하고, 뺀 일이 사실 안 됐거나 덜 됐으면 빠진 부분을 한다. 운영 배포·운영 DB 쓰기·외부 발송은 ' + OWNER + ' 말에 그렇게 적혀 있을 때만 한다.',
+      '\n\nTo do: if it is a question, read the evidence (commits, finished tasks, logs) yourself and answer. If it is an explanation or instruction, do it; if the removed task was not (fully) done, do the missing part. Deploy to production, write to the production DB or send externally only if the message says so.');
+  st.queue.push({ qid, project: a.project, task, title: (K('물음: ', 'Question: ') + String(a.title || '').replace(/ — 대기열에서 뺐어요$| — removed from the queue$/, '')).slice(0, 60), createdAt: new Date().toISOString(), seenAsk: true, origin: { k: 'owner', name: OWNER } });
+  writeLog({ action: 'seen-ask-q', aid: a.aid, qid: a.qid, newQid: qid, project: a.project });
+  return { ok: true, qid, message: K('보냈어요 — ' + ((loadProjects().find((p) => p.key === a.project) || {}).name || a.project) + ' 새 방이 이 알림을 들고 답하거나 이어서 해요(대기열)', 'Sent — a new session takes this notice and answers or continues (queued)') };
 }
 // 기다리던 방이 일을 멈췄거나 기다리던 대기 일이 빠졌으면 다시 선검사 — 돌려주는 값 = 바뀐 개수
 function checkWaitTick(st, rooms) {
@@ -8810,11 +8846,12 @@ async function handleAction(req, res, url, who) {
   }
   // 시작 전 선검사 카드 답 — go(할게요) · done(끝났어요) · drop(안 해요)
   if (url === '/api/need') {
-    if (!['go', 'done', 'drop', 'ok', 'redo'].includes(body.answer)) return send(res, 400, { ok: false, message: K('ok · redo 중 하나', 'one of ok · redo') });
+    if (!['go', 'done', 'drop', 'ok', 'redo', 'ask'].includes(body.answer)) return send(res, 400, { ok: false, message: K('ok · redo · ask 중 하나', 'one of ok · redo · ask') });
     const st = loadState();
-    const r = ['ok', 'redo'].includes(body.answer) ? seenAnswer(st, String(body.aid || ''), body.answer)
+    const r = ['ok', 'redo', 'ask'].includes(body.answer) ? seenAnswer(st, String(body.aid || ''), body.answer, typeof body.text === 'string' ? body.text : '')
       : needAnswer(st, typeof body.aid === 'string' ? body.aid : null, typeof body.qid === 'string' ? body.qid : null, body.answer);
     saveState(st); cache.at = 0;
+    if (r.ok && body.answer === 'ask') setTimeout(queueTick, 300);
     return send(res, r.ok ? 200 : 404, r);
   }
   if (url === '/api/ai-account/add/start') {
@@ -9390,7 +9427,7 @@ async function handleAction(req, res, url, who) {
       made.push({ project: proj.key, name: proj.name, n: entries.length, qid });
     };
     if (url === '/api/browse-check-all') {
-      browseCheckAllQueue(browseCheckTargets(st, projects, rooms, body.project || null), qPush);
+      browseCheckAllQueue(body.done ? browseDoneTargets(st, projects, rooms, body.project || null, body.sids) : browseCheckTargets(st, projects, rooms, body.project || null), qPush);
     } else {
       const by = new Map();
       for (const t of browseTodoTargets(st, rooms, body.project || null)) { if (!by.has(t.project)) by.set(t.project, []); by.get(t.project).push(t); }
@@ -9402,9 +9439,9 @@ async function handleAction(req, res, url, who) {
         }
       }
     }
-    if (!made.length) return send(res, 400, { ok: false, message: url === '/api/browse-check-all' ? K('AI 가 확인할 끝난 일이 없어요(확인할 곳 링크가 있는 끝난 방 · 이미 본 보고는 뺌)', 'No finished tasks to check (needs «Where to check» links · already-checked reports are skipped)') : K('AI 에게 맡길 직접 할 일이 없어요(이미 맡긴 카드는 뺌)', 'No to-dos to hand off (cards already handed off are skipped)') });
+    if (!made.length) return send(res, 400, { ok: false, message: url === '/api/browse-check-all' ? body.done ? K('AI 테스트할 완료 일이 없어요(확인할 곳 링크가 이 솔루션 주소인 것 · 이미 테스트한 것은 뺌)', 'No done items to test (needs «Where to check» links on the project\'s sites · already-tested ones are skipped)') : K('AI 가 확인할 끝난 일이 없어요(확인할 곳 링크가 있는 끝난 방 · 이미 본 보고는 뺌)', 'No finished tasks to check (needs «Where to check» links · already-checked reports are skipped)') : K('AI 에게 맡길 직접 할 일이 없어요(이미 맡긴 카드는 뺌)', 'No to-dos to hand off (cards already handed off are skipped)') });
     saveState(st); cache.at = 0; setTimeout(queueTick, 300);
-    writeLog({ action: url === '/api/browse-check-all' ? 'browse-check-all' : 'todo-try-all', scope: body.project || 'all', rooms: made.map((m) => m.project + ':' + m.n) });
+    writeLog({ action: url === '/api/browse-check-all' ? 'browse-check-all' : 'todo-try-all', scope: body.project || 'all', done: body.done ? true : undefined, rooms: made.map((m) => m.project + ':' + m.n) });
     const per = new Map(); for (const m of made) per.set(m.name, (per.get(m.name) || 0) + m.n);
     return send(res, 200, { ok: true, made, message: Array.from(per).map(([n, c]) => n + ' ' + c + K('개', '')).join(' · ') + K(' — 대기열 맨 뒤에 넣었어요(솔루션마다 방 하나씩 차례로). 결과는 각 일·카드 옆에 붙어요', ' — queued at the end (one session per project, in turn). Results show next to each task/card') });
   }
@@ -14837,4 +14874,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG };
+module.exports = { liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG };

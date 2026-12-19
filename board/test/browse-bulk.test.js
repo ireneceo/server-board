@@ -181,3 +181,24 @@ test('할 일 묶음 · 맥 크롬 일 — 만들기(주인·AI) · 받아 가�
     assert.equal((await req('/api/mac-jobs/next', {}, 'terminal')).j.off, true, '꺼져 있으면 안 줌');
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); delete process.env.FAKE_AGENTS; board.resetAgentsCache(); }
 });
+
+test('완료 목록 묶음 — 보낸 것 중 링크 있고 안 본 것만 · 최근부터 20개 · 솔루션 거름', () => {
+  const st = board.loadState();
+  st.completed = st.completed || {};
+  const csid = (n) => 'cccc' + String(n).padStart(4, '0') + '-0000-0000-0000-000000000000';
+  for (let i = 1; i <= 25; i++) st.completed[csid(i)] = { id: 'cafe' + String(i).padStart(4, '0'), sessionId: csid(i), name: '완료 ' + i, project: 'demo', confirmedAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), report: '✅ 완료\n확인할 곳\n- https://dev.demo.test/c' + i + ' — 화면' };
+  st.completed[csid(30)] = { id: 'cafe0030', sessionId: csid(30), name: '링크 없음', project: 'demo', confirmedAt: '2026-02-01T00:00:00Z', report: '✅ 완료\n- https://elsewhere.test/x' };
+  st.completed[csid(31)] = { id: 'cafe0031', sessionId: csid(31), name: '다른 솔루션', project: 'other', confirmedAt: '2026-02-01T00:00:00Z', report: '✅ 완료\n- https://dev.other.test/x — 화면' };
+  st.browseJobs = st.browseJobs || {}; st.browseJobs[csid(25)] = { kind: 'check', project: 'demo', qid: 'x', result: { pass: 1, of: 1 } };
+  const projects = board.loadProjects();
+  const all = Array.from({ length: 31 }, (_, i) => csid(i + 1));
+  const t = board.browseDoneTargets(st, projects, [], null, all);
+  assert.equal(t.length, 20, '20개까지');
+  assert.equal(t[0].r.sessionId, csid(31), '최근 확인한 것부터');
+  assert.ok(!t.some((x) => x.r.sessionId === csid(25)), '이미 본 것 뺌');
+  assert.ok(!t.some((x) => x.r.sessionId === csid(30)), '이 솔루션 주소 링크 없으면 뺌');
+  assert.equal(t[1].r.lastReport, st.completed[csid(24)].report, '보고 글을 묶음 글에 씀');
+  assert.equal(board.browseDoneTargets(st, projects, [], 'other', all).length, 1, '솔루션 거름');
+  assert.equal(board.browseDoneTargets(st, projects, [], null, [csid(1), 'bad']).length, 1, '보낸 것만');
+  assert.equal(board.browseDoneTargets(st, projects, [], null, undefined).length, 0);
+});

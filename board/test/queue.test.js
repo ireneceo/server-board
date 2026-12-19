@@ -161,6 +161,13 @@ test('선검사 판정 적용 — 묻는 카드 없이 합치기·기다리기·
   const seen = Object.values(st.asks);
   assert.equal(seen.length, 1); assert.equal(seen[0].kind, 'seen'); assert.equal(seen[0].links[0].url, 'http://localhost:8800');
   assert.doesNotMatch(seen[0].title + seen[0].question, /할까요\?|필요해요\?/);
+  { const st2 = structuredClone(st), aid = seen[0].aid;
+    assert.equal(board.seenAnswer(st2, aid, 'ask', '  ').ok, false); assert.ok(st2.asks[aid]);
+    const n0 = st2.queue.length, r = board.seenAnswer(st2, aid, 'ask', '뭘 근거로 됐다는 거야?');
+    assert.equal(r.ok, true); assert.equal(st2.asks[aid], undefined); assert.equal(st2.queue.length, n0 + 1);
+    const nq = st2.queue[st2.queue.length - 1];
+    assert.equal(nq.project, 'demo'); assert.equal(nq.seenAsk, true); assert.equal(board.needsCheck(nq), false);
+    assert.match(nq.task, /뭘 근거로 됐다는 거야\?/); assert.match(nq.task, /이미 된 것/); assert.match(nq.title, /^물음: 이미 했어요: /); }
   assert.equal(board.seenAnswer(st, seen[0].aid, 'redo').ok, true);
   const back = st.queue.find((x) => x.qid === 'a');
   assert.equal(board.checkOk(back), true); assert.match(board.checkHead(back), /다시 하기/);

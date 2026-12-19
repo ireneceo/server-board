@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.75] - 2026-12-19
+
+- **Done list gets a «🤖 AI-test n shown done items» batch button** — the top «🤖 AI test» button only counted finished sessions not yet confirmed, so confirmed work in the done list could only be tested one by one. The done list now offers a batch button for the items it shows (after the project chips / search) that have «Where to check» links and were never AI-tested: newest confirmed first, up to 20 per press, five per session at the end of the queue. They stay done; results attach to each item (`/api/browse-check-all` with `done: true` and the shown session ids).
+- **«Already done» notice gets a «💬 Ask / explain» button** — the top notice for a queued task the pre-start check removed had only «OK» and «Not done — redo»; now you can write a question or explanation, and a new session for that project takes the notice and your note (no second pre-check) to answer or do the missing part.
+
 ## [0.6.74] - 2026-12-18
 
 - **Source server: no empty «Release new version» after a bundle** — the unreleased-changes count compared commit times with the last tag, so a commit made seconds after bundling (with content that was already in the bundle) was counted as an unreleased change and queued an empty release. The export script now writes a content list of the source files it bundled (next to the bundle, outside the public repo), and the board skips the count when HEAD's board files are identical to that list. Without the list it falls back to commit times as before.
