@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.76] - 2026-12-19
+
+- **AI-test «👤» lines no longer show empty marks** — the 👤 emoji was stripped by the simple-icon filter, so the AI-test summary read «the «» line on that task card». 👤 now maps to a line icon, and the per-task lines are labelled «👤 For a person: …» (the summary points to that label).
+
 ## [0.6.75] - 2026-12-19
 
 - **Done list gets a «🤖 AI-test n shown done items» batch button** — the top «🤖 AI test» button only counted finished sessions not yet confirmed, so confirmed work in the done list could only be tested one by one. The done list now offers a batch button for the items it shows (after the project chips / search) that have «Where to check» links and were never AI-tested: newest confirmed first, up to 20 per press, five per session at the end of the queue. They stay done; results attach to each item (`/api/browse-check-all` with `done: true` and the shown session ids).

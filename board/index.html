@@ -2775,7 +2775,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
 
   // 아이콘은 모두 단순한 글자 기호로 — 컬러 그림 글자(이모지) 대신
   // 화면에 보이는 글에만 적용. 방에 보내는 글·보고 첫 줄 판정(✅ ⏸ 🕓)은 그대로 둔다
-  var SIMPLE = { '🗑': '✕', '❌': '✕', '✅': '✓', '✔': '✓', '🕓': '◷', '⏸': '‖', '⏳': '↳', '🚀': '', '📐': '📐', '📊': '📊', '🔍': '🔍', '🧹': '🧹', '🔒': '🔒', '🛡': '🛡' };
+  var SIMPLE = { '🗑': '✕', '❌': '✕', '✅': '✓', '✔': '✓', '🕓': '◷', '⏸': '‖', '⏳': '↳', '🚀': '', '📐': '📐', '📊': '📊', '🔍': '🔍', '🧹': '🧹', '🔒': '🔒', '🛡': '🛡', '👤': '👤' };
   function simple(t) {
     return String(t).replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u23E9-\u23FA\u2B50\u2B55\u25B6\u21A9]\uFE0F? ?/gu, function (m) {
       var k = m.replace(/[\uFE0F ]/g, ''), sp = / $/.test(m) ? ' ' : '';
@@ -3167,7 +3167,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (b) { var ln = el('div', null, browseText(b)); ln.style.cssText = 'font-size:12px;color:var(--muted);flex:1 1 220px;min-width:0;overflow-wrap:anywhere;'; w.appendChild(ln); }
     if (b && (b.human || []).length) {
       var hb = el('div'); hb.style.cssText = 'flex:1 1 100%;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;';
-      b.human.forEach(function (h) { hb.appendChild(el('div', null, '👤 ' + h.what + (h.url ? ' · ' + h.url : ''))); });
+      b.human.forEach(function (h) { hb.appendChild(el('div', null, '👤 ' + K('사람이 볼 것: ', 'For a person: ') + h.what + (h.url ? ' · ' + h.url : ''))); });
       w.appendChild(hb);
     }
     var mj = isTodo ? macJobOf(key) : null;
@@ -3671,7 +3671,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var vt = el('div', null, todo); vt.style.fontWeight = '600'; w.appendChild(vt);
     var rows = [];
     if (c.pass) rows.push(K('✅ 문제없음 ' + c.pass + '개 — 할 일 없어요', '✅ OK ' + c.pass + ' — nothing to do'));
-    if (c.human) rows.push(K('👤 직접 볼 것이 남은 일 ' + c.human + '개 — 끝난 일 목록 그 일 카드의 «👤» 줄(실기기·로그인·실제 저장처럼 AI 가 못 한 것) · 시간 날 때', '👤 ' + c.human + ' with things for a person — «👤» lines on that task card (real device, login, real save) · when you have time'));
+    if (c.human) rows.push(K('👤 직접 볼 것이 남은 일 ' + c.human + '개 — 끝난 일 목록 그 일 카드의 «👤 사람이 볼 것» 줄(실기기·로그인·실제 저장처럼 AI 가 못 한 것) · 시간 날 때', '👤 ' + c.human + ' with things for a person — «👤 For a person» lines on that task card (real device, login, real save) · when you have time'));
     if (c.prob) rows.push(K('❌ 보고와 다른 곳이 있는 일 ' + c.prob + '개 — 아래', '❌ ' + c.prob + ' differ from the report — below'));
     if (c.cut) rows.push(K('⏱ 45분 넘어 멈춘 테스트 ' + c.cut + '개 — 결과 없음', '⏱ ' + c.cut + ' stopped after 45 min — no result'));
     rows.forEach(function (x) {
