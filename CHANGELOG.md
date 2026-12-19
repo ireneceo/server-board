@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.78] - 2026-12-19
+
+- **The project card's bulk button row is back at the top** — the row (test finished work · mark all done · hand tasks to AI) returns to just below «Find work», above every session, undoing the 0.6.77 move above the first finished session.
+
 ## [0.6.77] - 2026-12-19
 
 - **A second single-session AI test for the same project is no longer refused silently** — pressing «🤖 AI test» on a finished session while another one for the same project was still waiting answered 409, so nothing was queued and the done card stayed as it was. Up to five single-session AI tests per project can now wait in the queue and run in turn; refusals (no «Where to check» links, queue full) are written to the board log.

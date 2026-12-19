@@ -8614,6 +8614,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         card.appendChild(newTaskBox(p));
         card.appendChild(searchBox(p));   // 일 찾기 — «새 일 시키기» 바로 아래
       }
+      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }
       if (!mine.length) card.appendChild(el('div', 'empty', K('작업방 없음', 'No sessions')));
       // 순서: 손댈 것 → 일하는 중 → 답 받음·순서 대기 방 → 멈춤·나중에 → 대기열(아직 방이 안 열린 일)·작업기록 할 일 → 끝남·지난 방(맨 아래)
       //
@@ -8625,7 +8626,6 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var qd = (data.queue || []).filter(function (x) { return x.project === p.key && !shownReply[x.qid]; });
       if (qd.length) card.appendChild(queueBox(qd, p.queueHold));
       if (p.pending && p.pending.some(function (x) { return !x.ask; })) card.appendChild(pendingBox(p));
-      { var bbx = browseBulkRow(p.key, mine); if (bbx) card.appendChild(bbx); }
       restR.forEach(function (r) { card.appendChild(roomRow(r)); });
       grid.appendChild(card);
     });
