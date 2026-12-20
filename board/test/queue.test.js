@@ -327,6 +327,21 @@ test('작업기록 — «(이전 — )» 처럼 답을 같이 적은 지난 질�
   assert.deepEqual(board.waitingNotes(proj).length, 1);
 });
 
+test('작업기록 — «나중에 — … 답 기다림» 절은 질문 카드가 아니라 초록 «나중에» 한 줄', () => {
+  const proj = board.loadProjects().find((p) => p.key === 'demo');
+  fs.writeFileSync(path.join(proj.dir, proj.stateFile), [
+    '### 나중에 — 외부 심사 이의 신청 답 기다림 (2026-12-20)',
+    '- 12-20 제출: 자동 판정 «변경 요청»',
+    '- 선택 = 이의 신청 → CASE-1',
+    '- 그때 할 일: 답이 오면 — 통과면 완료',
+    '### 답 기다림',
+    '- 이름을 바꿀까요?',
+  ].join('\n'));
+  const asks = board.pendingFromState(proj).filter((x) => x.ask).map((x) => x.short);
+  assert.deepEqual(asks, ['이름을 바꿀까요?']);
+  assert.equal(board.waitingNotes(proj)[0], '🕓 나중에 — 외부 심사 이의 신청 답 기다림 (2026-12-20)');
+});
+
 test('선검사 재발 — repeat 2 이상이면 «원인판정» 줄, 1 이하·오류면 없음', () => {
   assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e","repeat":2}').repeat, 2);
   assert.equal(board.parseCheck('{"verdict":"needed","evidence":"e","repeat":0}').repeat, undefined);

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.81] - 2026-12-20
+
+- **A «Later — … waiting for answer» section in a work log is no longer read as questions** — a heading like «### 나중에 — external review appeal 답 기다림 (date)» is a timed wait (shown as one green «Later» line), but because it contained the «waiting for answer» words its three explanation lines each showed up as a separate «Answer» card. Headings that start with «Later» are now skipped as question sections.
+
 ## [0.6.80] - 2026-12-20
 
 - **Hourly «is it time?» check per project (`dueProbe` in projects.json)** — the board runs a project's own script once an hour; exit 0 queues one routine task for that project (the first output line is the reason, the session is told to follow the project's guide section), 3 does nothing, anything else shows a red «Routine check» row on the card. If the key file the script needs is missing, the board does not run it and shows a grey «waiting for key» with the line to run; it starts within a minute once the file appears. Weekday and time stay with the script.

@@ -2057,7 +2057,8 @@ function pendingFromState0(project, f) {
       const want = ownerHead || /(다음 확정|다음 할 일|다음 세션|최우선|결정 대기|답 기다림|진행 중인 작업)/.test(t) ||
         /(next confirmed|next up|next tasks?|top priority|decision needed|waiting for answer|in progress)/i.test(t);
       const skip = PAST_HEAD_RE.test(t) || /(✔|✅|이전 기록|완료|끝난|끝남|아래는 기록|아이디어|후속 후보|보류)/.test(t) || /(previous log|\bdone\b|finished|ideas|backlog|on hold)/i.test(t);
-      section = want && !skip ? h[1].replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}*_`#]/gu, '').trim() : null;
+      const laterHead = /^(나중에|later\b)/i.test(tHead);
+      section = want && !skip && !laterHead ? h[1].replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}*_`#]/gu, '').trim() : null;
       if (section && WAIT_RE.test(section)) {
         const clean = section.replace(/\[(Claude Code|Codex|공동 검토)[^\]]*\]/g, '').replace(/^.*?(답 기다림|Waiting for answer)\s*/i, '').replace(/^\(\d{4}-\d{2}-\d{2}\)\s*/, '').replace(/^[—:\-\s]+/, '').trim();
         if (!clean) continue;
