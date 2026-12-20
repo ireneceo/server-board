@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.80] - 2026-12-20
+
+- **Hourly «is it time?» check per project (`dueProbe` in projects.json)** — the board runs a project's own script once an hour; exit 0 queues one routine task for that project (the first output line is the reason, the session is told to follow the project's guide section), 3 does nothing, anything else shows a red «Routine check» row on the card. If the key file the script needs is missing, the board does not run it and shows a grey «waiting for key» with the line to run; it starts within a minute once the file appears. Weekday and time stay with the script.
+
 ## [0.6.79] - 2026-12-20
 
 - **Finished work that was done differently is no longer quietly marked done** — sessions mark their report with «[Differs from request]», «[Left undone]» or «[Stage M/N] Next:»; the board shows «🟠 check the result», never marks those done by itself (AI test or «mark all done»), and if a staged task ends without queuing its next stage the board queues it after 3 minutes. «New task» gets three importance levels (high · medium · low) shown as pastel tags like the status badges (red · violet · gray) on queue, session and done rows; high importance is never auto-done by the AI test. A «↩ Finished tasks to look at again» box (▶ Continue in the same conversation · ✓ Fine) lists tasks flagged by an audit.

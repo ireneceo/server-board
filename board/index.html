@@ -8577,6 +8577,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             'Build time the production site publishes (checked every 10 min' + (pd.checkedAt ? ' · last ' + fmt(Date.parse(pd.checkedAt)) : '') + ') · «commits since» = commits after that time (approx.)' + (pd.error ? ' · last check failed: ' + pd.error : ''));
         }
         if (p.backup || OWN_NOW) sumRow(K('백업', 'Backup'), backupSum(p));
+        if (p.dueProbe) {
+          var dp = p.dueProbe, dpAt = dp.at ? fmt(Date.parse(dp.at)) : '', dpParts = [dp.name];
+          var dpTip = K('상황판이 매시 «', 'The board runs «') + dp.cmd + K('» 를 불러 차례면 정기 일을 넣어요', '» hourly and queues the routine when it is time') + (dp.line ? '\n' + K('마지막 출력: ', 'Last output: ') + dp.line : '');
+          if (dp.state === 'waitkey') dpParts.push(['n', K('열쇠 기다림', 'waiting for key'), K('열쇠 파일이 아직 없어요: ', 'Key file missing: ') + dp.needFile + (dp.needHint ? '\n' + dp.needHint : '') + K('\n파일이 생기면 1분 안에 확인을 시작해요', '\nChecks start within a minute once the file exists')]);
+          else if (dp.state === 'err') dpParts.push(['b', K('확인 실패', 'check failed') + (dp.line ? ': ' + dp.line : ''), dpTip + (dp.errSince ? '\n' + K('실패 시작 ', 'Failing since ') + fmt(Date.parse(dp.errSince)) : '')]);
+          else if (dp.state === 'new') dpParts.push(['n', K('다음 정각에 첫 확인', 'first check at the next hour'), dpTip]);
+          else dpParts.push(['n', K('매시 확인', 'hourly') + (dpAt ? ' · ' + dpAt : '') + (dp.state === 'open' ? K(' 일 넣음', ' queued') : ''), dpTip]);
+          if (dp.openAt && dp.state !== 'open') dpParts.push(K('마지막 일 ', 'last queued ') + fmt(Date.parse(dp.openAt)));
+          sumRow(K('정기 확인', 'Routine check'), dpParts);
+        }
         if (sv) sumRow(K('서비스', 'Services'), [], sv);
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
