@@ -1,0 +1,64 @@
+'use strict';
+
+const LINE_RE = /^[\s>*_-]*\**\s*\[(요청과 다름|요청과 다르게 함|Differs from request|남은 일|Left undone|단계\s*(\d{1,2})\s*\/\s*(\d{1,2})|Stage\s*(\d{1,2})\s*\/\s*(\d{1,2}))\]\**\s*[:：—-]?\s*(.*)$/i;
+const IMPS = ['high', 'mid', 'low'];
+
+function clip(s, n) { s = String(s || '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/** 보고 글 → { diff, left, stage:{n,of,next} } (없는 것은 빠짐) · 줄 머리에 있을 때만(본문 속 인용은 안 셈) */
+function parseMarks(report) {
+  const out = {};
+  if (typeof report !== 'string' || !report) return out;
+  // 코드 묶음(```) 안은 예시일 수 있어 뺀다
+  let inCode = false;
+  for (const raw of report.split('\n')) {
+    if (/^\s*```/.test(raw)) { inCode = !inCode; continue; }
+    if (inCode) continue;
+    const m = raw.match(LINE_RE); if (!m) continue;
+    const tag = m[1], rest = clip(m[6], 220);
+    if (/^(요청과 다|Differs)/i.test(tag)) { if (!out.diff) out.diff = rest || '-'; }
+    else if (/^(남은 일|Left)/i.test(tag)) { if (!out.left) out.left = rest || '-'; }
+    else {
+      const n = Number(m[2] || m[4]), of = Number(m[3] || m[5]);
+      if (!(n >= 1 && of >= 1 && n <= of && of <= 20) || out.stage) continue;
+      out.stage = { n, of, next: clip(rest.replace(/^(다음|Next)\s*[:：]\s*/i, ''), 220) || undefined };
+    }
+  }
+  return out;
+}
+
+/** 다음 단계가 있어야 하는가 — 마지막 단계가 아니고 ✅ 로 끝남(⏸·❌·🕓 은 그 일이 먼저) */
+function needsNext(marks, report) {
+  return !!(marks && marks.stage && marks.stage.n < marks.stage.of && /^\s*✅/.test(String(report || '')));
+}
+
+/** 저절로(AI·묶음) 완료하면 안 되는 까닭 — 없으면 null. nextOk: 다음 단계 방·대기 일이 있음 */
+function holdReason(marks, report, opt) {
+  const o = opt || {};
+  const first = String(report || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
+  if (/^[⏸🕓❌]/u.test(first)) return 'not-done';
+  if (marks && marks.diff) return 'diff';
+  if (marks && marks.left) return 'left';
+  if (needsNext(marks, report) && !o.nextOk) return 'no-next';
+  if (o.imp === 'high') return 'high';
+  return null;
+}
+const HOLD_TEXT = {
+  'not-done': ['끝난 보고가 아님(⏸·🕓·❌)', 'not a finished report (⏸/🕓/❌)'],
+  diff: ['요청과 다르게 함 — 결과 꼭 확인', 'differs from the request — check the result'],
+  left: ['남은 일 있음', 'something left undone'],
+  'no-next': ['다음 단계 방이 아직 없음', 'next stage not started yet'],
+  high: ['중요도 높음 — 직접 확인', 'high importance — check it yourself'],
+  recheck: ['점검에서 다시 꺼낸 일', 'pulled back out by the audit']
+};
+
+function normImp(v) { return IMPS.includes(v) ? v : undefined; }
+function normChain(c) {
+  if (!c || typeof c !== 'object') return undefined;
+  const n = Number(c.stage || c.n), of = Number(c.of);
+  if (!(n >= 1 && of >= 1 && n <= of && of <= 20)) return undefined;
+  const from = /^[0-9a-f]{8}$/.test(String(c.from || '')) ? String(c.from) : undefined;
+  return { n, of, from };
+}
+
+module.exports = { parseMarks, needsNext, holdReason, HOLD_TEXT, normImp, normChain, IMPS };

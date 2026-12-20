@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.79] - 2026-12-20
+
+- **Finished work that was done differently is no longer quietly marked done** — sessions mark their report with «[Differs from request]», «[Left undone]» or «[Stage M/N] Next:»; the board shows «🟠 check the result», never marks those done by itself (AI test or «mark all done»), and if a staged task ends without queuing its next stage the board queues it after 3 minutes. «New task» gets three importance levels (high · medium · low) shown as pastel tags like the status badges (red · violet · gray) on queue, session and done rows; high importance is never auto-done by the AI test. A «↩ Finished tasks to look at again» box (▶ Continue in the same conversation · ✓ Fine) lists tasks flagged by an audit.
+
 ## [0.6.78] - 2026-12-19
 
 - **The project card's bulk button row is back at the top** — the row (test finished work · mark all done · hand tasks to AI) returns to just below «Find work», above every session, undoing the 0.6.77 move above the first finished session.

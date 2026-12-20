@@ -162,6 +162,9 @@ EOF
 | 독립 검증 모델 한도로 못 부름 | `POST /api/fable-wait` | 풀리면 상황판이 이 방을 깨움 |
 | 문의 목록 · 자동 처리 단계 | `POST /api/inquiries` · `POST /api/inquiries/stage` | 3절 · 3-1절 |
 | 다른 솔루션·서버 방에 일 넘기기 | `POST /api/rooms` `{"queue":true}` | 방은 대기열에만 넣을 수 있음 |
+| 다음 단계 넘기기 · 중요도 | `POST /api/rooms` `{"queue":true,"chain":{"stage":M+1,"of":N},"imp":"high|mid|low"}` | 보고에 `[단계 M/N] 다음: …` 을 쓴 방이 다음 단계를 넣음 — 앞 방 번호는 상황판이 붙이고 중요도는 앞 방 것을 물려받음 · 3분 안에 안 넣으면 상황판이 1번 대신 넣음(N≤8 · 점검·배포·AI 테스트·팀원 방 제외) · `state.json` `roomMeta`·`chainDone` |
+| 끝난 일 표지 | 보고 줄 `[요청과 다름] …` · `[남은 일] …` · `[단계 M/N] 다음: …` | 방 카드·완료 목록에 «🟠 결과 꼭 확인»·«🔗 N단계 중 M단계» · AI 자동 완료·«모두 완료 처리»·상황판 정리는 넘기지 않음(사람 ✓ 는 됨) · 중요도 «높음» 은 AI 자동 완료만 안 함 (board/finish-marks.js) |
+| ↩ 다시 볼 끝난 일 | `state.json` `recheck` · `POST /api/recheck/<sessionId>/resume`·`/ok`(최종 컨펌자) | 점검이 꺼낸 끝난 일 — «▶ 이어서 하기»(같은 대화로 대기열) · «✓ 괜찮아요»(칸에서만 뺌, 완료 기록 그대로) · 다시 완료되거나 30일 지나면 빠짐 · 점검 결과는 `board/log/recheck-import.json` 에 두면 상황판이 켤 때 한 번 읽음 |
 | 서버 크롬으로 화면 열어 보기·눌러 보기 | 도구 `bin/browse`(공개판 설치본은 `kit/bin/browse` — 한 번 `bash kit/browse-install.sh` 로 playwright-core·머리 없는 크롬을 받아야 켜짐 · sudo 없음 · 안 뜨면 빠진 라이브러리와 sudo 명령을 알려 줌) `bin/browse shot <주소> [--as 역할 --scope "ws=6"] [--mobile]` · `bin/browse run <스크립트.js>` | 메모리 자리표를 도구가 잡음 · `--as` 는 상황판 `POST /api/browse-login` 으로 **자기 솔루션** 개발 주소 시험 역할만(다른 솔루션·noproc 길 403 · 방마다 시간당 30번) · 로그인한 뒤엔 그 개발 주소 밖으로 화면 이동을 막음 · 개인 외부 계정 로그인은 하지 않음 |
 | 배포 막기(이 일이 끝날 때까지) | `POST /api/deploy-hold` | `deploy` 가 등록된 솔루션은 상황판이 배포 — 방은 준비·막기만 · 까닭에 «무엇을 고치면 풀리는지» · 방 막음은 «배포» 버튼을 막지 않고 다음 준비 방이 다시 확인해 풂(«풀림 <hid>: 근거») · «나갈 코드 없음» 은 막음 까닭이 아님(준비 방 «✅ 배포 준비 끝 — 나갈 코드 없음») |
 | (개발 계획 단계 방) 통과 알리기 | 쓰는 주소 없음 — `progress.md` 에 «## 단계 n 통과» · 커밋 · 보고 첫 줄 ✅ | 다음 단계는 상황판이 넣음(방은 넣지 않음) · `/api/programs`·`/api/programs/sources` 는 주인만 · 설계가 «작업방 대화» 출처면 단계 방은 `plan.md` «확정 설계» 절만 본다(`.claude/programs/<번호>/design/` 은 상황판이 둔 읽기 전용 복사본 — 고치면 개발이 멈춤) |
