@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.82] - 2026-12-21
+
+- **Dark mode for the board** — ⚙ Settings › «Theme» (this device only) now offers Auto (follows the device) · Light · Dark. All colours go through one set of named tokens (no raw colours outside them), so both themes stay readable; a few light-theme values were adjusted for contrast, and `custom.example.css` lists the token names to override.
+- **Orange buttons keep white text** in both light and dark themes (an earlier contrast change had turned it dark brown).
+- **Disk usage alert** — every 10 minutes the board checks `/` and `/var/lib/mysql` (one line when they share a disk). Above 80% (warning) · 90% (critical) · 95% (almost full) it puts one card at the top with the biggest folders (low-priority `du`, 2-minute limit); a new card only when the level rises, and the card disappears by itself once usage drops below 78%.
+
 ## [0.6.81] - 2026-12-20
 
 - **A «Later — … waiting for answer» section in a work log is no longer read as questions** — a heading like «### 나중에 — external review appeal 답 기다림 (date)» is a timed wait (shown as one green «Later» line), but because it contained the «waiting for answer» words its three explanation lines each showed up as a separate «Answer» card. Headings that start with «Later» are now skipped as question sections.

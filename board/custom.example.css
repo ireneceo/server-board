@@ -31,19 +31,25 @@
   /* --link: #1D4ED8;      링크·안내 글자 / links */
   /* --me-bg: #ECEBFF;     내 말풍선 / my message bubble */
   /* --urgent: #F59E0B;    지금 답할 단추 / answer-now button */
-  /* --ok: #10B981;        확인·완료 단추 / confirm button */
-  /* --red: #DC2626;  --red-bg: #FEF2F2;     막힘 / blocked */
+  /* --ok: #0B8059;        확인·완료 단추 / confirm button */
+  /* --red: #D92020;  --red-bg: #FEF2F2;     막힘 / blocked */
   /* --green: #047857; --green-bg: #ECFDF5;  끝남 / done */
   /* --amber: #B45309; --amber-bg: #FFFBEB;  기다림 / waiting */
   /* --blue: #1D4ED8;  --blue-bg: #EFF6FF;   안내 / info */
   /* --going-bg: #FEFCEB; --going-line: #F3EBC2;  진행 중 칸 / in-progress */
+  /* 모든 색 이름표·역할·대비 기준: docs/DESIGN_GUIDE.md / full token list: docs/DESIGN_GUIDE.md */
 }
 
 /* ── 2) 어두운 화면 색 / dark colours ────────────────────────────── */
+/* 어두운 화면은 두 경우 — 기기 설정이 어둡게(자동)일 때 · ⚙ 설정 «화면 밝기: 어둡게» 를 골랐을 때. 둘 다 바꾸려면 두 묶음에 같이 적으세요.
+   Dark applies when the device is dark (auto) or when «Theme: dark» is picked in ⚙ settings — put your values in both blocks. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    /* --bg: #0F1420; --panel: #171D2B; --text: #E7EAF2; --muted: #9AA3B5; --line: #2A3245; */
+  :root:not([data-theme="light"]) {
+    /* --bg: #08090D; --panel: #15181F; --panel-2: #1E222C; --text: #E6E9F0; --muted: #9AA3B5; --line: #262B38; */
   }
+}
+:root[data-theme="dark"] {
+  /* --bg: #08090D; --panel: #15181F; --panel-2: #1E222C; --text: #E6E9F0; --muted: #9AA3B5; --line: #262B38; */
 }
 
 /* ── 3) 글꼴·크기 / font ─────────────────────────────────────────── */
