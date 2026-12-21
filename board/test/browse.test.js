@@ -56,9 +56,11 @@ test('주소·버튼', async () => {
     assert.equal((await req('POST', '/api/browse-login', { as: 'owner' }, 'agent')).code, 403);
     assert.equal((await req('POST', '/api/browse-login', { as: 'owner', next: '//evil.test' }, 'agent', { 'x-test-session': S1 })).code, 400);
     assert.equal((await req('POST', '/api/browse-login', { as: 'a b' }, 'agent', { 'x-test-session': S1 })).code, 400);
-    // ② noproc 길(방 번호 머리글로 AI 가 된 접속) → 403 · 사람 통로(로그인 없음) → 401/403
+    // ② noproc 길(방 번호 머리글만 든 접속 — 작업방 자격 없음 · 점검 amxwsdplnc3-2) → 401/403 · 사람 통로(로그인 없음) → 401/403
     r = await req('POST', '/api/browse-login', { as: 'owner' }, 'noproc', { 'x-board-room': 'c0ffee01', 'x-test-session': S1 });
-    assert.equal(r.code, 403, JSON.stringify(r.j));
+    assert.ok([401, 403].includes(r.code), JSON.stringify(r.j));
+    r = await req('POST', '/api/rooms', { project: 'demo', task: 'x', queue: true }, 'noproc', { 'x-board-room': 'c0ffee01' });
+    assert.ok([401, 403].includes(r.code), '머리글만으로 대기열에 못 넣음 ' + JSON.stringify(r.j));
     assert.ok([401, 403].includes((await req('POST', '/api/browse-login', { as: 'owner' }, 'tunnel')).code));
     // 주인(터미널)은 솔루션을 골라 받음
     assert.equal((await req('POST', '/api/browse-login', { project: 'other', as: 'owner' }, 'terminal')).code, 200);

@@ -58,6 +58,7 @@ test('누구인가 — 작업방(AI)·터미널·로그인 없는 접속', () =>
   assert.equal(board.decideWho({ kind: 'agent' }, { id: 'owner' }).drop, 'session-from-agent', 'AI 가 사람 쿠키를 들고 오면 끊음');
   assert.equal(board.decideWho({ kind: 'terminal' }, null).role, 'owner');
   assert.equal(board.decideWho({ kind: 'tailscale' }, null).role, 'anon');
+  assert.equal(board.decideWho({ kind: 'noproc' }, null, '', true).role, 'anon', '가리지 못한 길은 방 번호 머리글이 있어도 작업방 아님');
 });
 
 test('허용표 — 작업방(AI)은 질문·할 일·대기열 넣기만, 답하기·배포·로그인·설정은 못 함', async () => {

@@ -7758,8 +7758,29 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       bt.appendChild(x);
     });
     body.appendChild(bt);
-    body.appendChild(el('div', 'aud-note', K('점검 방은 읽기만 해요(끝나면 폴더가 그대로인지 상황판이 확인) · 솔루션을 하나씩 차례로 돌아요 · 보안 «높음·보통» 은 저절로 그 솔루션 고치기 일로 들어가고, 정리와 나머지는 «맡기기» 를 눌러야 고쳐요 · 자세한 내용은 각 솔루션 폴더 .claude/audit 에만 있어요',
-      'Check sessions only read (the board verifies the folder is unchanged) · projects run one at a time · security «high/medium» items become fix tasks automatically; cleanup and the rest need «Hand off» · details live only in each project\'s .claude/audit')));
+    // 📦 모두 맡기기 — 전체·종류별 · 솔루션마다 6개씩 방 하나로 묶음 · 항목마다 따로 커밋
+    var openOf = function (r) { return r.doneAt && !r.lost ? (r.items || []).filter(function (it) { return !it.fix && !it.kept && it.target !== 'sudo'; }).length : 0; };
+    var byKind = {}, allOpen = 0;
+    rows.forEach(function (r) { var c = openOf(r); byKind[r.kind] = (byKind[r.kind] || 0) + c; allOpen += c; });
+    var fixAll = function (btn, body2, n, what) {
+      if (!window.confirm(K(what + ' 안 맡긴 ' + n + '개를 고치기 일로 맡길까요?\n솔루션마다 6개씩 방 하나로 묶고, 항목마다 따로 커밋해요(«그대로 둠»·서버 창 일은 빼요).', 'Hand off ' + n + ' open items (' + what + ')?\nBundled up to 6 per session per project, one commit per item («kept» and sudo items skipped).'))) return;
+      act('/api/audit-fix-all', body2, btn);
+    };
+    if (allOpen) {
+      var fa = el('div', 'aud-btns');
+      var b0 = el('button', 'btn primary', K('📦 모두 맡기기 (' + allOpen + ')', '📦 Hand off all (' + allOpen + ')')); b0.type = 'button';
+      b0.addEventListener('click', function () { fixAll(b0, {}, allOpen, K('모든 점검의', 'all checks')); });
+      fa.appendChild(b0);
+      ['clean', 'code', 'server'].forEach(function (k) {
+        if (!byKind[k] || byKind[k] === allOpen) return;
+        var b1 = el('button', 'btn', KL[k] + K(' 모두 맡기기 (' + byKind[k] + ')', ' — hand off all (' + byKind[k] + ')')); b1.type = 'button';
+        b1.addEventListener('click', function () { fixAll(b1, { kind: k }, byKind[k], KL[k]); });
+        fa.appendChild(b1);
+      });
+      body.appendChild(fa);
+    }
+    body.appendChild(el('div', 'aud-note', K('점검 방은 읽기만 해요(끝나면 폴더가 그대로인지 상황판이 확인) · 솔루션을 하나씩 차례로 돌아요 · 보안 «높음·보통» 은 저절로 그 솔루션 고치기 일로 들어가고, 정리와 나머지는 «맡기기»(하나씩) 또는 «📦 모두 맡기기»(전체·종류·솔루션별 — 6개씩 방 하나로 묶음)를 눌러야 고쳐요 · 자세한 내용은 각 솔루션 폴더 .claude/audit 에만 있어요',
+      'Check sessions only read (the board verifies the folder is unchanged) · projects run one at a time · security «high/medium» items become fix tasks automatically; cleanup and the rest need «Hand off» (one) or «📦 Hand off all» (all / per kind / per project — bundled 6 per session) · details live only in each project\'s .claude/audit')));
     function goRoom(id) { var r = id && last && last.rooms.filter(function (x) { return x.id === id; })[0]; if (r) openRoom(r); else toast(K('그 방은 끝나 목록에서 빠졌어요 — 맨 위 «완료 목록» 에서 찾으세요', 'That session has finished — find it in the completed list')); }
     function stTxt(o) {
       if (!o) return '';
@@ -7776,6 +7797,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       top.appendChild(el('span', 'sched-meta', meta));
       if (r.room) { var rb = el('button', 'svc-link', K('방 보기', 'Open session')); rb.type = 'button'; rb.addEventListener('click', function () { goRoom(r.room); }); top.appendChild(rb); }
       if (r.doneAt) { var again = el('button', 'svc-link', K('↻ 이 솔루션만 다시', '↻ Run again here')); again.type = 'button'; again.addEventListener('click', function () { act('/api/audit', { kind: r.kind, project: r.project }, again); }); top.appendChild(again); }
+      var cOpen = openOf(r);
+      if (cOpen > 1) { var cb = el('button', 'svc-link', K('📦 남은 ' + cOpen + '개 맡기기', '📦 Hand off ' + cOpen + ' left')); cb.type = 'button'; cb.addEventListener('click', function () { fixAll(cb, { id: r.id }, cOpen, KL[r.kind] + ' · ' + r.projectName); }); top.appendChild(cb); }
       card.appendChild(top);
       if (r.first) card.appendChild(el('div', 'sched-meta', r.first));
       if (r.ro === 'changed') card.appendChild(el('div', 'aud-warn', K('⚠ 읽기만 해야 할 점검 방이 끝난 뒤 폴더가 달라졌어요(' + (r.roWhy || '') + ') — 같은 때 다른 방이 고쳤을 수도 있어요. 방 보기로 확인', '⚠ The folder changed during the read-only check (' + (r.roWhy || '') + ') — another session may have edited it. Check the session')));

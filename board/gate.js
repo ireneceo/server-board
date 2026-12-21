@@ -51,7 +51,7 @@ function saveSettings(projects) {
   cur.gate = { projects: next };
   memo.clear();
   const f = cfgPath();
-  fs.writeFileSync(f + '.tmp', JSON.stringify(cur, null, 2) + '\n'); fs.renameSync(f + '.tmp', f);
+  fs.writeFileSync(f + '.tmp', JSON.stringify(cur, null, 2) + '\n', { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
   return next;
 }
 function projectOfHost(host) {
@@ -87,6 +87,16 @@ function verify(tok, host) {
 }
 function cookieOf(req) { const m = String(req.headers.cookie || '').match(/(?:^|;\s*)sb_gate=([^;]+)/); return m ? m[1] : ''; }
 
+/** 판정용 주소 — 퍼센트를 한 번 풀고 «.»·«..»·«//» 를 정리한 경로. 정리 전후가 다르거나 수상한 글자가 남으면 null */
+function cleanPath(uri) {
+  const raw = String(uri || '/').split('?')[0].split('#')[0];
+  if (/%(2f|5c|25|00)/i.test(raw)) return null;
+  let dec; try { dec = decodeURIComponent(raw); } catch (_) { return null; }
+  if (!dec.startsWith('/') || /[\\\u0000-\u001f]/.test(dec)) return null;
+  const norm = path.posix.normalize(dec);
+  return norm === dec ? norm : null;
+}
+
 /**
  * 판정 — 순수 함수(시험이 따로 부름). 돌려줌 { ok, why }
  *   why: off(관문 끔) · always · except · bot · test · user:<아이디> · login(로그인 필요) · scope(맡은 솔루션 아님) · unknown-host
@@ -96,11 +106,14 @@ function decide({ host, uri, ua, testHdr, cookie }) {
   if (!proj) return { ok: false, why: 'unknown-host' };
   const s = settings()[proj.key];
   if (!s || !s.on) return { ok: true, why: 'off', proj };
-  const p = String(uri || '/').split('?')[0];
-  if (ALWAYS.some((x) => p.startsWith(x))) return { ok: true, why: 'always', proj };
-  for (const x of s.except) {
-    if (x.startsWith('/') && p.startsWith(x)) return { ok: true, why: 'except', proj };
-    if (x.startsWith('ua:') && ua && !DATA_PATHS.some((d) => p.startsWith(d))) { try { if (new RegExp(x.slice(3), 'i').test(ua)) return { ok: true, why: 'bot', proj }; } catch (_) {} }
+  // 예외·봇 판정은 정리된 주소로만 — 정리하면 달라지는 주소(«..»·«.»·겹친 «/»·인코딩된 구분자)는 예외 없이 로그인으로 (점검 amxwsdplnc3-1)
+  const p = cleanPath(uri);
+  if (p !== null) {
+    if (ALWAYS.some((x) => p.startsWith(x))) return { ok: true, why: 'always', proj };
+    for (const x of s.except) {
+      if (x.startsWith('/') && p.startsWith(x)) return { ok: true, why: 'except', proj };
+      if (x.startsWith('ua:') && ua && !DATA_PATHS.some((d) => p.startsWith(d))) { try { if (new RegExp(x.slice(3), 'i').test(ua)) return { ok: true, why: 'bot', proj }; } catch (_) {} }
+    }
   }
   if (testHdr) { const t = testToken(); if (testHdr.length === t.length && crypto.timingSafeEqual(Buffer.from(testHdr), Buffer.from(t))) return { ok: true, why: 'test', proj }; }
   const id = verify(cookie, String(host).toLowerCase().replace(/:\d+$/, ''));
@@ -199,4 +212,4 @@ function nginxSnippet(port) {
 }
 
 function init(h) { H = h; try { key(); testToken(); } catch (_) {} }   // 켜질 때 열쇠·시험 표식 파일을 만들어 둔다(솔루션 시험이 읽음)
-module.exports = { init, handle, decide, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };
+module.exports = { init, handle, decide, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };

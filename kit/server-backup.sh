@@ -62,7 +62,7 @@ for p in .ssh/*.pub .claude/projects/*/memory; do if [ -e "$p" ]; then LIST+=("$
 rc=0
 tar -czf "$OUT/server.tar.gz.part" \
   --exclude='node_modules' --exclude='.venv' --exclude='ms-playwright' --exclude='__pycache__' \
-  --exclude="$rel_board/.git" --exclude="$rel_board/board/downloads" --exclude='*.tmp' \
+  --exclude="$rel_board/.git" --exclude="$rel_board/board/downloads" --exclude="$rel_board/core" --exclude='*.tmp' \
   --warning=no-file-changed "${LIST[@]}" -C "$STAGE" snapshot 2>"$STAGE/tar.err" || rc=$?
 [ "$rc" -le 1 ] || { tail -5 "$STAGE/tar.err"; fail "tar 실패($rc)"; }
 gzip -t "$OUT/server.tar.gz.part" && tar -tzf "$OUT/server.tar.gz.part" >/dev/null || fail "만든 사본이 깨짐"

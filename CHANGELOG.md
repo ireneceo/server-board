@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.6.84] - 2026-12-21
+
+- **Checks: «📦 Hand off all»** — the «🔍 Checks» results now have a «Hand off all» button (all checks, per kind, and per project card) that turns every open item into fix tasks at once. Items of the same check and target project are bundled up to 6 per session, one commit per item; «Keep», sudo and already-handed items are skipped (`POST /api/audit-fix-all`, owner only).
+- **Security: login gate path checks use a normalized path** — exception and bot rules are matched only against a cleaned path; paths that change when normalized (`..`, `.`, doubled `/`, encoded separators) always need login. A gate exception whose URL contains `//`, `/.`, `%2F`, `%5C` or `%25` now needs login too.
+- **Security: no session-room identity from a header alone** — on servers where the board cannot read `/proc`, the `X-Board-Room` header no longer grants session (agent) rights. **Breaking for those servers:** sessions there can no longer post asks, to-dos or queue items until they reach the board by a path it can verify.
+- **Security: owner-only file modes** — `config.json` and `state.json` are written as 0600 and the `log/` folder as 0700; existing files with wider modes are narrowed once at start. If you run board tools (`bin/dev`, `mem-slot`, `verify.sh`, morning check) under a different account from the board, they can no longer read these files and fall back to defaults.
+- **Server backup skips core dump files** in the board folder.
+- Removed a stale reference to the old ssh-based "my computer Chrome" runner.
+
 ## [0.6.83] - 2026-12-21
 
 - **Commands in a session's question are shown in full with a Copy button** — when a waiting-for-answer card is built from a session's report, fenced command blocks (```) now become command lines with their own «Copy» button, and the card text is no longer squeezed into a 9-line scroll box (a command below the fold looked missing). Text is still cut at 500 characters («open to read all»), but command lines are never cut.

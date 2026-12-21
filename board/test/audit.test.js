@@ -148,3 +148,66 @@ test('주소 — 주인만 · 맡기기·그대로 둠 · 다음 점검에서 �
     assert.deepEqual(out.audits, []);
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); }
 });
+
+test('모두 맡기기 — 6개씩 방 하나로 묶음 · 그대로 둠·sudo·이미 맡긴 것 빼고 · 하나 남으면 낱개 · 두 번 안 됨', () => {
+  const st = board.loadState();
+  const projects = board.loadProjects();
+  const items = [];
+  for (let i = 1; i <= 9; i++) items.push({ n: i, sev: 'low', fp: ('f' + i).padEnd(10, '0'), title: '항목 ' + i });
+  items.push({ n: 10, sev: 'low', fp: 'aaaaaaaaaa', title: 'sudo 일', target: 'sudo' });
+  const a = { id: 'abund01', kind: 'clean', project: 'demo', at: new Date().toISOString(), doneAt: new Date().toISOString(), items };
+  st.audits = st.audits || {}; st.audits[a.id] = a;
+  st.auditLedger = st.auditLedger || {}; st.auditLedger['demo:' + items[1].fp] = { state: 'keep', at: new Date().toISOString() };   // 2번 그대로 둠
+  st.auditFix = st.auditFix || {};
+  assert.ok(board.auditFixQueue(st, projects, a, items[2], 'owner'), '3번은 먼저 낱개로');
+  const before = st.queue.length;
+  const q = board.auditFixBundle(st, projects, a, items, 'owner');
+  // 남은 것 1·4·5·6·7·8·9 = 7개 → 6개 묶음 + 낱개 1
+  assert.equal(q.length, 2);
+  assert.equal(st.queue.length, before + 2);
+  const bq = st.queue.find((x) => x.qid === q[0]);
+  assert.equal(bq.ref, 'audit-fix:abund01:1,4,5,6,7,8');
+  assert.match(bq.task, /^\[상황판 — 🔍 점검 고치기 · 묶음\]/);
+  assert.match(bq.task, /항목 6\/6/); assert.match(bq.task, /git 이 추적하는 파일만/);
+  assert.equal((bq.task.match(/^\[상황판/gm) || []).length, 1, '머리글은 하나');
+  const sq = st.queue.find((x) => x.qid === q[1]);
+  assert.equal(sq.ref, 'audit-fix:abund01:9');
+  for (const n of [1, 4, 5, 6, 7, 8]) assert.equal(st.auditFix['audit-fix:abund01:' + n].qid, q[0]);
+  assert.ok(!st.auditFix['audit-fix:abund01:2'] && !st.auditFix['audit-fix:abund01:10'], '그대로 둠·sudo 빠짐');
+  assert.equal(st.auditLedger['demo:' + items[3].fp].state, 'fix');
+  assert.deepEqual(board.auditFixBundle(st, projects, a, items, 'owner'), [], '두 번 안 됨');
+  // 화면 — 묶음 항목도 «맡김 · 대기» 로 보임
+  board.saveState(st);
+  const v = board.auditView(board.loadState(), [], projects).find((r) => r.id === 'abund01');
+  assert.ok(v.items.find((x) => x.n === 4).fix, '묶음 항목 표시');
+});
+
+test('모두 맡기기 주소 — 주인만 · 종류 거름 · 남은 것 없으면 409', async () => {
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  const port = board.server.address().port;
+  const req = (p, body, sock) => new Promise((ok, no) => {
+    const pr = http.request({ host: '127.0.0.1', port, path: p, method: 'POST', agent: false, headers: { 'x-test-sock': sock, host: 'localhost:8800', origin: 'http://localhost:8800', 'content-type': 'application/json' } },
+      (r) => { let d = ''; r.on('data', (c) => d += c); r.on('end', () => { let j = {}; try { j = JSON.parse(d || '{}'); } catch (_) {} ok({ code: r.statusCode, j }); }); });
+    pr.on('error', no); pr.end(JSON.stringify(body));
+  });
+  try {
+    const st = board.loadState();
+    for (const a of Object.values(st.audits)) a.at = '2020-01-01T00:00:00.000Z';   // 앞 시험 점검은 옛것으로
+    const now = new Date().toISOString();
+    st.audits.aend01 = { id: 'aend01', kind: 'code', project: 'other', at: now, doneAt: now, items: [{ n: 1, sev: 'low', fp: '9999999991', title: 'x' }, { n: 2, sev: 'low', fp: '9999999992', title: 'y' }] };
+    st.audits.aend02 = { id: 'aend02', kind: 'clean', project: 'other', at: now, doneAt: now, items: [{ n: 1, sev: 'low', fp: '8888888881', title: 'z' }] };
+    board.saveState(st);
+    assert.equal((await req('/api/audit-fix-all', {}, 'agent')).code, 403);
+    assert.equal((await req('/api/audit-fix-all', { kind: 'nope' }, 'terminal')).code, 400);
+    let r = await req('/api/audit-fix-all', { kind: 'code' }, 'terminal');
+    assert.equal(r.code, 200, JSON.stringify(r.j));
+    let s2 = board.loadState();
+    assert.ok(s2.queue.some((q) => q.ref === 'audit-fix:aend01:1,2'));
+    assert.ok(!s2.auditFix['audit-fix:aend02:1'], '정리는 안 건드림');
+    assert.equal((await req('/api/audit-fix-all', { kind: 'code' }, 'terminal')).code, 409);
+    r = await req('/api/audit-fix-all', { id: 'aend02' }, 'terminal');
+    assert.equal(r.code, 200, JSON.stringify(r.j));
+    s2 = board.loadState();
+    assert.ok(s2.auditFix['audit-fix:aend02:1']);
+  } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); }
+});
