@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.83] - 2026-12-21
+
+- **Commands in a session's question are shown in full with a Copy button** — when a waiting-for-answer card is built from a session's report, fenced command blocks (```) now become command lines with their own «Copy» button, and the card text is no longer squeezed into a 9-line scroll box (a command below the fold looked missing). Text is still cut at 500 characters («open to read all»), but command lines are never cut.
+
 ## [0.6.82] - 2026-12-21
 
 - **Dark mode for the board** — ⚙ Settings › «Theme» (this device only) now offers Auto (follows the device) · Light · Dark. All colours go through one set of named tokens (no raw colours outside them), so both themes stay readable; a few light-theme values were adjusted for contrast, and `custom.example.css` lists the token names to override.

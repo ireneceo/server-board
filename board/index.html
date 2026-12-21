@@ -345,6 +345,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .need-q { margin: 4px 0 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .need-q > b { display: block; font-weight: 600; }
   .need-q > div { color: var(--muted); max-height: 9em; overflow: auto; margin-top: 4px; }
+  .need-q > .need-body { max-height: none; overflow: visible; color: var(--muted); }
+  .need-q > .need-body .todo-cmd { margin: 4px 0 6px; color: var(--text); white-space: normal; }
+  .need-q > .need-body .todo-cmd code { white-space: pre-wrap; word-break: break-all; }
   .need-q > .ask-bar { max-height: none; overflow: visible; color: inherit; white-space: normal; }
   .need-q > .ask-form, .need-q > .note, .need-q > .ask-perm { max-height: none; overflow: visible; color: inherit; white-space: normal; }
   .need-q > .ask-perm { color: var(--amber); }
@@ -8186,13 +8189,31 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         } else if (r.status.fromReport) {
           var qx = el('div', 'need-q');
           if (r.status.hint) qx.appendChild(richText('b', '', r.status.hint));
-          var rest = askPart(r.lastReport || '');
+          var rest = askPart(r.lastReport || '').replace(/```[^\n`]*\n([\s\S]*?)\n?[ \t]*```/g, function (_, code) {
+            code = code.replace(/^\n+|\s+$/g, ''); var ind = (code.match(/^[ \t]*/) || [''])[0];
+            return code ? '\u0001' + code.split('\n').map(function (x) { return x.indexOf(ind) === 0 ? x.slice(ind.length) : x.trim(); }).join('\u0002') : '';
+          });
           var hl = (r.status.hint || '').replace(/…$/, '');
           rest = rest.split('\n').filter(function (x) { var t = x.replace(/[*#`]/g, '').trim(); return t && !/^(⏸|✅|❌|🕓)/.test(t) && !(hl && hl.indexOf(t.slice(0, 40)) >= 0) && !(hl && t.indexOf(hl.slice(0, 40)) >= 0); }).join('\n').trim();
           var rcmds = r.id ? reportCmds(r.lastReport || '') : [];
           if (rcmds.length) rest = rest.split('\n').filter(function (x) { return !rcmds.some(function (c) { return x.indexOf(c) >= 0 || x.indexOf(shellCmd(c)) >= 0; }); }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-          body = rest + (rcmds.length ? '\n\n' + rcmds.map(roomCmd).join('\n') : '');
-          if (rest) qx.appendChild(richText('div', '', rest.length > 500 ? rest.slice(0, 500) + K('… (열어서 전체 보기)', '… (open to read all)') : rest));
+          var codes = [];
+          rest = rest.replace(/^[ \t]*\u0001(.*)$/gm, function (_, c) { codes.push(c.split('\u0002').join('\n')); return '\u0001' + (codes.length - 1); });
+          var restPlain = rest.replace(/\u0001(\d+)/g, function (_, i) { return '   ' + codes[+i].split('\n').join('\n   '); });
+          body = restPlain + (rcmds.length ? '\n\n' + rcmds.map(roomCmd).join('\n') : '');
+          if (rest) {
+            // 글은 500자에서 자르되(«열어서 전체 보기») 명령 칸은 잘리지 않게 늘 다 — 높이 제한 없는 칸(need-body)
+            var nb = el('div', 'need-body'), used = 0, cut = false;
+            rest.split(/(\u0001\d+)/).forEach(function (seg) {
+              var cm = seg.match(/^\u0001(\d+)$/);
+              if (cm) { var c = codes[+cm[1]], ln = el('div', 'todo-cmd'); ln.appendChild(el('code', null, c)); ln.appendChild(copyBtn(K('복사', 'Copy'), c)); nb.appendChild(ln); return; }
+              seg = seg.replace(/^\n+|\n+$/g, ''); if (!seg) return;
+              if (cut) return;
+              if (used + seg.length > 500) { seg = seg.slice(0, Math.max(0, 500 - used)) + K('… (열어서 전체 보기)', '… (open to read all)'); cut = true; }
+              used += seg.length; nb.appendChild(richText('div', '', seg));
+            });
+            qx.appendChild(nb);
+          }
           if (rcmds.length) {
             var shellOnlyR = rcmds.every(isShellCmd);
             qx.appendChild(el('div', 'ask-perm', shellOnlyR ? K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 방 안에서는 실행되지 않아요. 아래 순서대로 서버 명령 줄에 붙여 넣고, 결과 마지막 줄을 «답하기» 로 보내 주세요.', 'Server window task — the command asks for a password, so run it at the server command line as below, then send the last line of output with «Reply».')
