@@ -12,7 +12,7 @@ const MEMBERS = [
   { user: 'rev', name: '검토', role: 'reviewer', projects: ['demo'] },
   { user: 'vw', name: '보기', role: 'viewer', projects: ['demo'] },
 ];
-const { board, sb } = loadBoard({ projects: undefined, config: { team: { memberRunner: true, members: MEMBERS } } });
+const { board, sb } = loadBoard({ projects: undefined, mac: true, config: { team: { memberRunner: true, members: MEMBERS } } });
 test.after(() => sb.cleanup());
 fs.writeFileSync(path.join(sb.home, 'dev-server', 'projects.json'), JSON.stringify([
   { key: 'demo', name: 'Demo', dir: path.join(sb.root, 'proj'), stateFile: 'session-state.md', devUrl: 'https://dev.demo.test' },

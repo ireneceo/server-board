@@ -102,6 +102,11 @@ async function check(proj, ctx) {
   add('fable', !(ctx.fableWait > 0), ctx.fableWait > 0 ? D.K('Fable 대기 ', 'Fable wait: ') + ctx.fableWait + D.K('건', '') + (ctx.fableTitles && ctx.fableTitles.length ? ' (' + ctx.fableTitles.map((t) => '«' + t + '»').join(', ') + ')' : '') : D.K('Fable 대기 0', 'Fable wait: 0'));
   const holds = Object.values((st.deployHold || {})[proj.key] || {});
   add('hold', !holds.length, holds.length ? D.K('막음 표식: ', 'Hold: ') + holds.map((h) => '«' + h.reason + '»(' + (h.roomName || h.room || '?') + ')').join(', ') : D.K('막음 표식 없음', 'No hold'));
+  if (ctx.verify) {   // 🧪 묶음 검증 — 검증 전이면 버튼·자동·정기 모두 막음(우회 없음 · verify-split.js)
+    const v = ctx.verify, blocked = !v.ok || v.n > 0 || v.wait > 0;
+    add('verify', !blocked, !v.ok ? v.err : blocked ? D.K('검증 전: 커밋 ' + v.n + '개', 'Not verified yet: ' + v.n + ' commit(s)') + (v.wait ? D.K(' · 끝난 일 ' + v.wait + '개', ' · ' + v.wait + ' task(s)') : '') + (v.titles && v.titles.length ? ' (' + v.titles.map((t) => '«' + t + '»').join(', ') + ')' : '') : D.K('검증 전인 일 없음', 'Everything verified'));
+    if (blocked && v.ok) out[out.length - 1].fixable = true;
+  }
   add('unchecked', !(ctx.unchecked > 0), ctx.unchecked > 0 ? D.K('«배포 전 확인 완료» 안 된 끝난 일 ', 'Finished work not «Checked»: ') + ctx.unchecked : D.K('확인 안 된 일 없음', 'Nothing unchecked'));
   add('stash', !ctx.stashLeft, ctx.stashLeft ? D.K('상황판이 비켜 둔 진행 중 변경(stash)이 남아 있음', 'A board stash of in-progress work is still there') : D.K('stash 없음', 'No stash'));
   const lk = readLock();

@@ -1,0 +1,162 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const MAX_ITEMS = 8, MANY = 5, QUIET_MS = 15 * 60e3, DAY_MAX = 4;
+const HASH = /^[0-9a-f]{7,40}$/;
+
+/** 설정 파일 읽기 → { ok, paths, ignore, now:[RegExp], fastNote, batch } | { ok:false, err } | null(등록 안 함) */
+function conf(proj) {
+  if (!proj || !proj.verifySplit) return null;
+  const rel = String(proj.verifySplit), f = path.resolve(proj.dir, rel);
+  if (!f.startsWith(path.resolve(proj.dir) + path.sep)) return { ok: false, err: 'path' };
+  let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return { ok: false, err: e.code === 'ENOENT' ? 'nofile' : 'json', file: rel }; }
+  const strs = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()) : []);
+  const paths = strs(j.paths), ignore = strs(j.ignore), fastNote = String(j.fastNote || '').trim(), batch = String(j.batch || '').trim();
+  const now = []; for (const s of strs(j.nowPaths)) { try { now.push(new RegExp(s)); } catch (_) { return { ok: false, err: 'nowPaths', file: rel }; } }
+  if (!paths.length || paths.concat(ignore).some((p) => /^[-:/]/.test(p) || p.includes('..')) || !now.length || !fastNote || !batch) return { ok: false, err: 'fields', file: rel };
+  return { ok: true, file: rel, paths, ignore, now, fastNote: fastNote.slice(0, 2000), batch: batch.slice(0, 3000) };
+}
+
+/** 보고 줄 읽기 — 줄 머리에 있을 때만 · 코드 묶음 안은 안 셈(finish-marks 와 같은 규칙) */
+function parse(report) {
+  const o = { rows: [] }; let code = false;
+  for (const raw of String(report || '').split('\n')) {
+    if (/^\s*```/.test(raw)) { code = !code; continue; }
+    if (code) continue;
+    const l = raw.replace(/[*`]/g, '').replace(/^[\s>_-]+/, '');
+    let m;
+    if ((m = l.match(/^\[(검증함|Verified)\]\s*[:：—-]?\s*(.*)$/i))) o.verified = m[2].trim().slice(0, 300) || '-';
+    else if ((m = l.match(/^\[(검증 전|Not verified yet)\]\s*[:：—-]?\s*(.*)$/i))) o.pending = m[2].trim().slice(0, 300) || '-';
+    else if ((m = l.match(/^(?:검증 기준 커밋|Verified up to commit)\s*[:：]\s*([0-9a-f]{7,40})\b/i))) o.commit = m[1].toLowerCase();
+    else if ((m = l.match(/^(\d{1,2})\s*\|\s*(통과|문제|pass|problem)\s*\|\s*(.*)$/i))) o.rows.push({ n: +m[1], ok: /통과|pass/i.test(m[2]), text: m[3].trim().slice(0, 300) });
+  }
+  return o;
+}
+const isDone = (rep) => /^\s*[*#\s]*✅/.test(String(rep || ''));
+
+function spec(c) { return ['--'].concat(c.paths, c.ignore.map((x) => ':(exclude)' + x)); }
+const lines = (o) => String(o || '').split('\n').filter(Boolean);
+const memo = new Map();
+/** from..to 의 소스 커밋 — git 이 실패하면 null */
+async function commits(git, dir, c, from, to) {
+  if (!HASH.test(from || '') || !HASH.test(to || '')) return null;
+  const key = from.length === 40 && to.length === 40 ? [dir, from, to, spec(c).join(' ')].join('|') : null;   // 두 해시 사이는 늘 같음 — 10초마다 git 을 다시 부르지 않게
+  if (key && memo.has(key)) return memo.get(key).slice();
+  const o = await git(dir, ['log', '--format=%H', from + '..' + to].concat(spec(c)));
+  if (o === null) return null;
+  if (key) { if (memo.size > 500) memo.clear(); memo.set(key, lines(o)); }
+  return lines(o);
+}
+async function isAnc(git, dir, a, b) { return (await git(dir, ['merge-base', '--is-ancestor', a, b])) !== null; }
+
+/**
+ * 검증 전 커밋 — { ok, n, outside, list, head } · git 실패는 { ok:false } (부르는 쪽이 막음).
+ * wait(묶음이 아직 안 본 일)가 있어도 막는다 — 8개 넘게 밀려 기준만 앞서 가는 경우.
+ * 빼는 것: 스스로 검증한 방([검증함])의 범위. 단 검증 안 된 다른 방의 범위와 겹치는 커밋은 빼지 않는다(남의 커밋을 검증됨으로 세지 않게).
+ */
+async function pending(git, dir, c, v) {
+  if (!v || !v.mark) return { ok: true, n: 0, outside: 0, wait: 0, list: [] };
+  const wait = waits(v).length;
+  const head = await git(dir, ['rev-parse', 'HEAD']); if (!head) return { ok: false };
+  const upto = v.on ? head : (v.until || head);
+  const all = await commits(git, dir, c, v.mark.commit, upto); if (!all) return { ok: false };
+  if (!all.length) return { ok: true, n: 0, outside: 0, wait, list: [], head, upto };
+  const good = new Set(), bad = new Set(), known = new Set();
+  for (const r of Object.values(v.rooms || {})) {
+    for (const [a, b] of (r.segs || []).concat(r.state === 'work' ? [[r.from, head]] : [])) {
+      const x = await commits(git, dir, c, a, b); if (!x) return { ok: false };
+      for (const h of x) { bad.add(h); if (r.state === 'wait' || r.state === 'passed') known.add(h); }
+    }
+    for (const [a, b] of r.ok || []) { const x = await commits(git, dir, c, a, b); if (x) x.forEach((h) => good.add(h)); }
+  }
+  const list = all.filter((h) => !good.has(h) || bad.has(h));
+  return { ok: true, n: list.length, outside: list.filter((h) => !known.has(h)).length, wait, list, head, upto };
+}
+
+/** 방이 시작함 */
+function started(v, id, name, head, now) {
+  v.rooms = v.rooms || {};
+  v.rooms[id] = { name: String(name || '').slice(0, 80), from: head, state: 'work', at: new Date(now).toISOString() };
+}
+
+/** 방 하나의 차례가 끝난 것을 장부에 — 바뀌었으면 true. r: 상황판 방(lastReport·lastReportAt·turnOpen) */
+async function settleRoom(git, dir, c, v, id, r, head, now) {
+  const e = v.rooms[id]; if (!e) return false;
+  if (!r) { if (e.state === 'work' && now - Date.parse(e.at) > 10 * 60e3) { e.state = 'none'; e.segs = (e.segs || []).concat([[e.from, head]]); return true; } return false; }
+  e.sid = r.sessionId || e.sid; if (r.name) e.name = String(r.name).slice(0, 80);
+  if (r.turnOpen) {
+    if (e.state === 'work') return false;
+    e.from = head; e.state = 'work'; return true;   // 다시 일함 — 앞 구간은 segs(검증 전)·ok(검증함)에 남아 있고 사이에 낀 남의 커밋은 안 셈
+  }
+  const at = r.lastReportAt || 0;
+  if (!at || at <= (e.seenAt || 0) || at < Date.parse(e.at)) return false;
+  if (e.state !== 'work') e.from = head;   // 일하는 중을 못 보고 지나간 짧은 차례 — 그 사이 커밋은 «방 밖» 으로 셈(막는 쪽)
+  e.seenAt = at;
+  if (e.from !== head) e.segs = (e.segs || []).concat([[e.from, head]]).slice(-20);
+  const segs = e.segs || [];
+  const p = parse(r.lastReport), done = isDone(r.lastReport);
+  let src = []; for (const [a, b] of segs) { const x = await commits(git, dir, c, a, b); if (x === null) { src = null; break; } src = src.concat(x); }
+  delete e.now; delete e.note;
+  if (done && p.verified) { e.ok = (e.ok || []).concat(segs).slice(-20); delete e.segs; e.state = 'ok'; e.note = p.verified; return true; }
+  if (!done) { e.state = 'none'; return true; }   // ⏸·❌ — 커밋은 «방 밖 커밋» 으로 셈
+  const dirty = !p.pending && src && !src.length ? await git(dir, ['status', '--porcelain'].concat(spec(c))) : '';
+  if (!p.pending && src && !src.length && !dirty) { e.state = 'none'; return true; }
+  e.state = 'wait'; if (p.pending) e.note = p.pending;
+  let files = []; for (const [a, b] of segs) files = files.concat(lines(await git(dir, ['log', '--name-only', '--format=', a + '..' + b].concat(spec(c)))));
+  const hit = files.find((f) => c.now.some((re) => re.test(f)));
+  if (hit) e.now = hit;
+  return true;
+}
+
+/** 묶음 검증 방 결과 — { done, raised, passed, problems, why } · 상태(v)를 고침 */
+async function settleBatch(git, dir, c, v, r, now) {
+  const b = v.batch, p = parse(r.lastReport), out = { passed: 0, problems: p.rows.filter((x) => !x.ok).length };
+  const head = await git(dir, ['rev-parse', 'HEAD']);
+  delete v.batch;
+  const fail = (why) => { v.failHead = head; v.failWhy = why; out.why = why; return out; };
+  if (!isDone(r.lastReport)) return fail('not-done');
+  if (!p.rows.length) return fail('no-rows');
+  (b.ids || []).forEach((id, i) => {
+    const row = p.rows.find((x) => x.n === i + 1), e = v.rooms[id];
+    if (row && row.ok && e && e.state === 'wait' && e.seenAt === (b.seen || {})[id]) { e.state = 'passed'; out.passed++; }
+  });
+  if (out.problems) return fail('problems');
+  if ((b.ids || []).some((_, i) => !p.rows.some((x) => x.n === i + 1))) return fail('missing-rows');
+  if (!p.commit) return fail('no-commit');
+  const full = await git(dir, ['rev-parse', '--verify', '-q', p.commit + '^{commit}']);
+  if (!full || !(await isAnc(git, dir, b.head, full)) || !(await isAnc(git, dir, full, head))) return fail('bad-commit');
+  v.mark = { commit: full, at: new Date(now).toISOString(), room: r.id }; out.raised = true;
+  delete v.failHead; delete v.failWhy;
+  // 기준 안으로 들어간 방은 장부에서 뺌(기준 뒤 커밋은 저절로 다시 검증 전) · 일하는 중인 방은 그대로
+  for (const [id, e] of Object.entries(v.rooms || {})) {
+    if (e.state === 'work' || e.state === 'wait') continue;   // 일하는 중 · 묶음이 안 봤거나 도중에 다시 보고한 방은 남김
+    const ends = (e.segs || []).concat(e.ok || []).map((x) => x[1]);
+    let inside = true; for (const h of ends) if (!(await isAnc(git, dir, h, full))) { inside = false; break; }
+    if (inside) delete v.rooms[id];
+  }
+  return out;
+}
+
+/** 끔 처리 — 끈 뒤에는 «끈 순간까지» 만 검증 전으로 셈. 다 따라오면 항목을 지움 → true */
+async function drained(git, dir, c, v) {
+  if (v.on) return false;
+  const work = Object.values(v.rooms || {}).some((e) => e.state === 'work');
+  if (work || v.batch) return false;
+  const p = await pending(git, dir, c, v);
+  return p.ok && p.n === 0 && !p.wait;
+}
+
+const waits = (v) => Object.entries((v && v.rooms) || {}).filter(([, e]) => e.state === 'wait').sort((a, b) => (a[1].seenAt || 0) - (b[1].seenAt || 0));
+/** 지금 묶음을 넣을 까닭 — now | many | quiet | null */
+function reason(v, p, o) {
+  if (!v || v.batch || !p.ok) return null;
+  const w = waits(v); if (!w.length && !p.n) return null;
+  if (v.failHead && v.failHead === p.head) return null;   // 지난 묶음 뒤 바뀐 것 없음 — 같은 실패를 되풀이하지 않음(단추·배포는 됨)
+  if (((v.days || {})[o.day] || 0) >= DAY_MAX) return null;
+  if (w.some(([, e]) => e.now)) return 'now';
+  if (w.length >= MANY) return 'many';
+  return o.quiet && !o.queued ? 'quiet' : null;
+}
+
+module.exports = { conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };

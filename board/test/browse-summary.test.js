@@ -57,6 +57,19 @@ test('상황판 자체(server) 일은 자동 테스트 기본 끔 — 한 번만
   assert.ok(!board.loadState().browseAutoOff.server, '다시 켠 것은 또 끄지 않음');
 });
 
+test('💻 내 컴퓨터 크롬 — 한 번도 안 고른 서버(업데이트한 다른 서버)는 꺼짐 · 켠 서버만 나옴 (12-22)', () => {
+  const fs = require('fs'), path = require('path');
+  fs.mkdirSync(path.join(sb.dir, 'runner'), { recursive: true });
+  for (const n of ['dev-chrome.sh', 'dev-chrome.ps1']) fs.writeFileSync(path.join(sb.dir, 'runner', n), '#\n');
+  const own = { role: 'owner', user: 'owner' };
+  for (const [mr, on] of [[undefined, false], [{ seenAt: '2026-12-14T00:00:00Z' }, false], [{ off: true }, false], [{ off: false }, true]]) {
+    const st = board.loadState(); if (mr) st.macRunner = mr; else delete st.macRunner; board.saveState(st);
+    assert.equal(board.macUse(board.loadState()), on, JSON.stringify(mr));
+    const v = board.runnerView(board.loadState(), own);
+    assert.equal(v.on, on); if (!on) assert.equal(v.off, true, '⚙ 설정에서 켤 수 있게');
+  }
+});
+
 test('💻 내 컴퓨터 크롬 끄기 — 칸 자료 on:false · AI 가 넘기는 길 없음', () => {
   const st = board.loadState(); st.macRunner = { off: true }; board.saveState(st);
   const v = board.runnerView(board.loadState(), { role: 'owner', user: 'owner' });

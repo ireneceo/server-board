@@ -400,7 +400,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .detail h3 { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
   .detail pre { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 10px 12px; border-radius: 8px;
                 background: var(--gray-bg); font-family: inherit; font-size: 13px; line-height: 1.55; max-height: 320px; overflow: auto; }
-  /* 보고 끝부분 칸(⏸ 답할 내용 · 🕓 나중에): 길면 칸 안에서 끝까지 스크롤, «펼치기» 로 전체 */
+  /* 보고 전체 칸(⏸ 답할 내용 · 🕓 나중에): 길면 칸 안에서 끝까지 스크롤, «펼치기» 로 전체 */
   .askbox { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; border-radius: 8px; padding: 0; border-bottom: 0; }
   .askbox.amber { border: 1px solid var(--amber); }
   .askbox.later { border: 1px dashed var(--green); background: var(--green-bg); color: var(--green); }
@@ -409,6 +409,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .askbox .ahead button { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; cursor: pointer;
                           border: 1px solid currentColor; background: var(--panel); color: inherit; white-space: nowrap; }
   .askbox .abody { padding: 10px 12px 14px; max-height: 55vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .askbox .aq { padding: 8px 12px; font-weight: 700; border-bottom: 1px dashed currentColor; }
   .askbox.full .abody { max-height: none; overflow: visible; }
   .detail .unavailable { color: var(--muted); font-style: italic; }
   .cmd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -1152,8 +1153,8 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
       <small><!--ko-->계정마다 다르게 하려면 위 그 사람 카드의 «이 사람만» 줄에서 바꾸세요 — 처음엔 여기 값이 골라져 있고, 여기와 같은 값인 사람은 여기를 바꾸면 같이 바뀝니다.<!--/ko--><!--en-->To set it per person, change the «This person» line on their card above — it starts with the values here, and anyone matching these values follows when you change them.<!--/en--></small>
       <label class="tm-chk"><input type="checkbox" id="tm-approval"> <!--ko-->최종 컨펌자가 «하기 · 고쳐서 하기 · 안 하기» 를 정한 뒤 시작<!--/ko--><!--en-->Start only after the final approver chooses do / edit & do / don't<!--/en--></label>
       <label class="tm-chk"><input type="checkbox" id="tm-browse"> <!--ko-->팀원이 자기가 넣은 일은 «🤖 AI 테스트» 를 직접 누를 수 있음 (하루 5번 · 중간 컨펌자는 늘 맡은 솔루션)<!--/ko--><!--en-->Members can press «🤖 AI test» on tasks they added (5 a day · reviewers always can in their projects)<!--/en--></label>
-      <label class="tm-chk" id="tm-mac-row" hidden><input type="checkbox" id="tm-mac"> <!--ko-->«💻 내 컴퓨터 크롬» 쓰기 — 끄면 맨 위 칸·카드 단추가 숨고, AI 도 맥으로 일을 넘기지 않아요 (지우지 않음 · 바로 적용)<!--/ko--><!--en-->Use «💻 My computer Chrome» — off hides the top box and card buttons, and AI stops handing jobs to the Mac (nothing deleted · applies at once)<!--/en--></label>
-      <label class="tm-chk"><input type="checkbox" id="tm-runner"> <!--ko-->팀원도 «💻 내 컴퓨터 크롬» — 각자 자기 컴퓨터를 연결해 자기 담당 카드를 자기 로그인된 크롬으로 (보기만 계정 제외 · 일마다 그 컴퓨터에서 y)<!--/ko--><!--en-->Members can use «💻 My computer Chrome» — each connects their own computer for their own cards (not view-only · «y» per job)<!--/en--></label>
+      <label class="tm-chk" id="tm-mac-row" hidden><input type="checkbox" id="tm-mac"> <!--ko-->«💻 내 컴퓨터 크롬» 쓰기 (처음엔 꺼짐) — 켜면 맨 위 칸·카드 단추가 생기고, 로그인이 필요한 일을 내 컴퓨터의 크롬에서 AI 가 해 봐요 · 끄면 모두 숨김 (바로 적용)<!--/ko--><!--en-->Use «💻 My computer Chrome» (off by default) — on adds the top box and card buttons so AI can try personal-login jobs in your computer's Chrome; off hides all of it (applies at once)<!--/en--></label>
+      <label class="tm-chk" id="tm-runner-row" hidden><input type="checkbox" id="tm-runner"> <!--ko-->팀원도 «💻 내 컴퓨터 크롬» — 각자 자기 컴퓨터를 연결해 자기 담당 카드를 자기 로그인된 크롬으로 (보기만 계정 제외 · 일마다 그 컴퓨터에서 y)<!--/ko--><!--en-->Members can use «💻 My computer Chrome» — each connects their own computer for their own cards (not view-only · «y» per job)<!--/en--></label>
       <label><span><!--ko-->팀원이 답할 수 있는 방<!--/ko--><!--en-->Sessions a member can answer<!--/en--></span>
         <select id="tm-answers"><option value="own"></option><option value="project"></option><option value="none"></option></select></label>
       <small><!--ko-->이건 AI 작업방의 질문에 답하는 기본 범위예요. 이와 별개로 질문 하나·직접 할 일 하나를 카드의 «답할 사람»·«담당» 칸에서 팀원에게 맡길 수 있어요(명령·터미널 일·이 방 행동은 맡길 수 없음). 맡긴 카드는 그 사람 화면 «내 것» 에 보이고, 다른 사람 카드는 제목·담당만 보입니다.<!--/ko--><!--en-->This is the default range for answering AI sessions' questions. Separately, you can hand a single question or to-do to a member with «Who answers» / «Assignee» on its card (not commands, terminal work or session actions). Assigned cards show under «Mine» on that person's screen; other people's cards show title and assignee only.<!--/en--></small>
@@ -3223,7 +3224,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       return '👤 ' + K('AI 테스트: 사람 확인 필요 ' + t.unseen + '줄 · 통과 ' + t.pass + '/' + t.of + (t.noLook ? ' (사진 판단 없는 통과 ' + t.noLook + '줄 포함)' : ''), 'AI test: needs a person ' + t.unseen + ' · passed ' + t.pass + '/' + t.of + (t.noLook ? ' (incl. ' + t.noLook + ' «pass» without a screenshot judgement)' : '')) + rm;
     }
     if (b.kind === 'todo' && b.verdict) {   // 카드마다 AI 가 가른 결과
-      var vt = { server: K('✅ AI 가 서버에서 함', '✅ AI did it on the server'), mac: K('💻 AI 가 해 봄 → 내 컴퓨터 크롬 차례', '💻 AI tried → your computer\'s Chrome'), person: K('👤 AI 가 해 봄 → 사람이 해야 함', '👤 AI tried → needs a person') }[b.verdict] || K('🤖 AI 가 해 봄', '🤖 AI tried');
+      var vt = { server: K('✅ AI 가 서버에서 함', '✅ AI did it on the server'), mac: macShown() ? K('💻 AI 가 해 봄 → 내 컴퓨터 크롬 차례', '💻 AI tried → your computer\'s Chrome') : K('👤 AI 가 해 봄 → 사람이 해야 함', '👤 AI tried → needs a person'), person: K('👤 AI 가 해 봄 → 사람이 해야 함', '👤 AI tried → needs a person') }[b.verdict] || K('🤖 AI 가 해 봄', '🤖 AI tried');
       return vt + (b.line ? ' — ' + b.line : '') + rm;
     }
     return who + (b.kind === 'check' ? K(' — 결과표 없음', ' — no results table') : '') + rm + (b.first ? ' · ' + b.first : '');
@@ -3307,6 +3308,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       : K('AI 가 이 일을 화면으로 테스트할까요?\n\n· 서버 크롬으로 «확인할 곳» 을 직접 열고 눌러 보고, 보고 내용(«…가 보인다»·«누르면 …된다»·숫자)이 맞는지 대조해요\n· 그 솔루션 대기열에 «🤖 AI 테스트» 일로 들어가요(코드는 안 고침)\n· 개발 사이트는 시험 역할로 로그인해 눌러 보고, 운영 주소는 열어 보기만\n· 막히면(로그인 정보·실기기·기대 결과) 맨 위에 질문을 올려요 — 답하면 같은 방이 이어서 확인해요\n· 결과(통과·문제·사람 확인 필요)와 사진이 이 일 옆에 붙어요 — «완료 처리» 는 직접', 'Have AI check this task\'s «Where to check» in the server Chrome?\n\n· Goes to that project\'s queue as «🤖 AI test» (no code changes)\n· Dev sites: test-role login and clicks · production: look only\n· If stuck (login, real device, expected result) it asks at the top — answer and the same session continues\n· Results and screenshots show next to this task — you mark it done'));
   }
   // 💻 맥 크롬 일 — 카드 줄 · 서버 카드 실행기 상자 (BROWSE_PLAN.md 5절)
+  function macShown() { return !!(lastData && lastData.mac && lastData.mac.on); }
   function macJobOf(tid) { var m = lastData && lastData.mac; return m && tid ? (m.jobs || []).filter(function (j) { return j.tid === tid; })[0] || null : null; }
   function macJobLine(j) {
     var S = { wait: !j.ok ? K('허락 기다림', 'waiting for an OK') + (j.aiPosted ? K(' — AI 작업방이 올린 일', ' — posted by an AI session') : '') : K('내 컴퓨터가 받아 가기를 기다림', 'waiting for your computer'), taken: K('내 컴퓨터에서 하는 중', 'running on your computer'), done: K('끝남', 'done'), held: K('내 컴퓨터에서 미룸', 'held on the Mac'), fail: K('못 함', 'failed') };
@@ -3784,6 +3786,26 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
     return w;
   }
+  // 🧪 검증은 묶어서 따로 — 켬/끔(주인) · 검증 전 개수 · «지금 검증»
+  function verifyRow(p, v) {
+    var x = p.verify; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;';
+    var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);' + (OWN_NOW ? 'cursor:pointer;' : '');
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = x.on; cb.disabled = !OWN_NOW || (!x.ready && !x.on);
+    lb.title = K('켜면 새로 시작하는 일은 빌드와 바꾼 기능 확인만 하고 빨리 끝내요. 전체 검증은 5개가 쌓이거나 15분 한가할 때 «🧪 묶음 검증» 방이 모아서 해요. 돈·로그인·권한·DB 구조·인쇄는 그대로 바로 검증해요. 검증 전인 일이 있으면 배포가 막혀요. 끄면 일마다 바로 검증해요', 'When on, new tasks end after a build and a check of the changed feature. Full verification runs in a «🧪 batch» session at 5 tasks or after 15 idle minutes. Money, login, permissions, DB structure and printing are still verified right away. Deploys are blocked while anything is unverified');
+    cb.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    cb.addEventListener('change', function () { var want = cb.checked; cb.disabled = true; act('/api/verify-split', { project: p.key, on: want }).then(function (j) { cb.disabled = false; if (!j || !j.ok) cb.checked = !want; }); });
+    lb.appendChild(cb); lb.appendChild(document.createTextNode(K('개발 먼저, 검증은 묶어서 따로', 'Develop first, verify in batches'))); v.appendChild(lb);
+    var say = function (t, cls) { var s = el('span', cls || 'muted', t); s.style.fontSize = '12px'; v.appendChild(s); return s; };
+    if (!x.ready) { say(x.on || x.draining ? K('⚠ 설정 파일을 못 읽어 배포를 막아 둠', '⚠ Settings file unreadable — deploys blocked') : K('준비 전 — 솔루션 설정 파일이 아직 없어요', 'Not ready — the project settings file is missing'), x.on || x.draining ? 'cc-b' : 'muted').title = (x.file || '') + ' ' + (x.err || ''); return; }
+    var pd = x.pend || {}, has = pd.n || pd.wait;
+    if (x.batch) say(x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
+    if (pd.err) say(K('⚠ git 을 못 읽음 — 배포 막힘', '⚠ Cannot read git — deploys blocked'), 'cc-b');
+    else if (has) {
+      say(K('검증 전 ', 'Unverified: ') + (pd.wait ? K('일 ' + pd.wait + '개', pd.wait + ' task(s)') : K('커밋 ' + pd.n + '개', pd.n + ' commit(s)')) + K(' · 배포 막힘', ' · deploy blocked') + (x.draining ? K(' · 끄는 중', ' · turning off') : '')).title = K('검증 전 커밋 ' + (pd.n || 0) + '개 · 그중 끝난 일에 안 들어간 커밋 ' + (pd.outside || 0) + '개(⏸ 방·터미널·자동 저장)', (pd.n || 0) + ' unverified commit(s), ' + (pd.outside || 0) + ' outside finished tasks');
+      if (x.last && !x.last.raised && !x.batch) say(K('지난 묶음 통과 못 함' + (x.last.problems ? '(문제 ' + x.last.problems + '개)' : '') + ' · 방 ', 'Last batch did not pass · session ') + x.last.room, 'cc-b');
+      if (!x.batch || !x.batch.room) { var b = el('button', 'btn', K('🧪 지금 검증', '🧪 Verify now')); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:3px 8px;'; b.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/verify-now', { project: p.key }, b); }); v.appendChild(b); }
+    } else if (x.on) say(K('검증 전인 일 없음', 'Everything verified'));
+  }
   // 솔루션별 «✅ 로 끝나면 AI 자동 테스트» 켬/끔 — 기본 켬 · 주인만
   function browseAutoTestChk(pk) {
     var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;';
@@ -3891,8 +3913,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var tsum = todoSplit(data, null);
     if (t) {
       var b2 = el('button', 'btn', K('🤖 AI 에게 맡기기', '🤖 Hand to AI')); b2.type = 'button';
-      b2.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 직접 할 일 ' + t + '개를 AI 에게 맡길까요?\n서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요', 'Hand all ' + t + ' to-dos to AI?\nServer-doable ones AI does; personal-login ones go to «💻 My computer Chrome»'))) act('/api/todo-try-all', {}, b2); });
-      bulkRow(box, b2, K('직접 할 일 ' + tsum.all + '개 중 ' + t + '개', t + ' of ' + tsum.all + ' to-dos'), tsum.all !== t ? todoWhereLine(tsum, true) : K('서버에서 되는 일은 AI 가 하고, 개인 계정 로그인이 필요한 일은 내 컴퓨터 크롬으로 넘겨요', 'AI does server-doable ones; personal-login ones go to your computer\'s Chrome'), null, K('AI 에게 맡길 할 일 ' + t, t + ' to-dos for AI'));
+      b2.addEventListener('click', function () { if (window.confirm(K('모든 솔루션의 직접 할 일 ' + t + '개를 AI 에게 맡길까요?\n서버에서 되는 일은 AI 가 하고, ' + (macShown() ? '개인 계정 로그인이 필요한 일은 «💻 내 컴퓨터 크롬 일» 로 넘겨요' : '개인 계정 로그인이 필요한 일은 남은 단계만 카드에 남겨요'), 'Hand all ' + t + ' to-dos to AI?\nServer-doable ones AI does; ' + (macShown() ? 'personal-login ones go to «💻 My computer Chrome»' : 'personal-login ones stay on the card with the steps left')))) act('/api/todo-try-all', {}, b2); });
+      bulkRow(box, b2, K('직접 할 일 ' + tsum.all + '개 중 ' + t + '개', t + ' of ' + tsum.all + ' to-dos'), tsum.all !== t ? todoWhereLine(tsum, true) : K('서버에서 되는 일은 AI 가 하고, ' + (macShown() ? '개인 계정 로그인이 필요한 일은 내 컴퓨터 크롬으로 넘겨요' : '개인 계정 로그인이 필요한 일은 남은 단계만 카드에 남겨요'), 'AI does server-doable ones; ' + (macShown() ? 'personal-login ones go to your computer\'s Chrome' : 'personal-login ones stay on the card')), null, K('AI 에게 맡길 할 일 ' + t, t + ' to-dos for AI'));
     }
     try { if (!localStorage.getItem('aiTestIntro2')) { localStorage.setItem('aiTestIntro2', '1'); setTimeout(function () { toast(K('🤖 새 기능 — AI 가 끝난 일을 화면으로 직접 열어 테스트하고 보고 내용이 맞는지 대조해요. 작업방 «✓ 완료 처리» 앞 · 솔루션 카드 · 맨 위 «한꺼번에 처리». 자세히는 «AI 테스트란?»', '🤖 New — AI opens finished work in a browser, tests it and checks the report. Before «✓ Mark done» · project card · «Bulk actions» at the top. More: «What is AI test?»')); }, 800); } } catch (_) {}
   }
@@ -3903,16 +3925,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       + '· 누르면 그 자리에 진행 줄(대기·하는 중·통과·문제·사람 확인 + 대기열 위치 · 빼기)이 남고, 결과와 📷 사진은 그 일 줄에 바로 붙어요. 결과는 셋 — ✅ 통과 · ❌ 문제 · 👤 사람 확인 필요(AI 가 사진으로 판단 못 한 줄 · 돈·로그인·권한 일). 사람이 볼 것이 없으면 «👀 AI 테스트로 충분»\n'
       + '③ 막히면: 맨 위 «답할 것» 에 질문이 떠요 → 답하면 같은 방이 이어서 해요\n'
       + (lastData && lastData.browseAutoDone ? '④ 다 통과하면 AI 가 «완료 처리» 까지 해요(진행 줄의 «다 통과하면 완료 처리까지» 켜짐) — 돈·로그인·권한·«최종 확인 필요» 일은 빼요(👤 사람 확인 필요) · 배포 전 확인은 사람\n' : '④ 통과해도 «완료 처리» 는 직접 눌러요(AI 는 «👀 AI 테스트로 충분» 표시까지) — ⚙ 팀·권한 ③ «완료 처리까지» 를 켜면 AI 가 눌러요\n')
-      + '⑤ 직접 할 일: «🤖 AI 가 먼저 해 보기» 는 서버에서 되는 데까지 · 개인 계정 화면이 필요하면 «💻 내 컴퓨터 크롬으로 하기»(맥·윈도우 · 그 컴퓨터에서 y 승인)\n\n'
-      + '누가: 최종 컨펌자 — 전부 · 중간 컨펌자 — 맡은 솔루션의 방 하나·솔루션 묶음 · 팀원 — 설정 «팀원이 자기 일 AI 테스트» 를 켰을 때 자기가 넣은 일만(하루 5번) · 결과 줄은 그 솔루션을 볼 수 있는 사람 모두. 서버 전체·직접 할 일·내 컴퓨터 크롬은 최종 컨펌자만.',
+      + '⑤ 직접 할 일: «🤖 AI 가 먼저 해 보기» 는 서버에서 되는 데까지' + (macShown() ? ' · 개인 계정 화면이 필요하면 «💻 내 컴퓨터 크롬으로 하기»(맥·윈도우 · 그 컴퓨터에서 y 승인)' : ' · 개인 계정 화면이 필요한 단계만 카드에 남겨요') + '\n\n'
+      + '누가: 최종 컨펌자 — 전부 · 중간 컨펌자 — 맡은 솔루션의 방 하나·솔루션 묶음 · 팀원 — 설정 «팀원이 자기 일 AI 테스트» 를 켰을 때 자기가 넣은 일만(하루 5번) · 결과 줄은 그 솔루션을 볼 수 있는 사람 모두. 서버 전체·직접 할 일' + (macShown() ? '·내 컴퓨터 크롬' : '') + '은 최종 컨펌자만.',
       '🤖 AI test\n\n'
       + '① Where: right before «✓ Mark done» in a session (one task) · project card (all finished in that project) · top (whole server)\n'
       + '② What: AI opens «Where to check» in the server Chrome at computer and phone sizes, clicks through, and checks the report\'s claims against the screen. Test-role login · clicks only on dev sites\n'
       + '· After pressing, a progress line stays in place (queued · running · passed · problems · needs a person + queue position · remove), and results with 📷 photos appear on the task line itself. Three outcomes — ✅ passed · ❌ problem · 👤 needs a person (lines AI could not judge from a screenshot · money/login/permission work). Nothing left for a person → «👀 AI test is enough»\n'
       + '③ If stuck: a question appears at the top → answer and the same session continues\n'
       + (lastData && lastData.browseAutoDone ? '④ When all pass, AI marks it done too (setting on) — except money/login/permission and «final check needed» work (👤 needs a person) · deploy check stays with a person\n' : '④ Even when passed you mark it done yourself (AI only adds «👀 AI test is enough») — turn on «mark done too» in ⚙ Team ③\n')
-      + '⑤ To-dos: «🤖 Let AI try first» does what the server can · personal-account screens go to «💻 Do it in my computer\'s Chrome» (Mac/Windows, approve with y there)\n\n'
-      + 'Who: final approver — everything · reviewer — single tasks and the project card in their projects · member — only tasks they added, when «Members can AI-test their own tasks» is on (5 a day) · results show to everyone who can see that project. Whole server, to-dos and «My computer Chrome» are final approver only.');
+      + '⑤ To-dos: «🤖 Let AI try first» does what the server can · ' + (macShown() ? 'personal-account screens go to «💻 Do it in my computer\'s Chrome» (Mac/Windows, approve with y there)' : 'steps that need a personal account stay on the card') + '\n\n'
+      + 'Who: final approver — everything · reviewer — single tasks and the project card in their projects · member — only tasks they added, when «Members can AI-test their own tasks» is on (5 a day) · results show to everyone who can see that project. Whole server' + (macShown() ? ', to-dos and «My computer Chrome»' : ' and to-dos') + ' are final approver only.');
   }
 
   // 확인할 곳 링크 — 위에 링크, 그 아래 설명
@@ -4153,6 +4175,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r.fm && r.fm.imp) { var idt = impDot(r.fm.imp); if (idt) rtop.insertBefore(idt, rtop.firstChild.nextSibling); }   // 🔴🟡⚪ 배지 옆
     btn.appendChild(rtop);
     btn.appendChild(el('span', 'rname', r.name));
+    if (r.vs) {
+      var vsc = el('span', 'fm-chips'), vsw = r.vs.state === 'wait';
+      var vs1 = el('span', 'fm-chip' + (vsw && r.vs.now ? ' fm-warn' : ''), vsw ? (r.vs.now ? K('⚠ 바로 검증할 곳을 바꿈 — 검증 전', '⚠ Sensitive change — not verified yet') : K('🧪 검증 전', '🧪 Not verified yet')) : r.vs.state === 'ok' ? K('✓ 이 방에서 검증함', '✓ Verified in this session') : K('✓ 묶음 검증 통과', '✓ Passed batch verification'));
+      vs1.title = (r.vs.now ? r.vs.now + '\n' : '') + (r.vs.note || ''); vsc.appendChild(vs1); btn.appendChild(vsc);
+    }
     { var fmc = fmChips(r.fm, { noImp: true }); if (fmc) btn.appendChild(fmc); }
     // 같은 대화의 사본으로 생긴 방 — 이름이 달라도 어느 방의 일인지
     if (r.forkOf) { var fo = el('span', 'rmeta', EN ? 'Copy of «' + (r.forkOf.name || r.forkOf.id) + '» — split off when a reply was sent to that session (same conversation up to then)' : '«' + (r.forkOf.name || r.forkOf.id) + '» 방의 사본 — 그 방에 답을 보낼 때 갈라져 생긴 방(그때까지 대화는 같음)'); fo.style.color = 'var(--link)'; btn.appendChild(fo); }
@@ -4256,16 +4283,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     // 보고로 묻는 방(⏸): 답할 부분을 입력칸 바로 위에
     if (!r.question && (r.status.code === 'waiting' || r.status.deferred) && r.lastReport) {
-      var ask = askPart(r.lastReport);
+      var ask = reportText(r.lastReport);
       if (ask) {
-        d.appendChild(askBox('ask:' + (r.id || r.sessionId), r.status.deferred ? 'later' : 'amber', r.status.deferred ? K('🕓 미뤄 둔 질문', '🕓 Postponed question') + (r.status.note ? ' (' + r.status.note + ')' : '') + K(' — 답하면 이어서 합니다', ' — reply and it continues') : K('⏸ __OWNER__ 님이 답할 내용 (보고 끝부분)', '⏸ For __OWNER__ to answer (end of the report)'), ask));
+        d.appendChild(askBox('ask:' + (r.id || r.sessionId), r.status.deferred ? 'later' : 'amber', r.status.deferred ? K('🕓 미뤄 둔 질문', '🕓 Postponed question') + (r.status.note ? ' (' + r.status.note + ')' : '') + K(' — 답하면 이어서 합니다', ' — reply and it continues') : K('⏸ __OWNER__ 님이 답할 내용 (보고 전체)', '⏸ For __OWNER__ to answer (whole report)'), ask, askLine(r.lastReport)));
       }
     }
-    // 🕓 나중에 할 일: 무엇을 언제 할지(보고 끝부분)를 초록 칸으로
+    // 🕓 나중에 할 일: 무엇을 언제 할지(보고 전체)를 초록 칸으로
     if (r.status.code === 'later' && !r.status.deferred && !r.status.todoWait && r.lastReport) {
-      var lask = askPart(r.lastReport);
+      var lask = reportText(r.lastReport);
       if (lask) {
-        d.appendChild(askBox('later:' + (r.id || r.sessionId), 'later', K('🕓 나중에 할 일 (보고 끝부분) — 때가 되면 «▶ 지금 하기 (우선 실행)» 을 누르면 이어서 합니다', '🕓 Later (end of the report) — when the time comes, press «▶ Do it now (run first)» to continue'), lask));
+        d.appendChild(askBox('later:' + (r.id || r.sessionId), 'later', K('🕓 나중에 할 일 (보고 전체) — 때가 되면 «▶ 지금 하기 (우선 실행)» 을 누르면 이어서 합니다', '🕓 Later (whole report) — when the time comes, press «▶ Do it now (run first)» to continue'), lask));
       }
     }
     if (r.pendingReply) {
@@ -4414,8 +4441,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
 
   var chatCache = {};
+  // 보고 전체 칸: 제목줄(펼치기 버튼) + 굵은 질문(q — 보통 보고 맨 끝이라 스크롤 밑에 숨으므로 위에) + 스크롤되는 본문. 펼침 여부는 다시 그려도 유지
   var askFull = {};
-  function askBox(key, kind, title, text) {
+  function askBox(key, kind, title, text, q) {
     var box = el('div', 'note askbox ' + kind + (askFull[key] ? ' full' : ''));
     var head = el('div', 'ahead'); head.appendChild(el('span', null, title));
     var btn = el('button', null, askFull[key] ? K('접기', 'Collapse') : K('전체 펼치기', 'Expand all')); btn.type = 'button';
@@ -4426,6 +4454,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       btn.textContent = askFull[key] ? K('접기', 'Collapse') : K('전체 펼치기', 'Expand all');
     });
     head.appendChild(btn); box.appendChild(head);
+    if (q && text.length > 400) box.appendChild(el('div', 'aq', q));
     var body = richText('div', 'abody', text);
     body.setAttribute('data-sk', key);   // 3초 갱신 때 보던 스크롤 위치 그대로
     box.appendChild(body);
@@ -4437,9 +4466,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     String(s || '').split(/\*\*([^*\n]+?)\*\*/).forEach(function (p, i) { if (p) n.appendChild(i % 2 ? el('b', '', p) : document.createTextNode(p)); });
     return n;
   }
-  function askPart(report) {
-    if (!report) return '';
-    var lines = report.split('\n');
+  // 보고는 앞을 버리지 않는다 — 전엔 답할 절 제목을 못 찾으면 내용과 상관없이 끝 14줄만 남겨 안내 1~6번이 사라졌다
+  //
+  function reportText(report) {
+    return String(report || '').replace(/^>\s?/gm, '').replace(/^#{1,6}\s+(.+)$/gm, function (_, h) { return '**' + h.replace(/\*\*/g, '') + '**'; }).trim();
+  }
+  function askLine(report) {   // 굵은 질문 문장(**…?**)들 — server.js reportAsk 와 같은 기준
+    return (String(report || '').match(/\*\*[^*\n]{4,300}?[?？]\s*\*\*/g) || []).map(function (m) { return m.replace(/\*\*/g, '').trim(); }).join(' · ');
+  }
+  // 답할 부분이 시작하는 줄 번호 — «하실 일 / 정할 것 / 결정 질문» 절, 없으면 끝 14줄. 긴 보고를 줄여 보일 때 «가운데» 를 어디까지 접을지에만 쓴다
+  function askAt(lines) {
     var q1 = -1, head = -1;
     for (var i = 0; i < lines.length; i++) {
       if (q1 < 0 && /^[\s>*-]*\**\s*Q1[.)\s:]/.test(lines[i])) q1 = i;
@@ -4450,8 +4486,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       at = q1;
       for (var j = q1 - 1; j >= Math.max(0, q1 - 3); j--) if (/(결정|질문|정할)/.test(lines[j]) || /(decision|question|decide)/i.test(lines[j])) { at = j; break; }   // Q1 바로 위 제목까지
     } else if (head >= 0) at = head;
-    var part = at >= 0 ? lines.slice(at) : lines.slice(-14);
-    return part.join('\n').replace(/^>\s?/gm, '').trim();   // ** 는 남긴다 — richText 가 굵게   // 자르지 않는다 — 칸 안에서 끝까지 스크롤
+    return at >= 0 ? at : Math.max(0, lines.length - 14);
   }
   // 🤖 AI 테스트 묶음 «문제 k개» 보고 — 결과표 끝 14줄 대신 문제 줄만 굵게 + 권고 + 할 일
   function bulkProblems(report) {
@@ -6771,7 +6806,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (cid && srchOpen[cid]) {   // 끝난 일 — 보고 글·확인할 곳 링크
         var d = el('div', 'srch-detail');
         var fc = doneItemFull(it.comp, function () { fillSearch(res, pk); });   // 요약이면 전문을 받아 다시
-        d.appendChild(el('div', 'srch-rep', (fc.report || K('보고 글 없음', 'No report')).slice(0, 1500)));
+        d.appendChild(el('div', 'srch-rep', fc.report || K('보고 글 없음', 'No report')));
         if (fc.links && fc.links.length) { var ll = linkList(fc.links, 8); ll.style.marginTop = '6px'; d.appendChild(ll); }
         var rb = el('button', 'more', K('다시 꺼내기', 'Bring back'));
         rb.addEventListener('click', function () { act('/api/completed/' + cid + '/reopen', {}, rb); });
@@ -6807,7 +6842,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function srchRoomDetail(r, res, pk) {
     var d = el('div', 'srch-detail');
     needRoomFull(r);
-    d.appendChild(el('div', 'srch-rep', (r.lastReport || K('아직 보고 없음', 'No report yet')).slice(0, 1500)));
+    d.appendChild(el('div', 'srch-rep', r.lastReport || K('아직 보고 없음', 'No report yet')));
     if (r.id) {
       var busy = r.alive && !r.permission && r.status.code !== 'waiting' && (r.status.code === 'working' || r.status.code === 'stuck' || !!r.turnOpen);
       var ta = draftArea('srch-reply:' + r.id, busy ? K('이 방에 더 할 말 — 하던 일은 계속하고, 지금 차례가 끝나면 같은 방에 전달', 'More for this session — delivered when its current turn ends')
@@ -8172,7 +8207,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var nw = el('div', 'asks'); nw.setAttribute('data-v', vsig(need));
       need.forEach(function (r) {
         var pj = (data.projects.find(function (p) { return p.key === r.project; }) || {}).name || K('기타', 'Other');
-        // 무엇을·왜 답하라는지 — 보고로 묻는 방은 그 질문 줄과 보고 끝부분(답할 부분)을 바로 아래에
+        // 무엇을·왜 답하라는지 — 보고로 묻는 방은 그 질문 줄과 보고 글을 바로 아래에
         //
         //   질문이 아닌 «볼 것»(멈춘 것 같음·떠 있는 선택/허락 질문)도 미리보기 + 바로 누를 버튼
         //
@@ -8212,29 +8247,49 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         } else if (r.status.fromReport) {
           var qx = el('div', 'need-q');
           if (r.status.hint) qx.appendChild(richText('b', '', r.status.hint));
-          var rest = askPart(r.lastReport || '').replace(/```[^\n`]*\n([\s\S]*?)\n?[ \t]*```/g, function (_, code) {
+          var rest = String(r.lastReport || '').replace(/^>\s?/gm, '').replace(/```[^\n`]*\n([\s\S]*?)\n?[ \t]*```/g, function (_, code) {
             code = code.replace(/^\n+|\s+$/g, ''); var ind = (code.match(/^[ \t]*/) || [''])[0];
             return code ? '\u0001' + code.split('\n').map(function (x) { return x.indexOf(ind) === 0 ? x.slice(ind.length) : x.trim(); }).join('\u0002') : '';
           });
-          var hl = (r.status.hint || '').replace(/…$/, '');
-          rest = rest.split('\n').filter(function (x) { var t = x.replace(/[*#`]/g, '').trim(); return t && !/^(⏸|✅|❌|🕓)/.test(t) && !(hl && hl.indexOf(t.slice(0, 40)) >= 0) && !(hl && t.indexOf(hl.slice(0, 40)) >= 0); }).join('\n').trim();
+          var plain = function (x) { return String(x || '').replace(/[*#`]/g, '').trim(); };
+          var hl = plain(r.status.hint).replace(/…$/, '');
+          // 빼는 것은 상태 표지(«⏸ 답 필요 —»)와 위 굵은 질문과 «똑같은» 줄뿐 — 요약·설명이 같이 있는 줄은 남긴다
+          rest = rest.split('\n').map(function (x) { return x.replace(/^[\s*#]*(⏸|✅|❌|🕓)\s*(완료|답 필요|막힘|나중에|Done|Needs answer|Blocked|Later)?[\s*]*[—:–-]?\s*/, ''); })
+            .filter(function (x) { var t = plain(x); return t && !(hl && t.length <= hl.length && hl.indexOf(t) >= 0); }).join('\n').trim();
           var rcmds = r.id ? reportCmds(r.lastReport || '') : [];
-          if (rcmds.length) rest = rest.split('\n').filter(function (x) { return !rcmds.some(function (c) { return x.indexOf(c) >= 0 || x.indexOf(shellCmd(c)) >= 0; }); }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+          if (rcmds.length) rest = rest.split('\n').map(function (x) {
+            var hit = false, y = x;
+            rcmds.forEach(function (c, i) { [c, shellCmd(c)].forEach(function (v) { if (v && y.indexOf(v) >= 0) { hit = true; y = y.split('`' + v + '`').join(v).split(v).join(K('[아래 명령 ' + (i + 1) + ']', '[command ' + (i + 1) + ' below]')); } }); });
+            return !hit ? x : x.charAt(0) !== '\u0001' && plain(y).replace(/\[[^\]]*\]/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').length > 3 ? y : null;   // 명령만 있던 줄은 뺀다(아래 명령 칸에 있음)
+          }).filter(function (x) { return x !== null; }).join('\n').trim();
           var codes = [];
           rest = rest.replace(/^[ \t]*\u0001(.*)$/gm, function (_, c) { codes.push(c.split('\u0002').join('\n')); return '\u0001' + (codes.length - 1); });
           var restPlain = rest.replace(/\u0001(\d+)/g, function (_, i) { return '   ' + codes[+i].split('\n').join('\n   '); });
           body = restPlain + (rcmds.length ? '\n\n' + rcmds.map(roomCmd).join('\n') : '');
           if (rest) {
-            // 글은 500자에서 자르되(«열어서 전체 보기») 명령 칸은 잘리지 않게 늘 다 — 높이 제한 없는 칸(need-body)
-            var nb = el('div', 'need-body'), used = 0, cut = false;
-            rest.split(/(\u0001\d+)/).forEach(function (seg) {
-              var cm = seg.match(/^\u0001(\d+)$/);
-              if (cm) { var c = codes[+cm[1]], ln = el('div', 'todo-cmd'); ln.appendChild(el('code', null, c)); ln.appendChild(copyBtn(K('복사', 'Copy'), c)); nb.appendChild(ln); return; }
-              seg = seg.replace(/^\n+|\n+$/g, ''); if (!seg) return;
-              if (cut) return;
-              if (used + seg.length > 500) { seg = seg.slice(0, Math.max(0, 500 - used)) + K('… (열어서 전체 보기)', '… (open to read all)'); cut = true; }
-              used += seg.length; nb.appendChild(richText('div', '', seg));
-            });
+            // 2,000자까지는 그대로 다. 더 길면 앞 600자 + «가운데 n자 줄임 — 전체 보기» + 답할 부분(명령 칸 포함) — 앞도 끝도 말없이 버리지 않는다
+            var nb = el('div', 'need-body'), fk = 'needfull:' + (r.id || r.sessionId), full = !!askFull[fk], long = rest.length > 2000;
+            var put = function (txt) {
+              txt.split(/(\u0001\d+)/).forEach(function (seg) {
+                var cm = seg.match(/^\u0001(\d+)$/);
+                if (cm) { var c = codes[+cm[1]], ln = el('div', 'todo-cmd'); ln.appendChild(el('code', null, c)); ln.appendChild(copyBtn(K('복사', 'Copy'), c)); nb.appendChild(ln); return; }
+                seg = seg.replace(/^\n+|\n+$/g, ''); if (seg) nb.appendChild(richText('div', '', reportText(seg)));
+              });
+            };
+            var more = function (label) {
+              var mb2 = el('button', 'more', label);
+              mb2.addEventListener('click', function (ev) { ev.stopPropagation(); askFull[fk] = !askFull[fk]; if (askFull[fk]) needRoomFull(r); renderAgain(); });
+              nb.appendChild(mb2);
+            };
+            if (!long || full) { put(rest); if (long) more(K('접기', 'Show less')); }
+            else {
+              var ls = rest.split('\n'), at = askAt(ls), hn = 0, used = 0;
+              while (hn < at && used + ls[hn].length <= 600) used += ls[hn++].length + 1;
+              var hid = ls.slice(hn, at).join('\n').length;
+              if (hn) put(ls.slice(0, hn).join('\n'));
+              if (hid || r.cut) more(r.cut ? K('⋯ 가운데 줄임 — 전체 보기', '⋯ part hidden here — show all') : K('⋯ 가운데 ' + hid + '자 줄임 — 전체 보기', '⋯ ' + hid + ' chars hidden here — show all'));   // r.cut: 서버가 이미 가운데를 줄여 준 아주 긴 보고 — 누르면 전문을 받음
+              put(ls.slice(at).join('\n'));
+            }
             qx.appendChild(nb);
           }
           if (rcmds.length) {
@@ -8691,6 +8746,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           sumRow(K('정기 확인', 'Routine check'), dpParts);
         }
         if (sv) sumRow(K('서비스', 'Services'), [], sv);
+        if (p.verify) verifyRow(p, sumRow(K('검증', 'Verify'), []));
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
         else if (OWN_NOW && data.browseSetup) { var aiS = sumRow(K('AI 테스트', 'AI test'), []); aiS.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;'; var aiT = el('span', 'muted', '⚪ ' + data.browseSetup.text); aiS.appendChild(aiT); aiS.appendChild(copyBtn(K('명령 복사', 'Copy command'), data.browseSetup.cmd)); aiS.title = K('서버 창(터미널)에 붙여 넣기 — 끝나면 1분 안에 «앞으로 끝나는 일 저절로 AI 테스트»·«다 통과하면 완료 처리까지» 체크가 나와요\n', 'Paste in a server terminal — within a minute the «auto AI test» and «mark done when all pass» checkboxes appear\n') + data.browseSetup.cmd; }
@@ -10264,9 +10320,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         document.getElementById('tm-mtotp').checked = j.team.memberTotp !== false;
         (function () {   // 💻 내 컴퓨터 크롬 켜기/끄기 — 팀 저장과 따로 바로
           var mc = lastData && lastData.mac, row = document.getElementById('tm-mac-row'), cb = document.getElementById('tm-mac');
+          var rr = document.getElementById('tm-runner-row'); if (rr) rr.hidden = !(mc && mc.on);   // 꺼 두면 «팀원도» 줄도 숨김(값은 그대로)
           if (!row || !cb || !OWN_NOW || !mc || !(mc.on || mc.off)) return;
           row.hidden = false; cb.checked = !mc.off;
-          cb.onchange = function () { var want = cb.checked; cb.disabled = true; act('/api/mac-runner', { off: !want }).then(function (r) { cb.disabled = false; if (!r || !r.ok) cb.checked = !want; else if (typeof refresh === 'function') refresh(); }); };
+          cb.onchange = function () { var want = cb.checked; cb.disabled = true; act('/api/mac-runner', { off: !want }).then(function (r) { cb.disabled = false; if (!r || !r.ok) cb.checked = !want; else { if (rr) rr.hidden = !want; if (typeof refresh === 'function') refresh(); } }); };
         })();
         document.getElementById('tm-answers').value = j.team.memberAnswers;
         rowsEl.textContent = ''; j.team.members.forEach(function (m) { row(m, false); });

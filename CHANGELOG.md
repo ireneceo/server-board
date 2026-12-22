@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.6.85] - 2026-12-22
+
+- **«💻 My computer Chrome» is now off unless you turn it on** — the earlier «off» switch was stored per server, so boards that updated still showed the box. It is now hidden on every server (top box, card buttons, team option, help text, AI hand-offs, to-do counts) until the owner turns it on in ⚙ Settings «Team». **If you use it, turn it on once after updating**; paired computers and past jobs are kept.
+- **Develop first, verify in batches (optional, off by default)** — per project, new sessions can end after a quick check while a «🧪 Batch verification» session verifies finished tasks together. Sensitive changes are still verified right away, and every deploy stays blocked until the verified commit has caught up. Needs a `verifySplit` settings file in the project (see the server guide).
+- **Waiting-for-answer cards no longer drop the beginning of a report** — when a session asked through its report, the board kept only the last 14 lines (or everything after the last line matching words like «to decide»), so earlier steps vanished and «Expand all» could not bring them back. The opened session now shows the whole report with the question on top; the card shows reports up to 2,000 characters in full and folds only the middle of longer ones behind a «show all» button. Lines that merely contain the question or a command keep their explanation.
+- **«Where to check» links are read correctly** — a Korean particle glued to an address in a report (`/tasks`를, https://…/tasks는) no longer becomes part of the link, which opened a «page does not exist» screen. When a report has a «Where to check» section, only the links in that section become buttons and AI-test rows; addresses mentioned in explanations are ignored.
+
 ## [0.6.84] - 2026-12-21
 
 - **Checks: «📦 Hand off all»** — the «🔍 Checks» results now have a «Hand off all» button (all checks, per kind, and per project card) that turns every open item into fix tasks at once. Items of the same check and target project are bundled up to 6 per session, one commit per item; «Keep», sudo and already-handed items are skipped (`POST /api/audit-fix-all`, owner only).

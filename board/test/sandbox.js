@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 
 const SRC = path.join(__dirname, '..');
-const FILES = ['server.js', 'index.html', 'auth.js', 'auth-cli.js', 'gate.js', 'deploy-runner.js', 'backup.js', 'key-window.js', 'updater.js', 'update-runner.js', 'account.js', 'progress.js', 'proc-peek.js', 'review.js', 'front-scope.js', 'front-guard.js', 'data-lock.js', 'program.js', 'runner-keys.js', 'vscreen.js', 'srvfiles.js', 'usage.js', 'workgroups.js', 'finish-marks.js', 'due-probe.js', 'disk-watch.js', 'config.example.json'];
+const FILES = ['server.js', 'index.html', 'auth.js', 'auth-cli.js', 'gate.js', 'deploy-runner.js', 'backup.js', 'key-window.js', 'updater.js', 'update-runner.js', 'account.js', 'progress.js', 'proc-peek.js', 'review.js', 'front-scope.js', 'front-guard.js', 'data-lock.js', 'program.js', 'runner-keys.js', 'vscreen.js', 'srvfiles.js', 'usage.js', 'workgroups.js', 'finish-marks.js', 'verify-split.js', 'due-probe.js', 'disk-watch.js', 'config.example.json'];
 
 // 가짜 claude — 시험이 부르는 명령만 흉내 낸다
 const FAKE_CLAUDE = `#!/usr/bin/env node
@@ -60,6 +60,8 @@ function loadBoard(opts) {
   // 10초 넘는 안전 타이머(로그인 창 10분 뒤 접기 등)도 시험이 끝난 프로세스를 붙잡지 않게
   const st = global.setTimeout;
   global.setTimeout = (fn, ms, ...a) => { const t = st(fn, ms, ...a); if (ms >= 10000 && t && t.unref) t.unref(); return t; };
+  if (opts && opts.mac) { const s0 = board.loadState(); s0.macRunner = { off: false }; board.saveState(s0); }
+  if (opts && opts.mac === 'files') { fs.mkdirSync(path.join(sb.dir, 'runner'), { recursive: true }); for (const n of ['dev-chrome.sh', 'dev-chrome.ps1']) fs.writeFileSync(path.join(sb.dir, 'runner', n), '#\n'); }
   return { board, sb };
 }
 

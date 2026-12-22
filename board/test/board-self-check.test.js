@@ -8,7 +8,7 @@ const path = require('path');
 const http = require('http');
 const { loadBoard } = require('./sandbox');
 
-const { board, sb } = loadBoard({ projects: undefined });
+const { board, sb } = loadBoard({ projects: undefined, mac: true });
 test.after(() => sb.cleanup());
 const BROWSE = path.join(sb.root, 'bin', 'browse');
 fs.writeFileSync(BROWSE, '#!/bin/sh\n', { mode: 0o755 });

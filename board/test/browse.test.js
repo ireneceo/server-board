@@ -8,7 +8,7 @@ const http = require('http');
 const { loadBoard } = require('./sandbox');
 
 const S1 = 'aaaa0001-0000-0000-0000-000000000000', S2 = 'aaaa0002-0000-0000-0000-000000000000';
-const { board, sb } = loadBoard({ projects: undefined });
+const { board, sb } = loadBoard({ projects: undefined, mac: 'files' });
 test.after(() => sb.cleanup());
 const pj = path.join(sb.home, 'dev-server', 'projects.json');
 fs.writeFileSync(path.join(sb.root, 'bin', 'browse'), '#!/bin/sh\n', { mode: 0o755 });   // 도구가 있는 서버(없으면 단추·주소가 꺼짐)

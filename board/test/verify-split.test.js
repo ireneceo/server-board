@@ -1,0 +1,215 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const { execFileSync } = require('child_process');
+const { loadBoard } = require('./sandbox');
+
+const { board, sb } = loadBoard();
+test.after(() => sb.cleanup());
+const VSP = require('../verify-split');
+const dir = path.join(sb.root, 'proj');
+const git = (...a) => execFileSync('git', ['-C', dir].concat(a), { encoding: 'utf8' }).trim();
+const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
+let nC = 0;
+const commit = (f) => { put(f, 'v' + (++nC) + '\n'); git('add', '-A'); git('commit', '-qm', f + ' ' + nC); return git('rev-parse', 'HEAD'); };
+git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't');
+put('deploy.sh', '#!/bin/sh\nexit 0\n'); fs.chmodSync(path.join(dir, 'deploy.sh'), 0o755);
+put('scripts/verify-split.json', JSON.stringify({ paths: ['src', 'scripts'], ignore: ['src/version.json'], nowPaths: ['(^|/)auth', 'migrations/'], fastNote: '빌드 1번', batch: '전체 검사' }));
+commit('src/a.js');
+const proj = { key: 'demo', name: 'Demo', dir, stateFile: 'session-state.md', prodLabel: '운영', verifySplit: 'scripts/verify-split.json', deploy: { command: './deploy.sh --auto', prep: true } };
+fs.writeFileSync(path.join(sb.home, 'dev-server', 'projects.json'), JSON.stringify([proj]));
+
+const T0 = Date.now();
+let clock = T0;
+const V = () => (board.loadState().verifySplit || {}).demo;
+const reset = (on) => { const s = board.loadState(); s.queue = []; s.qStarted = {}; s.asks = {}; s.paused = {}; s.deployAuto = {}; s.completed = {}; s.verifySplit = { demo: { on: on !== false, at: new Date(clock).toISOString(), since: new Date(clock).toISOString(), mark: { commit: git('rev-parse', 'HEAD') }, rooms: {} } }; board.saveState(s); };
+const room = (id, rep, o) => Object.assign({ id, sessionId: 's-' + id, name: '일 ' + id, project: 'demo', kind: 'background', cwd: dir, turnOpen: false, status: { code: 'done' }, lastReport: rep, lastReportAt: (clock += 1000), startedAt: T0 }, o || {});
+const begin = (id) => { const s = board.loadState(); VSP.started(s.verifySplit.demo, id, '일 ' + id, git('rev-parse', 'HEAD'), T0 - 1000); board.saveState(s); };
+const tick = (rooms, now) => board.verifyTick({ rooms }, [proj], now || clock);
+const blocked = async () => { const x = await board.verifyCtx(proj); return !x.ok || x.n > 0 || x.wait > 0; };
+const gate = async (via) => (await board.runner.check(proj, { via, verify: await board.verifyCtx(proj) })).find((x) => x.code === 'verify');
+const openBatch = async (id) => {   // 대기열의 묶음을 연 것처럼
+  const q = board.loadState().queue.find((x) => /^verify:/.test(x.ref || '')); assert.ok(q, '묶음이 대기열에 있음');
+  const full = await board.verifyBatchOpen(proj, q);
+  const s = board.loadState(); s.queue = s.queue.filter((x) => x.qid !== q.qid); s.qStarted[q.qid] = { id, at: new Date(clock).toISOString() }; board.saveState(s);
+  return full;
+};
+
+test('설정 파일 — 없으면·틀리면 켤 수 없고, 켠 뒤 망가지면 배포를 막음', async () => {
+  assert.equal(VSP.conf({ dir }), null);
+  assert.equal(VSP.conf({ dir, verifySplit: 'x.json' }).err, 'nofile');
+  assert.equal(VSP.conf({ dir, verifySplit: '../x.json' }).err, 'path');
+  assert.equal(VSP.conf(proj).ok, true);
+  reset(); const f = path.join(dir, proj.verifySplit), old = fs.readFileSync(f, 'utf8');
+  fs.writeFileSync(f, '{'); assert.equal((await gate('button')).ok, false); assert.ok(!(await gate('button')).fixable);
+  fs.writeFileSync(f, old); assert.equal((await gate('button')).ok, true);
+});
+
+test('보고 줄 — 줄 머리만 · 코드 묶음 안은 안 셈', () => {
+  const p = VSP.parse('✅\n- **[검증함]** 로그인 실호출\n본문 [검증 전] 인용\n```\n[검증 전] 예시\n1 | 통과 | x\n```\n1 | 통과 | a\n- 2 | 문제 | b\n검증 기준 커밋: `abcdef1234`');
+  assert.equal(p.verified, '로그인 실호출'); assert.equal(p.pending, undefined);
+  assert.deepEqual(p.rows.map((x) => x.ok), [true, false]); assert.equal(p.commit, 'abcdef1234');
+});
+
+test('막는 것 · 안 막는 것 — 터미널·⏸ 방 커밋은 막음, 문서·ignore 는 안 막음, 버튼·자동·정기 같음', async () => {
+  reset(); assert.equal(await blocked(), false);
+  commit('docs/x.md'); commit('src/version.json'); assert.equal(await blocked(), false);
+  commit('src/a.js');
+  for (const via of ['button', 'auto', 'schedule']) { const g = await gate(via); assert.equal(g.ok, false, via); assert.equal(g.fixable, true); }
+  reset(); begin('aaaa0001'); commit('src/b.js');
+  await tick([room('aaaa0001', '⏸ 답 필요 — 물음')]);
+  assert.equal(V().rooms.aaaa0001.state, 'none'); assert.equal(await blocked(), true); assert.equal(V().pend.outside, 1);
+});
+
+test('[검증함] 방 범위는 안 막음 · 그 사이 남의 검증 전 커밋은 그대로 막음', async () => {
+  reset(); begin('aaaa0002'); commit('src/auth.js');
+  await tick([room('aaaa0002', '✅ 완료\n[검증함] 로그인 전부')]);
+  assert.equal(V().rooms.aaaa0002.state, 'ok'); assert.equal(await blocked(), false);
+  reset(); begin('aaaa0003'); begin('aaaa0004'); commit('src/auth.js'); commit('src/c.js');
+  await tick([room('aaaa0003', '✅ 완료\n[검증함] 됨'), room('aaaa0004', '✅ 완료')]);
+  assert.equal(await blocked(), true, '겹친 범위는 빼지 않음');
+});
+
+test('답 받고 다시 일한 방 — 사이에 낀 터미널 커밋은 [검증함] 에 안 들어감', async () => {
+  reset(); begin('aaaa0005'); commit('src/a.js');
+  await tick([room('aaaa0005', '⏸ 물음')]);
+  commit('src/term.js');
+  await tick([room('aaaa0005', '⏸ 물음', { turnOpen: true })]);
+  commit('src/a.js');
+  await tick([room('aaaa0005', '✅ 완료\n[검증함] 다시')]);
+  const x = await board.verifyCtx(proj); assert.equal(x.n, 1);
+});
+
+test('표지를 빼먹어도 검증 전 · 바로 검증할 경로면 기다리지 않고 맨 앞 묶음', async () => {
+  reset(); begin('aaaa0006'); commit('src/x.js'); await tick([room('aaaa0006', '✅ 완료')]);
+  assert.equal(V().rooms.aaaa0006.state, 'wait'); assert.equal(V().batch, undefined, '방금 끝나 아직 한가하지 않음');
+  begin('aaaa0007'); commit('src/auth/login.js');
+  const s = board.loadState(); s.queue.push({ qid: 'h1', project: 'demo', task: '사람 일', createdAt: new Date().toISOString() }); board.saveState(s);
+  await tick([room('aaaa0006', '✅ 완료', { lastReportAt: clock }), room('aaaa0007', '✅ 완료\n[검증 전] 로그인 문구')]);
+  assert.equal(V().rooms.aaaa0007.now, 'src/auth/login.js'); assert.equal(V().batch.why, 'now');
+  assert.match(board.loadState().queue[0].ref, /^verify:/);
+  await tick([]); assert.ok(V().batch, '바로 검증 묶음은 사람 일에 양보하지 않음');
+});
+
+test('한가해서 넣은 묶음은 사람 일에 양보 · 5개 쌓이면 양보 안 함', async () => {
+  reset(); begin('aaaa0008'); commit('src/y.js'); const r = room('aaaa0008', '✅ 완료'); await tick([r]);
+  await tick([r], clock + VSP.QUIET_MS + 60e3); assert.equal(V().batch.why, 'quiet');
+  const s = board.loadState(); s.queue.push({ qid: 'h2', project: 'demo', task: '사람 일', createdAt: new Date().toISOString() }); board.saveState(s);
+  await tick([r]); assert.equal(V().batch, undefined); assert.deepEqual(board.loadState().queue.map((q) => q.qid), ['h2']);
+  for (let i = 1; i <= 4; i++) { begin('bbbb000' + i); commit('src/m' + i + '.js'); await tick([r, room('bbbb000' + i, '✅ 완료')]); }
+  assert.equal(V().batch.why, 'many'); await tick([r]); assert.equal(V().batch.why, 'many');
+});
+
+test('묶음 결과 — 문제·빠진 줄·엉뚱한 해시면 기준 그대로, 다 통과하면 열림', async () => {
+  const run = async (rep) => {
+    reset(); const m0 = V().mark.commit; begin('cccc0001'); commit('src/k.js'); const r = room('cccc0001', '✅ 완료\n[검증 전] k'); await tick([r]);
+    { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }
+    const q = await openBatch('dddd0001');
+    assert.match(q.task, /1\. «일 cccc0001»/); assert.match(q.task, /전체 검사/);
+    await tick([r, room('dddd0001', rep(git('rev-parse', 'HEAD')))]);
+    return { raised: V().mark.commit !== m0, v: V(), blocked: await blocked() };
+  };
+  let x = await run((h) => '✅ 끝\n1 | 문제 | 깨짐\n검증 기준 커밋: ' + h); assert.equal(x.raised, false); assert.equal(x.blocked, true); assert.equal(x.v.last.problems, 1);
+  await tick([], clock + VSP.QUIET_MS * 2); assert.equal(V().batch, undefined, '바뀐 것 없으면 같은 실패를 되풀이하지 않음');
+  x = await run(() => '✅ 끝\n1 | 통과 | 됨\n검증 기준 커밋: ' + 'deadbeef'.repeat(5)); assert.equal(x.v.last.fail, 'bad-commit'); assert.equal(x.blocked, true);
+  x = await run((h) => '✅ 끝\n검증 기준 커밋: ' + h); assert.equal(x.v.last.fail, 'no-rows'); assert.equal(x.blocked, true);
+  x = await run((h) => '❌ 막힘\n1 | 통과 | 됨\n검증 기준 커밋: ' + h); assert.equal(x.blocked, true);
+  x = await run((h) => '✅ 끝\n1 | 통과 | 됨\n검증 기준 커밋: ' + h); assert.equal(x.raised, true); assert.equal(x.blocked, false); assert.deepEqual(x.v.rooms, {});
+});
+
+test('묶음 도중 새로 끝난 일은 안 본 것 — 기준이 앞서 가도 막힘', async () => {
+  reset(); begin('cccc0002'); commit('src/k.js'); const r = room('cccc0002', '✅ 완료'); await tick([r]);
+  { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }
+  await openBatch('dddd0002');
+  begin('cccc0003'); commit('src/late.js'); const late = room('cccc0003', '✅ 완료'); await tick([r, late]);
+  await tick([r, late, room('dddd0002', '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD'))]);
+  assert.equal(V().last.raised, true); assert.equal(await blocked(), true); assert.deepEqual(Object.keys(V().rooms), ['cccc0003']);
+});
+
+test('통과한 방을 «완료 처리» 해도 검증 전으로 되돌아가지 않음 · 완료 처리된 일하던 방은 셈', async () => {
+  reset(); begin('ffff0001'); commit('src/z.js'); const r = room('ffff0001', '✅ 완료'); await tick([r]);
+  { const s = board.loadState(); s.verifySplit.demo.rooms.ffff0001.state = 'passed'; s.completed['s-ffff0001'] = { id: 'ffff0001', sessionId: 's-ffff0001', project: 'demo', report: '✅ 완료', confirmedAt: new Date(clock + 5000).toISOString() }; board.saveState(s); }
+  await tick([]); assert.equal(V().rooms.ffff0001.state, 'passed');
+  { const s = board.loadState(); s.verifySplit.demo.rooms.ffff0001.state = 'work'; board.saveState(s); }
+  await tick([]); assert.equal(V().rooms.ffff0001.state, 'wait');
+});
+
+test('끄기 — 끈 순간까지는 계속 막고, 그 뒤 커밋은 안 셈 · 빠르게 시작한 방은 끝날 때까지 셈', async () => {
+  reset(); begin('eeee0001'); commit('src/q.js');
+  { const s = board.loadState(); Object.assign(s.verifySplit.demo, { on: false, until: git('rev-parse', 'HEAD') }); board.saveState(s); }
+  const last = commit('src/q2.js'); const r = room('eeee0001', '✅ 완료'); await tick([r]);
+  assert.equal(V().until, last); assert.equal(await blocked(), true);
+  commit('src/normal.js');
+  { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }
+  await openBatch('dddd0003');
+  await tick([r, room('dddd0003', '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD'))]);
+  await tick([r]); assert.equal(V(), undefined, '다 비면 기록을 지움'); assert.equal(await board.verifyCtx(proj), undefined);
+});
+
+test('방 시작 글 — 켜졌을 때 보통 일만 · 점검·배포·AI 테스트·묶음·명령·답 이어서는 뺌', async () => {
+  reset(); const ok = await board.verifyStartNote(proj, { task: '고쳐 줘', title: '고치기' });
+  assert.match(ok.note, /빌드 1번/); assert.match(ok.note, /\[검증함\]/); assert.equal(ok.head, git('rev-parse', 'HEAD'));
+  for (const q of [{ task: '/개발완료', title: 'x' }, { task: 'a', gate: 'deploy' }, { task: 'a', autoTest: true }, { task: 'a', ref: 'verify:demo:1' }, { task: 'a', title: '🧪 묶음 검증' }, { task: 'a', title: '🔧 고치기' }, { task: 'a', title: '배포 준비' }, { task: 'a', resumeSessionId: 'x' }, { task: 'a', deployFix: true }])
+    assert.equal((await board.verifyStartNote(proj, q)).note, '', JSON.stringify(q));
+  reset(false); assert.equal((await board.verifyStartNote(proj, { task: 'a', title: 'b' })).note, '');
+});
+
+test('배포 누름 — 묶음 먼저 → 통과하면 이어서 · 검증 방이 커밋했으면 한 번 더 · 통과 못 하면 멈춤', async () => {
+  const press = async (rep, during) => {
+    reset(); commit('src/d.js'); await tick([]);
+    assert.equal(await board.verifyDeployStart(proj, { by: '__OWNER__' }), true);
+    assert.equal(V().batch.why, 'deploy'); await openBatch('dddd0004');
+    if (during) during();
+    await tick([room('dddd0004', rep(git('rev-parse', 'HEAD')))]);
+    const did = []; await board.verifyDeployStep(proj, 'demo', did);
+    return { did, st: board.loadState() };
+  };
+  let x = await press((h) => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + h);
+  assert.deepEqual(x.did, ['demo:verify-continue']); assert.ok(x.st.queue.some((q) => q.gate === 'deploy' && q.runner));
+  x = await press((h) => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + h, () => commit('src/fix.js'));
+  assert.deepEqual(x.did, ['demo:verify-stop']); assert.ok(!x.st.queue.some((q) => q.gate === 'deploy')); assert.ok(Object.values(x.st.asks).some((a) => /한 번 눌러 이어서/.test(a.title)));
+  x = await press((h) => '✅\n1 | 문제 | 깨짐\n검증 기준 커밋: ' + h);
+  assert.deepEqual(x.did, ['demo:verify-stop']); assert.ok(!x.st.queue.some((q) => q.gate === 'deploy'));
+  // 카드를 닫으면 배포만 그만둠
+  reset(); commit('src/d.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
+  { const s = board.loadState(); s.asks = {}; board.saveState(s); }
+  const did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, ['demo:verify-cancelled']); assert.ok(V().batch);
+});
+
+test('설정 주소 — 주인만 · 켜면 지금 커밋이 기준 · 방 시작 자리에서 글과 장부가 붙음', async () => {
+  reset(); { const s = board.loadState(); s.verifySplit = {}; board.saveState(s); }
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  const port = board.server.address().port;
+  const req = (p, body, sock) => new Promise((ok, no) => { const pr = http.request({ host: '127.0.0.1', port, path: p, method: 'POST', agent: false, headers: { 'x-test-sock': sock, host: 'localhost:8800', origin: 'http://localhost:8800', 'content-type': 'application/json' } }, (r) => { let d = ''; r.on('data', (c) => d += c); r.on('end', () => ok({ code: r.statusCode, j: JSON.parse(d || '{}') })); }); pr.on('error', no); pr.end(JSON.stringify(body)); });
+  try {
+    assert.equal((await req('/api/verify-split', { project: 'demo', on: true }, 'agent')).code, 403);
+    assert.equal(V(), undefined);
+    const r = await req('/api/verify-split', { project: 'demo', on: true }, 'terminal'); assert.equal(r.code, 200, JSON.stringify(r.j));
+    assert.equal(V().mark.commit, git('rev-parse', 'HEAD'));
+    assert.equal((await req('/api/verify-now', { project: 'demo' }, 'terminal')).code, 409, '검증 전 없음');
+    { const s = board.loadState(); s.queue.push({ qid: 'w1', project: 'demo', title: '새 일', task: '새 일 해 줘', createdAt: new Date().toISOString() }); board.saveState(s); }
+    const go = await board.startQueuedNow(board.loadState().queue[0], proj); assert.ok(go.ok, go.err);
+    const bg = fs.readFileSync(process.env.FAKE_BG_LOG, 'utf8').trim().split('\n').pop();
+    assert.match(bg, /묶어서 따로/); assert.equal(V().rooms.deadbeef.state, 'work');
+    const d = await board.buildBoard(); const pv = d.projects.find((p) => p.key === 'demo').verify; assert.equal(pv.on, true); assert.equal(pv.ready, true);
+  } finally { board.server.close(); }
+});
+
+test('실행기 없는 솔루션의 정기 점검 — 검증 전이면 배포 단계만 빼고 묶음을 넣음 · 검증됐거나 꺼졌거나 실행기 있으면 그대로', async () => {
+  const p2 = Object.assign({}, proj); delete p2.deploy;
+  const item = () => { const s = board.loadState(); const q = { qid: 'chk1', project: 'demo', gate: 'check', steps: ['health', 'deploy'], task: 'x', createdAt: new Date().toISOString() }; s.queue = [q]; board.saveState(s); return q; };
+  reset(); assert.equal(await board.verifyCheckDrop(p2, item()), null, '검증 전 없음');
+  commit('src/a.js');
+  assert.equal(await board.verifyCheckDrop(proj, item()), null, '실행기 있으면 runner.check 가 막음');
+  const r = await board.verifyCheckDrop(p2, item());
+  assert.deepEqual(r.steps, ['health']);
+  const s = board.loadState();
+  assert.deepEqual(s.queue.find((q) => q.qid === 'chk1').steps, ['health']);
+  assert.ok(s.queue.some((q) => /^verify:demo:/.test(q.ref || '')), '묶음 검증이 들어감');
+  assert.ok(Object.values(s.asks).some((a) => /검증 전/.test(a.title)));
+  const s0 = board.loadState(); delete s0.verifySplit; board.saveState(s0);
+  assert.equal(await board.verifyCheckDrop(p2, item()), null, '켠 적 없으면 그대로');
+});

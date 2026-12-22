@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadBoard } = require('./sandbox');
-const { board, sb } = loadBoard({ projects: undefined });
+const { board, sb } = loadBoard({ projects: undefined, mac: 'files' });
 test.after(() => sb.cleanup());
 
 const at = '2026-12-15T19:44:16.768Z';
@@ -12,6 +12,7 @@ function mkState() {
   return {
     queue: [{ qid: 'qwait', project: 'demo', task: 'x', ref: 'browsetodo:all:demo:qwait', createdAt: at }],
     qStarted: { qrun: { id: 'rrun' }, qdone: { id: 'rdone' }, qgone: { id: 'rgone' } },
+    macRunner: { off: false },
     macJobs: { m1: { tid: 'tmac', state: 'wait' } },
     completed: { s: { id: 'rdone', report: '✅\n- 1 | 사람이 해야 함 | tperson | 녹음' } },
     asks: { topen: card('topen'), tq: card('tq'), trun: card('trun'), tperson: card('tperson'), tgone: card('tgone'), tmac: card('tmac'), twait: card('twait', { after: '2099-01-01' }) },
@@ -32,8 +33,10 @@ test('카드마다 상태 하나 — 대기열은 «기다림», 판정 없이 �
   assert.equal(s('tperson'), 'person');
   assert.equal(s('tgone'), 'open');
   assert.equal(s('tmac'), 'macOff');
-  st.macRunner = { seenAt: at };
+  st.macRunner = { off: false, seenAt: at };
   assert.equal(s('tmac'), 'mac');
+  st.macRunner = { seenAt: at };   // 안 켠 서버 — 옛 크롬 일은 세지 않음(다시 AI 에게 맡길 수 있음)
+  assert.equal(s('tmac'), 'open');
 });
 
 test('솔루션 숫자 = 파란 칸 셈(미룸·기다림 뺌) · 나눈 숫자 합 = 전체 · 단추 숫자는 그 일부', () => {

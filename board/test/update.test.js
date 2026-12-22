@@ -231,7 +231,9 @@ test('업데이트: 시험하는 사이 이 서버에서 커밋이 생김 → �
     assert.strictEqual(r.result, 'blocked', JSON.stringify(r)); assert.strictEqual(r.why, 'head-moved');
     assert.strictEqual(sh(t.inst, 'git log -1 --format=%s'), 'mid-test');
     assert.strictEqual(fs.readFileSync(path.join(t.inst, 'board', 'VERSION'), 'utf8').trim(), '0.1.0');
-    const res = await fetch('http://127.0.0.1:' + t.port + '/'); assert.strictEqual(res.status, 200);
+    let res = null;   // 다시 켠 직후라 아직 문을 안 열었을 수 있음 — 10초까지 기다림(바쁜 서버에서 헛실패)
+    for (let i = 0; i < 50 && !res; i++) res = await fetch('http://127.0.0.1:' + t.port + '/').catch(() => new Promise((x) => setTimeout(() => x(null), 200)));
+    assert.ok(res, '다시 켜짐'); assert.strictEqual(res.status, 200);
   } finally { t.cleanup(); }
 });
 

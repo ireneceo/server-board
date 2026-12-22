@@ -11,6 +11,7 @@ const acct = require('./account');
 const peek = require('./proc-peek');
 const review = require('./review');
 const DPB = require('./due-probe');
+const VSP = require('./verify-split');
 const FM = require('./finish-marks');
 const crypto = require('crypto');
 const zlib = require('zlib');
@@ -259,7 +260,7 @@ const ORIGIN = 'http://localhost:' + PORT;
 const OWN = (s) => typeof s === 'string' && s.indexOf('__OWNER__') >= 0 ? s.split('__OWNER__').join(OWNER) : s;
 const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const HIDE_LINK_RE = new RegExp(['127\\.0\\.0\\.1'].concat((CONFIG.hideLinkHosts || []).map(reEsc)).join('|'));
-const LINK_PATH_RE = new RegExp('(?:^|[\\s(«])(\\/(?:' + (CONFIG.linkPaths || []).join('|') + ')[^\\s)»,]*)');
+const LINK_PATH_RE = new RegExp('(?:^|[\\s(«`])(\\/(?:' + (CONFIG.linkPaths || []).join('|') + ')[^\\s)»,`]*)');
 const T = (t) => t.replace(/__OWNER__/g, OWNER).replace(/https:\/\/dev\.example\.com\/admin\/orders/g, CONFIG.linkExample)
   .replace(/localhost:8800/g, 'localhost:' + PORT).replace(/127\.0\.0\.1:8800/g, '127.0.0.1:' + PORT);
 const PROJECTS_FILE = path.join(BOARD_DIR, 'projects.json');
@@ -2181,19 +2182,46 @@ function extractLinks(report, proj) {
   if (!v) { v = extractLinks0(report, proj); if (linksMemo.size > 400) linksMemo.clear(); linksMemo.set(mk, v); }
   return v.map((x) => Object.assign({}, x));
 }
-function extractLinks0(report, proj) {
-  const out = []; const seen = new Set();
+const JOSA = '(?:으로|로|에서|에게|에|까지|부터|처럼|보다|이나|나|이랑|랑|이라고|라고|이라는|라는|이라|라|이며|며|이고|고|입니다|이에요|예요|이다|은|는|이|가|을|를|과|와|의|도|만)';
+const JOSA_TAIL = '(?:' + JOSA + '|(?:에서|에|으로|로|까지|부터)(?:는|도|만|의))';
+const JOSA_WORD_RE = new RegExp('([A-Za-z0-9\\]}])' + JOSA_TAIL + '$');
+const JOSA_SLASH_RE = /\/(?:에서|에서는|에서도|에는|으로|입니다|이에요|예요|는|를|을)$/;
+function trimLinkTail(u) {
+  const v = u.replace(/([A-Za-z0-9])\([가-힣].*$/, '$1').replace(/[.。:;!]+$/, '');   // «/pos(브랜드 화면)» 의 풀이도 뗌
+  return v.replace(JOSA_WORD_RE, '$1').replace(JOSA_SLASH_RE, '/');
+}
+// «확인할 곳» 절의 줄만 — 절이 있으면 «원인·확인» 같은 설명 줄 속 주소(옛 주소·틀린 주소도 섞임)는 확인할 곳이 아니다. 절이 없으면 null
+const WHERE_HEAD_RE = /^(?:확인할 곳|Where to check)(?![가-힣»])/i;
+function whereLines(report) {
+  const out = []; let on = false, has = false;
   for (const raw of report.split('\n')) {
+    const t = raw.trim();
+    const bare = t.replace(/^(?:#{1,6}\s+|[-*•]\s+)?/, '').replace(/[*«»`]/g, '').trim();
+    if (WHERE_HEAD_RE.test(bare)) { on = has = true; out.push(raw); continue; }
+    if (on && (/^#{1,6}\s/.test(t) || /^\*\*[^*]+\*\*\s*[:：]?$/.test(t)) && !/https?:\/\//.test(t)) on = false;
+    if (on) out.push(raw);
+  }
+  return has ? out : null;
+}
+function extractLinks0(report, proj) {
+  const where = whereLines(report);
+  const v = where ? linksInLines(where, proj) : [];
+  return v.length ? v : linksInLines(report.split('\n'), proj);
+}
+function linksInLines(lines, proj) {
+  const out = []; const seen = new Set();
+  for (const raw of lines) {
     let line = raw.replace(/[`*]/g, '');
     // 줄 끝 «[as=owner ws=6]» — 그 역할 시험 계정으로 열기 (kit/DEV-LOGIN.md ·
     const tag = parseAsTag(line); if (tag) line = line.replace(AS_TAG_RE, '');
-    const urls = line.match(/https?:\/\/[^\s)>\]»"'`,]+/g) || [];
+    const src = raw.replace(/\*\*/g, '`').replace(/\*/g, '');   // 주소를 감싼 ` · ** 는 주소의 끝 — 지우고 찾으면 뒤 글자가 주소에 붙는다
+    const urls = src.match(/https?:\/\/[^\s)>\]»"'`,]+/g) || [];
     if (!urls.length && proj && proj.devUrl) {
-      const m = line.match(LINK_PATH_RE);
+      const m = src.match(LINK_PATH_RE);
       if (m && /(확인|열어|화면|페이지|보세요|눌러|check|open|page|screen|click|\bsee\b)/i.test(line)) urls.push(proj.devUrl + m[1]);
     }
     for (let u of urls) {
-      u = u.replace(/[.。]+$/, '');
+      u = trimLinkTail(u);
       if (HIDE_LINK_RE.test(u) || (/localhost/.test(u) && !u.includes('localhost:' + PORT)) || seen.has(u)) continue;
       seen.add(u);
       const label = line.replace(u, '').replace(/https?:\/\/\S+/g, '').replace(/^[\s\-•·>—–]+/, '').replace(/[—:-]\s*$/, '').trim().slice(0, 120);
@@ -2333,8 +2361,9 @@ const BROWSE_BIN = BROWSE_BINS.find((f) => fs.existsSync(f)) || BROWSE_BINS[0];
 // 💻 내 컴퓨터 크롬 실행기 — 공개판에도 들어가는 board/runner/ (BROWSE_PLAN.md 10절 · Fable ⑨) · 상황판이 /runner/<이름> 으로 내줌(비밀 없음)
 const runnerKeys = require('./runner-keys');
 const RUNNER_DIR = path.join(__dirname, 'runner'), RUNNER_FILES = ['dev-chrome.sh', 'dev-chrome.ps1'];
-/** 💻 내 컴퓨터 크롬을 지금 쓰나 — 실행기 파일 있음 + 주인이 «끄기» 안 함 · 꺼 두면 맨 위 칸·카드 단추·AI 가 넘기는 길 모두 숨김 */
-const macUse = (st) => macOn() && !((st || loadState()).macRunner || {}).off;
+/** 💻 내 컴퓨터 크롬을 지금 쓰나 — 처음부터 꺼짐 · 주인이 ⚙ 설정에서 켠 서버(off === false)만. 전엔 «끔» 이 그 서버 state 에만 남아 업데이트한 다른 서버엔 계속 보였음 · 꺼 두면 맨 위 칸·카드 단추·AI 가 넘기는 길 모두 숨김 */
+const macWanted = (st) => ((st || loadState()).macRunner || {}).off === false;
+const macUse = (st) => macOn() && macWanted(st);
 const macOn = () => RUNNER_FILES.every((f) => { try { fs.accessSync(path.join(RUNNER_DIR, f), fs.constants.R_OK); return true; } catch (_) { return false; } });
 /** 🤖 브라우저 도구 상태 — 'on' | 'nobin'(도구 파일 없음 — 옛 판) | 'nopw'(playwright-core 안 깖) | 'nochrome'(크롬 안 내려받음) · 파일 몇 개 보는 것뿐이라 캐시 없음(설치 끝나면 바로 켜짐) */
 function browseState() {
@@ -2382,7 +2411,7 @@ const browseDeepRule = (en) => en
 const browseLightRule = (en) => en
   ? '- Keep it light (batch): open each line, confirm what the note says is visible, and try at most the one action the note names.\n'
   : '- 묶음이라 가볍게: 줄마다 열어 설명대로 보이는지 + 설명에 적힌 동작 하나까지만 해 본다.\n';
-const browseMineRule = (en) => en
+const browseMineRule = (en) => !macUse() ? '' : en
   ? '- If a line can only be checked with the owner\'s personal account or a real browser (external login, real device, camera, payments page), write «[my computer]» in its «not seen» reason — the board then offers «💻 In my computer\'s Chrome» for that line only.\n'
   : '- 개인 계정 로그인·실제 브라우저가 있어야만 볼 수 있는 줄(외부 로그인·실기기·카메라·결제 화면)은 «못 봄» 까닭에 «[내 컴퓨터]» 를 적는다 — 상황판이 그 줄에만 «💻 내 컴퓨터 크롬으로» 단추를 붙인다.\n';
 const browseOwnerViewRule = (proj, en) => !(proj && proj.key === 'server' && proj.devLogin && viewOn()) ? '' : en
@@ -2944,7 +2973,9 @@ const BROWSE_AUTO_DAY_PROJ = 2, BROWSE_AUTO_DAY_ALL = 6, BROWSE_AUTO_NIGHT_END =
 const browseAutoDayKey = (ms) => { const p = tzParts(ms); return p.y + '-' + String(p.mo).padStart(2, '0') + '-' + String(p.d).padStart(2, '0'); };
 function browseAutoCands(st, projects, rooms, key, now) {
   const fixRooms = new Set(Object.values(st.browseJobs || {}).map((v) => v.fix && v.fix.room).filter(Boolean));
+  const vsr = (verifyOf(st, key) || {}).rooms || {};
   return browseCheckTargets(st, projects, rooms, key).filter((it) => {
+    if (vsr[it.r.id] && vsr[it.r.id].state === 'wait') return false;   // 🧪 묶음 검증 먼저 — 끝나면 후보로 돌아옴
     const r = it.r, sid = r.sessionId, rv = (st.reviewed || {})[sid];
     return /^\s*✅/.test(r.lastReport || '') && (r.lastReportAt || 0) > now - BROWSE_AUTO_RECENT_MS
       && !(st.completed || {})[sid] && !(st.deployChecked || {})[sid] && !(rv && !rv.ai) && !(st.deployNeed || {})[sid]
@@ -3066,7 +3097,7 @@ function memoDupOfCard(text, pk, st) {
 /** 직접 할 일 카드 하나의 AI 상태 — 맨 위 파란 칸·솔루션 카드·«AI 에게» 단추가 모두 이것 하나로 센다
  *   person = AI 가 «사람이 해야 함» 등으로 가름 · mac = 내 컴퓨터 크롬 차례 · macOff = 내 컴퓨터 크롬 일인데 컴퓨터가 연결된 적 없음(사람 몫으로 셈) */
 function todoAiState(st, t, rooms) {
-  if (macJobOpen(st, t.aid)) return macSeenAny(st) ? 'mac' : 'macOff';
+  if (macJobOpen(st, t.aid) && macUse(st)) return macSeenAny(st) ? 'mac' : 'macOff';   // 꺼 두면 옛 크롬 일은 세지 않음
   const v = (st.browseJobs || {})[t.aid];
   if (!v || v.kind !== 'todo' || !v.at) return 'open';
   if (t.postedAt && t.postedAt > v.at) return 'open';   // AI 가 해 본 뒤 고쳐 올림 — 다시 맡길 수 있음
@@ -3185,7 +3216,7 @@ function macJobView(st, user) {
   const jobs = Object.values(st.macJobs || {}).filter((j) => !user || runnerUserOf(j) === user).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40)
     .map((j) => ({ mid: j.mid, tid: j.tid, project: j.project, title: j.title, sites: j.sites, state: j.state, at: j.at, takenAt: j.takenAt, doneAt: j.doneAt, user: runnerUserOf(j), userName: (personOf(runnerUserOf(j)) || {}).name || runnerUserOf(j), first: j.result ? firstLine(j.result).slice(0, 160) : '', result: j.result || '', ok: j.ok === true, aiPosted: j.by === 'agent', plan: j.plan || '', from: runnerFrom(j) }));
   const r = st.macRunner || {};
-  return { off: !!r.off, seenAt: r.seenAt || null, jobs };
+  return { off: !macWanted(st), seenAt: r.seenAt || null, jobs };
 }
 // ── 💻 내 컴퓨터 크롬 — 모두(사람마다 자기 컴퓨터) · BROWSE_PLAN.md 10절 · Fable 설계 PASS-with-changes ①~⑩ ──
 const runnerUserOf = (j) => (j && j.user) || OWNER_ID;   // 옛 일(user 없음)은 주인 것
@@ -3349,7 +3380,7 @@ async function runnerMachine(req, res, url) {
   }
   if (url === '/api/runner/next') { const pv = st.runnerStage[rec.id] || {}; st.runnerStage[rec.id] = { stage: 'ready', at: new Date().toISOString(), svc: body.auto === true, errs: pv.errs, errsAt: pv.errsAt }; }
   if (url === '/api/runner/next') {
-    if ((st.macRunner || {}).off) { saveState(st); return txt(200, 'OFF\n'); }
+    if (!macWanted(st)) { saveState(st); return txt(200, 'OFF\n'); }
     const j = runnerPick(st, rec.user, body.auto === true);
     if (!j) { saveState(st); return txt(200, 'NONE\n'); }
     Object.assign(j, { state: 'taken', takenAt: new Date().toISOString(), dev: rec.id });
@@ -3375,7 +3406,7 @@ function runnerFileServe(res, name) {
 /** 이 사람의 💻 칸 자료 — 주인은 모두(일·기기), 다른 사람은 자기 것만 (Fable «누가») */
 function runnerView(st, who) {
   if (!macOn()) return { on: false };
-  if ((st.macRunner || {}).off) return { on: false, off: true };   // 꺼 둠 — 칸·단추 숨김, 다시 켜기는 ⚙ 설정
+  if (!macWanted(st)) return { on: false, off: true };   // 꺼 둠 — 칸·단추 숨김, 다시 켜기는 ⚙ 설정
   const own = isOwner(who);
   const v = macJobView(st, own ? null : who.user);
   const devs = runnerKeys.list(own ? null : who.user).map((d) => Object.assign(d, { userName: (personOf(d.user) || {}).name || d.user, stage: ((st.runnerStage || {})[d.id] || {}).stage || null, stageAt: ((st.runnerStage || {})[d.id] || {}).at || null, svc: !!((st.runnerStage || {})[d.id] || {}).svc, note: ((st.runnerStage || {})[d.id] || {}).note || null, errs: ((st.runnerStage || {})[d.id] || {}).errs || null, refused: (runnerRefusals.find((r) => r.dev === d.id) || null), loginUrl: d.user === who.user ? ((st.runnerStage || {})[d.id] || {}).url || null : null }));
@@ -5656,6 +5687,7 @@ async function buildBoard0(gen) {
   }
   // 방 카드 «넣은 사람» — 기록 있는 방만(옛 방은 빈칸 · 추측해 채우지 않음)
   const addedOf = (id) => roomAuthor(st, id);
+  for (const r of rooms) { const e = r.id && ((verifyOf(st, r.project) || {}).rooms || {})[r.id]; if (e && (e.state === 'wait' || e.state === 'passed' || e.state === 'ok')) r.vs = { state: e.state, now: e.now, note: e.note }; }   // 🧪 검증 전·통과
   for (const r of rooms) { const ab = addedOf(r.id); if (ab) r.addedBy = ab; const fm = roomMarksView(st, r); if (fm) r.fm = fm; }   // 🔴🟡⚪ 중요도 · 🟠 표지 · 🔗 단계
   const visible = rooms.filter((r) => !(r.sessionId && st.completed[r.sessionId]) || r.pendingReply);
   const fbr = filesByRoom();
@@ -5735,6 +5767,7 @@ async function buildBoard0(gen) {
         .concat(!holdingRooms(rooms, p.key, now).length && wokeRecently(p.key, now, rooms) ? [K('다음 일을 막 시작했어요 — 방이 목록에 잡히는 중(몇 초)', 'Next task just started — waiting for it to appear in the list (a few seconds)')] : []),
       runner: runner.conf(p) ? runner.summary(p) : null,
       backup: backupView(p, st, rooms),
+      verify: verifyView(st, p),   // 🧪 검증은 묶어서 따로 — 켬/끔·검증 전 개수
       dueProbe: DPB.view(st, p, HOME),   // 매시 확인 명령 — 상태 한 줄
       progress: PGV.view(p, Object.values(st.programs || {}).filter((g) => g.project === p.key && (PROG_LIVE.has(g.status) || g.status === 'stopped')), now),   // 📊 진행 — 설계 묶음별 몇 중 몇 · 지금 위치 · 이슈 3개
       workGroups: WG.view(st, p.key, rooms, now),   // 📊 같은 맥락 일 묶음
@@ -6504,6 +6537,7 @@ async function permit(who, url, body) {
   // «최종 확인 필요» 로 올리기 — 맡은 솔루션이면 팀원 누구나(내리기는 없음)
   if (url === '/api/deploy-need') return projOk(body.project) ? null : no(K('맡은 솔루션이 아닙니다', 'Not one of your projects'));
   // 🤖 AI 테스트 — 방 하나는 처리기에서 browseMay 로 다시 가름 · 솔루션 묶음은 중간 컨펌자가 맡은 솔루션만(서버 전체 = 솔루션 없음 → 주인만)
+  if (url === '/api/verify-now') return ['reviewer', 'member', 'designer'].includes(who.role) && projOk(body.project) ? null : no(K('맡은 솔루션이 아닙니다', 'Not one of your projects'));   // 🧪 지금 검증
   if (url === '/api/browse-check') return null;
   if (url === '/api/browse-fix' && who.role === 'reviewer') { const v = (peekState().browseJobs || {})[String(body.sessionId || '')]; return v && projOk(v.project) ? null : no(K('맡은 솔루션이 아닙니다', 'Not one of your projects')); }   // 🔧 고치기 — 중간 컨펌자는 맡은 솔루션만(처리기에서 다시 가름)
   if (url === '/api/browse-check-all' && who.role === 'reviewer') return body.project && projOk(body.project) ? null : no(K('서버 전체 AI 테스트는 최종 컨펌자만 — 맡은 솔루션 카드에서 눌러 주세요', 'Whole-server AI test is for the final approver — use your project card'));
@@ -7512,7 +7546,7 @@ function needsCheck(q) {
   if (q.inqFlow || q.inqDone) return false;   // 문의 자동 처리 — «이미 됐나» 는 방이 운영 기록으로 봄(답장은 커밋으로 못 가름)
   // 문의 답장(«답장 보내기»·자동 보내기 · ref = reply:번호:지문)은 빼다 — «이 일이 이미 됐나» 를 개발 커밋으로 보면 «고침 끝남» 을 «답장도 끝남» 으로 잘못 읽고
   //   답장을 안 보낸 채 뺐다. 같은 답이 이미 달렸는지는 그 방이 운영 기록으로 본다
-  if (/^(reply|look|publish|browsecheck|browsetodo):/.test(String(q.ref || ''))) return false;   // publish: = 공개판 내기(«이미 됨» 은 공개 저장소 태그로 가름 — 커밋으로 가르면 «고침 커밋 있음» 을 «냈음» 으로 읽음) · look: = «방에 조사 맡기기»(조사·권고만 — 개발 커밋으로 «이미 됨» 을 가를 일이 아님)
+  if (/^(reply|look|publish|browsecheck|browsetodo|verify):/.test(String(q.ref || ''))) return false;   // publish: = 공개판 내기(«이미 됨» 은 공개 저장소 태그로 가름 — 커밋으로 가르면 «고침 커밋 있음» 을 «냈음» 으로 읽음) · look: = «방에 조사 맡기기»(조사·권고만 — 개발 커밋으로 «이미 됨» 을 가를 일이 아님)
   return true;
 }
 // 시작해도 되나 — 검사 대상이 아니거나, , 또는 하루 안의 «필요함»(검사 실패도 막지 않음)
@@ -8097,7 +8131,7 @@ function doneStamp(st, id, report, reportAt) {
   if (g.hold && g.hold !== 'high' && g.hold !== 'not-done') o.hold = g.hold;
   return o;
 }
-const STAGE_SKIP_RE = /^\s*(🤖|🔧|\[정찰\]|\[Scout\])/;
+const STAGE_SKIP_RE = /^\s*(🤖|🔧|🧪|\[정찰\]|\[Scout\])/;
 /** 다음 단계 대기 일 글 — 처음 요청(root)·앞 단계 보고 */
 function stageTask(r, m, mk) {
   const n = mk.stage.n + 1, of = mk.stage.of;
@@ -9444,14 +9478,17 @@ async function handleAction(req, res, url, who) {
       startingQ.add(fromQueue.qid);
       justWoke[proj.key] = { at: Date.now(), id: null };
     }
-    const r = await runClaude(['--bg', '-n', name, isCommand ? task : (fromQueue && fromQueue.todoCheck ? taskHeader() : withTodoBrief(taskHeader(), proj.key)) + task], proj.dir);
+    if (fromQueue && /^verify:/.test(String(fromQueue.ref || ''))) task = (await verifyBatchOpen(proj, fromQueue)).task;   // 🧪 묶음 검증 — 볼 일은 열리는 순간 정함
+    const vsn = await verifyStartNote(proj, fromQueue || { task, title: name });
+    const r = await runClaude(['--bg', '-n', name, isCommand ? task : (fromQueue && fromQueue.todoCheck ? taskHeader() : withTodoBrief(taskHeader(), proj.key)) + vsn.note + task], proj.dir);
     const m = r.out.match(/\b([0-9a-f]{8})\b/);
     if (r.ok && m) justWoke[proj.key] = { at: Date.now(), id: m[1] };   // 목록에 잡히기 전 몇 초 동안 대기열이 같은 폴더에 또 시작하지 않게
     writeLog({ action: 'start', project: proj.key, name, task, ok: r.ok, id: m ? m[1] : null, err: r.err, fromQueue: fromQueue ? fromQueue.qid : null });
-    if (r.ok && m) { const sm = loadState(); noteRoomMeta(sm, m[1], fromQueue || { imp: body.imp, task }); saveState(sm); }
+    if (r.ok && m) { const sm = loadState(); noteRoomMeta(sm, m[1], fromQueue || { imp: body.imp, task }); saveState(sm); verifyStarted(proj, m[1], name, vsn.head); }
     if (r.ok && m && fromQueue) {
       markStartedQ([fromQueue.qid]);
       const st = loadState(); st.queue = st.queue.filter((q) => q.qid !== fromQueue.qid);
+      if (/^verify:/.test(String(fromQueue.ref || ''))) { st.qStarted = st.qStarted || {}; st.qStarted[fromQueue.qid] = { id: m[1], at: new Date().toISOString() }; }   // 🧪 결과를 읽을 방
       markPriorityRoom(st, m[1], 'run');   // 대기열의 «우선 실행» 으로 시작한 방 — 답한 뒤에도 우선
       WG.started(st, [fromQueue], m[1]);   // 📊 묶음 일원에 방 번호
       if (fromQueue.fromPending) st.startedPending[proj.key] = Array.from(new Set([...(st.startedPending[proj.key] || []), fromQueue.fromPending]));
@@ -9509,7 +9546,8 @@ async function handleAction(req, res, url, who) {
     let rItem = null, holdNote = '', waitOn = '';
     if (runner.conf(proj)) {
       { const ub = ((peekState().deployAuto || {})[proj.key] || {}).pending;
-        if (ub && ub.kind === 'unblock') return send(res, 409, { ok: false, code: 'UNBLOCK_RUNNING', message: K(proj.name + ' 배포 막힘을 고치는 방이 맡고 있어요 — 고쳐지면 상황판이 이어서 배포해요(누를 것 없음)', proj.name + ' — a session is clearing the deploy hold; the board continues the deploy after that (nothing to press)') }); }
+        if (ub && ub.kind === 'unblock') return send(res, 409, { ok: false, code: 'UNBLOCK_RUNNING', message: K(proj.name + ' 배포 막힘을 고치는 방이 맡고 있어요 — 고쳐지면 상황판이 이어서 배포해요(누를 것 없음)', proj.name + ' — a session is clearing the deploy hold; the board continues the deploy after that (nothing to press)') });
+        if (ub && ub.kind === 'verify') return send(res, 409, { ok: false, code: 'UNBLOCK_RUNNING', message: K(proj.name + ' 배포 전 묶음 검증이 도는 중이에요 — 통과하면 상황판이 이어서 배포해요(누를 것 없음)', proj.name + ' — batch verification is running before the deploy; the board continues after it passes (nothing to press)') }); }
       if (body.ack === true) runner.ack(proj.key, who.name || who.user);   // «확인하고 다시 배포» — 지난 실패·모름과 남은 잠금(프로세스 없음)을 먼저 정리
       const ck = await runner.check(proj, await runnerCtx(proj, 'button', { ack: body.ack === true }));
       const holdsNow = Object.values((peekState().deployHold || {})[proj.key] || {});
@@ -9517,7 +9555,7 @@ async function handleAction(req, res, url, who) {
       const holdPass = roomHolds.length && roomHolds.length === holdsNow.length;
       // 다른 솔루션 배포가 잠금을 쥐고 도는 중이면 거절하지 않고 받아 둔다 — 그 배포가 끝나면 대기열이 이어서
       const otherKey = otherRunnerDeploy(peekState(), proj.key);
-      const bad = ck.filter((x) => !x.ok && !(x.code === 'fable' && body.fableOk === true) && x.code !== 'unchecked' && !(x.code === 'hold' && holdPass) && !(x.code === 'lock' && otherKey));
+      const bad = ck.filter((x) => !x.ok && !(x.code === 'fable' && body.fableOk === true) && x.code !== 'unchecked' && !(x.code === 'verify' && x.fixable) && !(x.code === 'hold' && holdPass) && !(x.code === 'lock' && otherKey));
       if (bad.length) writeLog({ action: 'deploy-runner-blocked', project: proj.key, via: 'button', blocked: bad.map((x) => x.code) });
       if (!bad.length && otherKey) { waitOn = (loadProjects().find((x) => x.key === otherKey) || {}).name || otherKey; writeLog({ action: 'deploy-wait-other', project: proj.key, other: otherKey }); }
       const lrr = (peekState().deployRuns || {})[proj.key];
@@ -9525,10 +9563,18 @@ async function handleAction(req, res, url, who) {
       if (bad.length) return send(res, 409, { ok: false, code: 'RUNNER_BLOCKED', checks: ck, fable: bad.some((x) => x.code === 'fable'), needAck: bad.some((x) => x.code === 'last-run' || x.code === 'lock-stale'), lastFail,
         message: K(proj.name + ' 배포를 시작하지 않았습니다 — ', proj.name + ' deploy not started — ') + bad.map((x) => x.text).join(' · ') });
       const atPress = holdPass ? roomHolds.map((h) => ({ hid: h.hid, reason: String(h.reason || '').slice(0, 300), room: h.room || null, roomName: h.roomName || null })) : [];
+      if (ck.some((x) => x.code === 'verify' && !x.ok)) {   // 🧪 검증 전인 일이 있음 — 묶음 검증 먼저, 통과하면 이어서 배포 (일하던 방은 멈추지 않음)
+        await verifyDeployStart(proj, { by: who.name || who.user, fableOk: body.fableOk === true, holdsAtPress: atPress.length ? atPress : undefined });
+        return send(res, 200, { ok: true, verifyFirst: true, message: K(proj.name + ' 배포 접수 — 검증 전인 일이 있어 «🧪 묶음 검증» 을 먼저 돌려요. 통과하면 저절로 이어서 배포해요(검증 중 코드를 고쳤으면 한 번 더 눌러 주세요)', proj.name + ' deploy accepted — unverified work first goes through «🧪 batch verification»; the deploy continues by itself if it passes') });
+      }
       rItem = Object.assign(gateItem('deploy', proj.key, ''), { runner: true, runnerBy: who.name || who.user, fableOk: body.fableOk === true, ack: body.ack === true, forcePrep: atPress.length > 0 });
       { const s0 = loadState(); s0.deployAuto = s0.deployAuto || {}; s0.deployAuto[proj.key] = { pressedAt: new Date().toISOString(), by: who.name || who.user, n: 0, fableOk: body.fableOk === true, holdsAtPress: atPress.length ? atPress : undefined }; saveState(s0); }   // 새 누름 = 새 묶음 (12절 · 14절 누를 때 막음 — 재시작에도 남게 state 에)
       if (atPress.length) { holdNote += K(' · 막음 ' + atPress.length + '개(' + atPress.map((h) => '«' + h.reason.slice(0, 60) + '»').join(', ') + ') — 준비 방이 다시 확인해 해소된 것만 풀고, 안 풀리면 고치는 방에 넘겨 이어서 배포해요', ' · ' + atPress.length + ' hold(s) (' + atPress.map((h) => '«' + h.reason.slice(0, 60) + '»').join(', ') + ') — the prep session rechecks them; unresolved ones go to a fix session and the deploy continues after'); writeLog({ action: 'deploy-hold-at-press', project: proj.key, hids: atPress.map((h) => h.hid) }); }
       if (body.fableOk === true) writeLog({ action: 'deploy-fable-ok', project: proj.key, by: who.name || who.user });
+    }
+    if (!runner.conf(proj)) {
+      const x = await verifyCtx(proj);   // 🧪 실행기 없는 솔루션도 검증 전이면 막음
+      if (x && (!x.ok || x.n || x.wait)) return send(res, 409, { ok: false, code: 'VERIFY_FIRST', message: x.ok ? K(proj.name + ' 배포를 시작하지 않았습니다 — 검증 전인 일이 있어요. 솔루션 카드 «🧪 지금 검증» 을 먼저 눌러 주세요', proj.name + ' deploy not started — press «🧪 Verify now» on the project card first') : x.err });
     }
     if (!runner.conf(proj)) {   // 실행기 없는 솔루션도 개발 계획의 «반쯤 된 구간» 배포 막음을 지킴 (실행기 솔루션은 runner.check 가 막음)
       const ph = planHold(peekState(), proj.key);
@@ -9675,6 +9721,32 @@ async function handleAction(req, res, url, who) {
     saveState(st); cache.at = 0;
     return send(res, 200, { ok: true });
   }
+  if (url === '/api/verify-split') {   // 🧪 검증은 묶어서 따로 — 켬/끔 (주인만 · D3)
+    if (!isOwner(who)) return send(res, 403, { ok: false, message: K('최종 컨펌자만 바꿀 수 있어요', 'Only the final approver can change this') });
+    const proj = loadProjects().find((p) => p.key === String(body.project || '')), on = body.on === true;
+    if (!proj) return send(res, 400, { ok: false, message: K('솔루션을 찾지 못했어요', 'Project not found') });
+    const c = VSP.conf(proj);
+    if (on && !(c && c.ok)) return send(res, 409, { ok: false, message: K('이 솔루션에 묶음 검증 설정 파일이 아직 없거나 틀려서 켤 수 없어요', 'This project has no valid batch-verification settings file yet') });
+    const head = await gitP(proj.dir, ['rev-parse', 'HEAD']);
+    if (!head) return send(res, 409, { ok: false, message: K('git 을 읽지 못해 바꾸지 않았어요', 'Could not read git — nothing changed') });
+    const st = loadState(); st.verifySplit = st.verifySplit || {};
+    const at = new Date().toISOString(), v = st.verifySplit[proj.key];
+    if (on) { const n = st.verifySplit[proj.key] = Object.assign(v || { mark: { commit: head, at }, rooms: {} }, { on: true, at, by: who.name || who.user }); if (!n.since) n.since = at; delete n.until; }
+    else if (v && v.on) Object.assign(v, { on: false, at, by: who.name || who.user, until: head });
+    saveState(st); cache.at = 0;
+    writeLog({ action: 'verify-split-set', project: proj.key, on, head });
+    return send(res, 200, { ok: true, on, message: on ? K(proj.name + ': 새로 시작하는 일부터 개발을 먼저 끝내고 검증은 모아서 해요. 검증 전에는 배포가 막혀요', proj.name + ': new tasks finish first and are verified in batches; deploys wait for that')
+      : K(proj.name + ': 새 일부터 다시 일마다 바로 검증해요. 남은 검증 전 일은 묶음 검증 한 번으로 비워요', proj.name + ': new tasks verify as they go again; what is left gets one last batch') });
+  }
+  if (url === '/api/verify-now') {
+    const proj = loadProjects().find((p) => p.key === String(body.project || ''));
+    if (!proj || !canSee(who, proj.key) || who.role === 'agent') return send(res, 403, { ok: false, message: K('맡은 솔루션이 아닙니다', 'Not one of your projects') });
+    const x = await verifyCtx(proj);
+    if (!x || !x.ok || !(x.n || x.wait)) return send(res, 409, { ok: false, message: x && x.err ? x.err : K('검증 전인 일이 없어요', 'Nothing is waiting for verification') });
+    const st = loadState(); if (!verifyOf(st, proj.key)) return send(res, 409, { ok: false, message: K('꺼져 있어요', 'It is off') });
+    verifyQueue(st, proj, 'hand'); saveState(st); cache.at = 0;
+    return send(res, 200, { ok: true, message: K(proj.name + ' 묶음 검증을 대기열 맨 앞에 넣었어요', proj.name + ' batch verification is at the front of the queue') });
+  }
   if (url === '/api/browse-auto-test') {
     if (!isOwner(who)) return send(res, 403, { ok: false, message: K('최종 컨펌자만 바꿀 수 있어요', 'Only the final approver can change this') });
     const pk = String(body.project || ''); const proj = loadProjects().find((p) => p.key === pk);
@@ -9766,7 +9838,7 @@ async function handleAction(req, res, url, who) {
   // 💻 맥 크롬 일 — 만들기(주인·AI 방) · 맥이 끌어감·끝냄(주인 SSH 터미널만) · 다시/취소·끄기(주인) (Fable ⑥)
   if (url === '/api/mac-jobs') {
     if (!(isOwner(who) || who.role === 'agent' || runnerMay(who))) return send(res, 403, { ok: false, message: K('내 컴퓨터 크롬을 쓸 수 없는 계정이에요(설정 «팀» 의 «팀원도 내 컴퓨터 크롬»)', 'This account cannot use computer Chrome (Team setting)') });
-    if (macOn() && !macUse()) return send(res, 400, { ok: false, message: K('💻 내 컴퓨터 크롬을 꺼 두었어요 — ⚙ 설정 «팀·권한» 에서 다시 켤 수 있어요', '💻 My computer Chrome is turned off — turn it on again in ⚙ Settings «Team»') });
+    if (macOn() && !macUse()) return send(res, 400, { ok: false, message: K('💻 내 컴퓨터 크롬이 꺼져 있어요 — ⚙ 설정 «팀·권한» 에서 켤 수 있어요', '💻 My computer Chrome is off — turn it on in ⚙ Settings «Team»') });
     if (!macOn()) return send(res, 400, { ok: false, message: K('이 서버에 내 컴퓨터 크롬 실행기(board/runner/dev-chrome.sh · .ps1)가 없어요', 'This server has no computer Chrome runner (board/runner/dev-chrome.sh, .ps1)') });
     let st = loadState();
     const testUrl = body.test === true ? (loadProjects().map((p) => p.devUrl).find((u) => /^https?:\/\//.test(String(u || ''))) || 'https://example.com/') : '';
@@ -9869,7 +9941,7 @@ async function handleAction(req, res, url, who) {
     macLeaseSweep(st);
     st.macRunner.seenAt = new Date().toISOString();
     if (url === '/api/mac-jobs/next') {
-      if (st.macRunner.off) { saveState(st); return send(res, 200, { ok: true, off: true }); }
+      if (!macWanted(st)) { saveState(st); return send(res, 200, { ok: true, off: true }); }
       const j = runnerPick(st, OWNER_ID);   // 옛 주인 SSH 실행기 — 주인 일만 (Fable ④)
       if (!j) { saveState(st); return send(res, 200, { ok: true, job: null }); }
       delete j.dev;   // 전에 열쇠 기기가 받아 갔다 다시 보낸 일 — 옛 실행기의 done 이 막히지 않게 (Fable 완료 검증 ④)
@@ -9898,6 +9970,7 @@ async function handleAction(req, res, url, who) {
       writeLog({ action: 'runner-revoke', dev: d.id, target: d.user });
       return send(res, 200, { ok: true, message: K('«' + d.name + '» 연결을 끊었어요 — 그 컴퓨터 실행기는 다음에 «연결이 끊겼어요» 로 멈춰요', 'Disconnected «' + d.name + '»') });
     }
+    if (!macUse()) return send(res, 400, { ok: false, message: K('💻 내 컴퓨터 크롬이 꺼져 있어요 — ⚙ 설정 «팀·권한» 에서 켤 수 있어요', '💻 My computer Chrome is off — turn it on in ⚙ Settings «Team»') });
     if (runnerKeys.list(me).length >= runnerKeys.MAX_PER_USER) return send(res, 409, { ok: false, message: K('기기는 사람당 ' + runnerKeys.MAX_PER_USER + '개까지 — 안 쓰는 기기를 먼저 끊어 주세요', 'Up to ' + runnerKeys.MAX_PER_USER + ' devices per person — remove one first') });
     const pc = runnerKeys.makePair(me);
     const hh = String(req.headers.host || '').toLowerCase();
@@ -12610,6 +12683,7 @@ async function queueTick() {
     // 차례 중 질문 방이 언제부터 기다렸는지 잰다
     for (const r of board.rooms) if (r.id && r.turnOpen && r.status.code === 'waiting') { if (!waitSince.has(r.id)) waitSince.set(r.id, now); }
     for (const id of Array.from(waitSince.keys())) if (!board.rooms.some((r) => r.id === id && r.turnOpen && r.status.code === 'waiting')) waitSince.delete(id);
+    try { if (await verifyTick(board, projects, now)) { cache.at = 0; } } catch (e) { writeLog({ action: 'verify-error', err: String(e.message || e).slice(0, 200) }); }   // 🧪 묶음 검증
     try { if (await browseAutoTick(board, projects, now)) { cache.at = 0; } } catch (e) { writeLog({ action: 'browse-auto-error', err: String(e.message || e).slice(0, 200) }); }   // 🤖 AI 자동 테스트
     // 시작할 일이 있는 솔루션에서 질문 방만 폴더를 잡고 90초(ASIDE_MS) 넘었으면 비켜 세운다(그 방은 ⏸ 로 정리하고 끝나면 다음 일이 시작)
     const stA = loadState();
@@ -12679,6 +12753,8 @@ async function queueTick() {
           next.steps = steps;
           if (!steps.length) { if (ownPause) clearPause(proj.key); continue; }
         }
+        const vd = await verifyCheckDrop(proj, next);   // 실행기 없는 솔루션 — 검증 전이면 배포만 뺌 (공개 판정 0.6.85 ①)
+        if (vd) { next.steps = vd.steps; if (!vd.steps.length) { if (vd.ownPause) clearPause(proj.key); continue; } }
       }
       await startQueued(withBatch({ ...st, queue: ordered }, proj, next, (q) => ready(q) && checkOk(q, now)), proj);
     }
@@ -13363,6 +13439,7 @@ function directCarry(next, sid) {
 }
 async function startQueuedNow(next, proj) {
   justWoke[proj.key] = { at: Date.now(), id: null };
+  if (/^verify:/.test(String(next.ref || ''))) next = await verifyBatchOpen(proj, next);   // 🧪 묶음 검증 — 볼 일은 열리는 순간 정함
   // 그 방이 그새 살아 있으면 그대로 이으면 사본이 생긴다 — 먼저 멈춘다 (답 보내기와 같은 규칙)
   let cut = false;   // 남긴 말을 «지금 전달» 로 일하던 차례를 끊고 보냄
   if (next.resumeSessionId && next.resumeCwd && next.resumeCwd !== proj.dir && !folderTrusted(next.resumeCwd)) {
@@ -13398,6 +13475,7 @@ async function startQueuedNow(next, proj) {
     }
     next = Object.assign({}, next, { title: K('배포 준비', 'Deploy prep'), task: deployPrepText(proj, ((loadState().deployAuto || {})[proj.key] || {}).holdsAtPress) });
   }
+  const vsn = next.resumeSessionId || next.gate ? { note: '' } : await verifyStartNote(proj, next);   // 🧪 «검증은 묶어서» 면 빠른 확인만 하라는 글 + 시작 커밋
   if (next.program && next.step) programMarkStart(proj, next);   // 단계 시작 지점(커밋·미커밋 파일) — 통과 판정 기준
   const task = next.task;
   if (next.resumeSessionId) {
@@ -13409,8 +13487,8 @@ async function startQueuedNow(next, proj) {
     : next.resumeSessionId
     ? await resumeRoom(next.resumeSessionId, next.note ? (cut ? NOW_HEADER : NOTE_HEADER) + task : BOARD_TAG_RE.test(task) ? task : REPLY_HEADER + task, next.resumeCwd || proj.dir)   // 멈춰 둔 방을 같은 대화로 이어서
     : next.direct || next.lock
-    ? await (async () => { const tk = directPrep(proj, next), lo = !next.direct; const rr = await runClaude(['--bg'].concat(directArgs(tk, lo), ['-n', next.title || fallbackTitle(task), withTodoBrief(taskHeader(), proj.key) + byNote(next) + (lo ? '' : directHeader(next, proj)) + lockHeader(proj, next) + task]), proj.dir); rr.directToken = tk; rr.lockOnly = lo; return rr; })()
-    : await runClaude(['--bg', '-n', next.title || fallbackTitle(task), task.startsWith('/') ? task : (next.todoCheck ? taskHeader() : withTodoBrief(taskHeader(), proj.key)) + byNote(next) + chainNote(next) + task], proj.dir);
+    ? await (async () => { const tk = directPrep(proj, next), lo = !next.direct; const rr = await runClaude(['--bg'].concat(directArgs(tk, lo), ['-n', next.title || fallbackTitle(task), withTodoBrief(taskHeader(), proj.key) + vsn.note + byNote(next) + (lo ? '' : directHeader(next, proj)) + lockHeader(proj, next) + task]), proj.dir); rr.directToken = tk; rr.lockOnly = lo; return rr; })()
+    : await runClaude(['--bg', '-n', next.title || fallbackTitle(task), task.startsWith('/') ? task : (next.todoCheck ? taskHeader() : withTodoBrief(taskHeader(), proj.key)) + vsn.note + byNote(next) + chainNote(next) + task], proj.dir);
   // 완료 목록에 옮겨 둔 방이라도 답을 받아 다시 일하면 진행 목록에 다시 보인다 — 숨은 채로 답하지 않게
   if (next.resumeSessionId) { const s0 = loadState(); delete s0.userStopped[next.resumeSessionId]; delete s0.completed[next.resumeSessionId]; if (s0.stopInfo) delete s0.stopInfo[next.resumeSessionId]; saveState(s0); }
   const m = r.out.match(/\b([0-9a-f]{8})\b/);
@@ -13426,6 +13504,7 @@ async function startQueuedNow(next, proj) {
     if (next.handoverFrom && roomMeta(sm, next.handoverFrom.slice(0, 8))) { sm.roomMeta[m[1]] = Object.assign({}, roomMeta(sm, next.handoverFrom.slice(0, 8)), { at: new Date().toISOString() }); }   // 넘김 — 같은 일 (Fable ⑤)
     else noteRoomMeta(sm, m[1], next);
     saveState(sm);
+    verifyStarted(proj, m[1], next.title || fallbackTitle(task), vsn.head);
   }
   if (r.ok && m && r.directToken && !next.resumeSessionId) {   // 바로 진행 방 기록 — 재개 때 훅·끝난 뒤 판정·«바로 진행» 목록 (14절)
     const sd = loadState(); sd.direct = sd.direct || {};
@@ -14656,6 +14735,7 @@ async function runnerCtx(proj, via, extra) {
   return Object.assign({ via, behind: seen && typeof seen.behind === 'number' ? seen.behind : null,
     fableWait: Object.values(st.fableWait || {}).filter((f) => f.project === proj.key).length,
     fableTitles: Object.values(st.fableWait || {}).filter((f) => f.project === proj.key).map((f) => String(f.title || f.roomName || f.fid).slice(0, 60)),
+    verify: await verifyCtx(proj),
     unchecked: uncheckedWork(board, st, proj.key).length, stashLeft: await boardStashLeft(proj.dir),
     procRunning: !runner._running.has(proj.key) && runningDeployKeys([proj]).includes(proj.key) }, extra || {});
 }
@@ -14670,6 +14750,7 @@ async function runnerGo(proj, via, o) {
   if (bad.length) {
     deployFollowCardClear(proj.key);
     const st = loadState();
+    if (bad.some((x) => x.code === 'verify' && x.fixable) && verifyOf(st, proj.key)) verifyQueue(st, proj, 'deploy');   // 🧪 다음 배포 때는 열리게
     const nothing = bad.length === 1 && bad[0].code === 'new-commits';
     if (!nothing) doctorAsk(st, null, proj.key, K(proj.name + ' 배포 안 함 — 조건 ' + bad.length + '개 막힘', proj.name + ' deploy not run — ' + bad.length + ' condition(s) blocked'),
       K('상황판이 배포 명령을 누르기 전에 본 조건 중 막힌 것:\n', 'Conditions the board checked before pressing deploy that blocked it:\n') + bad.map((x) => '· ' + x.text).join('\n') +
@@ -14850,6 +14931,241 @@ async function deployUnblockStep(proj, key, board, did) {
   await pauseForGate(proj, item, K('배포 이어서', 'deploy continue'));
   did.push(key + ':follow-start');
 }
+const VS_SKIP_REF = /^(verify|browse[a-z]*|audit|reply|look|publish|inq[a-z]*|backup-create|diverged|testfail|done):/i;
+const VS_TITLE_RE = /^\s*🧪/;
+let verifyBusy = false;
+function verifyOf(st, key) { return ((st || {}).verifySplit || {})[key] || null; }
+/** 이 대기 일로 여는 방이 «빠른 확인만» 방인가 */
+function verifyFast(st, proj, q) {
+  const v = verifyOf(st, proj.key); if (!v || !v.on || !q) return null;
+  const t = String(q.title || '');
+  if (q.gate || q.resumeSessionId || q.autoTest || q.deployUnblock || q.deployFix || q.todoCheck || q.scout || q.setup || VS_SKIP_REF.test(String(q.ref || '')) || String(q.task || '').trim().startsWith('/')) return null;
+  if (STAGE_SKIP_RE.test(t) || VS_TITLE_RE.test(t) || GATE_ROOM_RE.test(t) || routineRoom(t)) return null;
+  const c = VSP.conf(proj); return c && c.ok ? c : null;
+}
+/** 방 시작 직전 — { note, head } (빠른 방이 아니면 note 빈 글) */
+async function verifyStartNote(proj, q) {
+  const c = verifyFast(loadState(), proj, q); if (!c) return { note: '' };
+  const head = await gitP(proj.dir, ['rev-parse', 'HEAD']); if (!head) return { note: '' };   // git 을 못 읽으면 평소대로 검증
+  return { head, note: K('[이 솔루션은 «검증은 묶어서 따로» 로 켜져 있음 — 상황판 설정]\n' +
+    '- 이 방은 개발을 빨리 끝낸다. 확인은 다음까지만: ' + c.fastNote + '\n' +
+    '- 전체 검증(솔루션의 /검증 전 단계·전체 e2e·전체 health-check)은 하지 않는다 — 상황판이 끝난 일을 모아 «🧪 묶음 검증» 방에서 한다. 검증이 끝날 때까지 배포는 상황판이 막는다.\n' +
+    '- 예외 — 돈·로그인·권한·DB 구조·인쇄·외부 발송·데이터 삭제·로그인 없이 열리는 주소를 바꿨으면 지금까지의 규칙 그대로 이 방에서 검증을 다 하고(Fable 기준도 그대로), 커밋한 뒤 보고에 한 줄: «[검증함] 무엇을 어떻게».\n' +
+    '- 그 밖에는 바꾼 것을 커밋하고(내 파일만 경로 지정) 보고에 한 줄: «[검증 전] 바꾼 곳 · 묶음 검증에서 볼 것». 못 돌린 검사를 통과했다고 쓰지 않는다.\n\n',
+    '[This project has «verify in batches» on — board setting]\n- Finish development quickly here. Check only: ' + c.fastNote + '\n' +
+    '- Do not run the full verification (full /verify, full e2e, full health check) — the board collects finished tasks into a «🧪 Batch verification» session. Deploys stay blocked until then.\n' +
+    '- Exception: if you changed money, login, permissions, DB structure, printing, external sending, data deletion or a public address, verify fully here as before, commit, and add the report line «[Verified] what and how».\n' +
+    '- Otherwise commit your own files and add the report line «[Not verified yet] what changed · what the batch should look at». Never claim checks you did not run.\n\n') };
+}
+function verifyStarted(proj, id, name, head) {
+  if (!head) return;
+  const st = loadState(), v = verifyOf(st, proj.key); if (!v) return;
+  VSP.started(v, id, name, head, Date.now()); saveState(st);
+}
+const VS_WHY = { now: ['바로 검증 대상이 검증 없이 끝남', 'a sensitive change ended unverified'], many: ['5개 넘게 쌓임', '5+ piled up'], quiet: ['한가함', 'idle'], deploy: ['배포 누름', 'deploy pressed'], hand: ['지금 검증 누름', '«Verify now» pressed'] };
+/** 묶음 검증 일 넣기(이미 있으면 그것을 앞으로) → qid */
+function verifyQueue(st, proj, why, day) {
+  const v = verifyOf(st, proj.key), front = why === 'now' || why === 'deploy' || why === 'hand';
+  if (v.batch) {
+    const q = st.queue.find((x) => x.qid === v.batch.qid);
+    if (q && front) { q.front = true; v.batch.why = why; st.queue = st.queue.filter((x) => x !== q); const gi = st.queue.findIndex((x) => !x.gate); st.queue.splice(gi < 0 ? st.queue.length : gi, 0, q); }
+    return v.batch.qid;
+  }
+  const qid = 'vs' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), at = new Date().toISOString();
+  const item = { qid, project: proj.key, title: K('🧪 묶음 검증', '🧪 Batch verification'), ref: 'verify:' + proj.key + ':' + qid, createdAt: at, front: front || undefined,
+    task: K('[상황판 — 🧪 묶음 검증] 방이 열릴 때 그때까지 끝난 일 목록을 상황판이 채웁니다.', '[Board — 🧪 batch verification] The board fills in the finished tasks when the session opens.') };
+  const gi = st.queue.findIndex((x) => !x.gate);
+  if (front) st.queue.splice(gi < 0 ? st.queue.length : gi, 0, item); else st.queue.push(item);
+  v.batch = { qid, why, at };
+  if (day) { v.days = v.days || {}; v.days[day] = (v.days[day] || 0) + 1; for (const d of Object.keys(v.days)) if (Date.parse(d) < Date.now() - 40 * 864e5) delete v.days[d]; }
+  writeLog({ action: 'verify-batch-queue', project: proj.key, qid, why, waiting: VSP.waits(v).length });
+  return qid;
+}
+/** 묶음 방이 열리는 순간 — 볼 일·시작 커밋을 정하고 글을 만든다 */
+async function verifyBatchOpen(proj, q) {
+  const c = VSP.conf(proj), v0 = verifyOf(loadState(), proj.key);
+  if (!c || !c.ok || !v0 || !v0.mark || !v0.batch || v0.batch.qid !== q.qid) return q;
+  const p = await VSP.pending(gitP, proj.dir, c, v0); if (!p.ok) return q;
+  const items = VSP.waits(v0).slice(0, VSP.MAX_ITEMS);
+  const parts = [];
+  for (const [i, [id, e]] of items.entries()) {
+    const hs = []; for (const [a, b] of e.segs || []) hs.push(...((await VSP.commits(gitP, proj.dir, c, a, b)) || []));
+    parts.push((i + 1) + '. «' + e.name + '» (' + K('방 ', 'session ') + id + ')' + (e.note ? ' — ' + e.note : '') + (e.now ? K(' ⚠ 바로 검증 대상 경로: ', ' ⚠ sensitive path: ') + e.now : '') + K(' · 커밋: ', ' · commits: ') + (hs.slice(0, 12).map((h) => h.slice(0, 9)).join(' ') || K('없음(미커밋일 수 있음)', 'none (maybe uncommitted)')));
+  }
+  const st = loadState(), v = verifyOf(st, proj.key); if (!v || !v.batch || v.batch.qid !== q.qid) return q;
+  Object.assign(v.batch, { head: p.head, ids: items.map(([id]) => id), seen: Object.fromEntries(items.map(([id, e]) => [id, e.seenAt])) }); saveState(st);
+  const range = v0.mark.commit.slice(0, 12) + '..' + 'HEAD';
+  const task = K('[상황판 — 🧪 묶음 검증 · 까닭: ' + (VS_WHY[v.batch.why] || VS_WHY.quiet)[0] + ']\n' +
+    '이 솔루션은 «검증은 묶어서 따로» 로 켜져 있다. 개발 방들이 빠른 확인만 하고 끝낸 일을 이 방이 제대로 검증한다. 이 방 결과로 상황판이 배포를 열거나 막는다.\n\n' +
+    '검증 전 범위: `git log ' + range + ' -- ' + c.paths.join(' ') + '` (' + p.n + '개 커밋' + (p.outside ? ' · 그중 ' + p.outside + '개는 어느 방의 끝난 일에도 안 들어감 — ⏸ 방·터미널·자동 저장. 이것도 diff 를 읽고 같이 확인' : '') + ')\n' +
+    '볼 일:\n<board-data>\n' + (parts.join('\n') || '(방 목록 없음 — 위 범위의 커밋을 확인)') + '\n</board-data>\n\n' +
+    '할 일:\n1. ' + c.batch + '\n' +
+    '2. 볼 일마다 diff 를 읽고 바꾼 기능을 실제로 불러 확인한다(정상 1 · 경계 1 · 화면이면 폰·컴퓨터).\n' +
+    '3. 일마다 돈·로그인·권한·DB 구조·인쇄·외부 발송·삭제·공개 주소를 바꿨는지 diff 로 다시 가른다. 바꿨으면 솔루션 규칙대로 Fable 검증까지(한도면 fable-wait).\n' +
+    '4. 작은 문제는 이 방에서 고쳐 경로 지정 커밋하고 1번부터 다시. 큰 문제는 고칠 일을 대기열에 넣고 그 줄을 «문제» 로 둔다. 검사를 끄거나 느슨하게 하지 않는다.\n' +
+    '5. 다른 방의 미커밋 변경은 건드리지 않는다. 배포는 하지 않는다.\n\n' +
+    '보고 — 첫 줄 ✅(검증을 끝까지 돌림) / ❌ / ⏸, 그리고 아래 모양 그대로(꾸밈 없이 · 상황판이 읽음):\n' +
+    (items.map((_, i) => (i + 1) + ' | 통과/문제 | 확인한 것 한 줄').join('\n') || '1 | 통과/문제 | 범위 전체 확인한 것 한 줄') + '\n' +
+    '검증 기준 커밋: <1번 검사를 마지막으로 다 통과시킨 때의 HEAD 전체 해시>\n' +
+    '이 줄들이 없거나 «문제» 가 하나라도 있으면 배포는 계속 막힌다. 안 돌린 검사가 있으면 통과로 쓰지 않는다.',
+    '[Board — 🧪 batch verification · why: ' + (VS_WHY[v.batch.why] || VS_WHY.quiet)[1] + ']\nThis project verifies in batches. Development sessions ended after quick checks; this session verifies them properly, and the board opens or keeps blocking the deploy from its result.\n\n' +
+    'Unverified range: `git log ' + range + ' -- ' + c.paths.join(' ') + '` (' + p.n + ' commits' + (p.outside ? ', ' + p.outside + ' of them belong to no finished task (paused sessions, terminal, auto-save) — read and check those too' : '') + ')\nTasks:\n<board-data>\n' + (parts.join('\n') || '(none — check the commits above)') + '\n</board-data>\n\n' +
+    'Do:\n1. ' + c.batch + '\n2. For each task read the diff and exercise the changed feature for real (one normal, one edge case; phone and desktop if it is a screen).\n3. Re-judge from the diff whether it touched money, login, permissions, DB structure, printing, external sending, deletion or public addresses; if so follow the project\'s full rule including Fable.\n' +
+    '4. Fix small problems here (path-scoped commit) and redo from 1. Queue big ones and mark the row «problem». Never loosen a check.\n5. Leave other sessions\' uncommitted changes alone. Do not deploy.\n\nReport — first line ✅ (ran to the end) / ❌ / ⏸, then exactly:\n' +
+    (items.map((_, i) => (i + 1) + ' | pass/problem | one line').join('\n') || '1 | pass/problem | one line on the whole range') + '\nVerified up to commit: <full HEAD hash when step 1 last fully passed>\nWithout these lines, or with any «problem», the deploy stays blocked.');
+  return Object.assign({}, q, { task, title: K('🧪 묶음 검증 ', '🧪 Batch verification ') + (items.length ? items.length + K('개', '') : '') });
+}
+/** 배포 조건에 넘길 것 — 켠 적 없으면 undefined */
+async function verifyCtx(proj) {
+  const v = verifyOf(loadState(), proj.key); if (!v) return undefined;
+  const c = VSP.conf(proj);
+  if (!c || !c.ok) return { ok: false, err: K('묶음 검증 설정 파일을 읽지 못함(' + ((c && c.file) || 'verifySplit') + ')', 'cannot read the batch-verification settings file (' + ((c && c.file) || 'verifySplit') + ')') };
+  const p = await VSP.pending(gitP, proj.dir, c, v);
+  if (!p.ok) return { ok: false, err: K('검증 전 커밋을 git 에서 읽지 못함', 'could not read unverified commits from git') };
+  const work = Object.values(v.rooms || {}).filter((e) => e.state === 'work').length;
+  return { ok: true, n: p.n, wait: p.wait, work, titles: VSP.waits(v).map(([, e]) => e.name).slice(0, 5) };
+}
+/** 실행기 없는 솔루션의 정기 점검 — 검증 전이면 배포 단계만 빼고 묶음 검증을 맨 앞에(실행기가 있으면 runner.check 가 막음) · 뺀 것이 없으면 null */
+async function verifyCheckDrop(proj, item) {
+  if (runner.conf(proj) || !(item.steps || []).includes('deploy')) return null;
+  const x = await verifyCtx(proj);
+  if (!x || (x.ok && !x.n && !x.wait)) return null;
+  const st = loadState(), q = st.queue.find((o) => o.qid === item.qid);
+  const steps = item.steps.filter((o) => o !== 'deploy');
+  const ownPause = !!((st.paused || {})[proj.key] && st.paused[proj.key].gateQid === item.qid);
+  if (q) q.steps = steps; if (ownPause) st.paused[proj.key].steps = steps;
+  if (!steps.length) st.queue = st.queue.filter((o) => o.qid !== item.qid);
+  if (x.ok) verifyQueue(st, proj, 'deploy');
+  doctorAsk(st, null, proj.key, K(proj.name + ' 정기 점검 — 배포는 뺌(검증 전)', proj.name + ' routine check — deploy skipped (not verified yet)'),
+    x.ok ? K('검증 전인 일이 있어 이번 정기 점검은 배포 없이 돕니다. 묶음 검증을 대기열 맨 앞에 넣었어요 — 통과하면 다음 점검 때 배포하거나 «배포» 를 누르면 됩니다.', 'Some work is not verified yet, so this routine check runs without deploying. A batch verification was queued first — once it passes, the next check deploys, or press «Deploy».')
+      : K('검증 상태를 읽지 못해 이번 정기 점검은 배포 없이 돕니다: ', 'The verification state could not be read, so this routine check runs without deploying: ') + x.err,
+    x.ok ? K('기다림 — 묶음 검증이 끝나면 다음 점검 때 배포', 'Wait — the next check deploys after the batch verification') : K('설정 파일을 고친 뒤 다시', 'Fix the settings file, then try again'));
+  saveState(st); writeLog({ action: 'check-deploy-skipped', project: proj.key, verify: x.ok ? { n: x.n, wait: x.wait } : x.err });
+  return { steps, ownPause };
+}
+/** 10초마다 — 끝난 방을 장부에 · 묶음 결과 읽기 · 묶음 넣기 */
+async function verifyTick(board, projects, now) {
+  if (verifyBusy) return false; verifyBusy = true;
+  let any = false;
+  try {
+    for (const proj of projects) {
+      const v0 = verifyOf(peekState(), proj.key); if (!v0) continue;
+      const c = VSP.conf(proj); if (!c || !c.ok) continue;   // 배포는 verifyCtx 가 막음 · 카드에 까닭
+      const before = JSON.stringify(v0), v = JSON.parse(before);
+      const head = await gitP(proj.dir, ['rev-parse', 'HEAD']); if (!head) continue;
+      const find = (id) => { const r = board.rooms.find((x) => x.id === id); if (r) return r; if (((v.rooms || {})[id] || { state: 'work' }).state !== 'work') return null; const d = Object.values(peekState().completed || {}).find((x) => x.id === id); return d ? { id, sessionId: d.sessionId, name: d.name, lastReport: d.report, lastReportAt: Date.parse(d.confirmedAt) || 0 } : null; };
+      const live = (r) => !!r && !!(r.turnOpen || r.pendingReply);
+      for (const id of Object.keys(v.rooms || {})) {
+        const r = find(id), was = v.rooms[id].state;
+        if (await VSP.settleRoom(gitP, proj.dir, c, v, id, r && { ...r, turnOpen: live(r) }, head, now) && v.rooms[id].state !== was) {
+          if (!v.on && was === 'work') v.until = head;   // 끄기 전에 «빠른 확인» 으로 시작한 방의 커밋까지
+          writeLog({ action: 'verify-room', project: proj.key, room: id, from: was, to: v.rooms[id].state, now: v.rooms[id].now });
+        }
+      }
+      let settled = null;
+      if (v.batch) {
+        const st = peekState(), qs = (st.qStarted || {})[v.batch.qid], queued = (st.queue || []).find((q) => q.qid === v.batch.qid);
+        if (qs) {
+          const r = find(qs.id), since = Date.parse(qs.at);
+          const fin = r && !live(r) && (r.lastReportAt || 0) > since && !/^\s*[⏸🕓]/u.test(r.lastReport || '');   // ⏸·🕓 은 그 방이 이어서 함
+          if (fin || (!r && now - since > 10 * 60e3)) {
+            const b = v.batch, res = await VSP.settleBatch(gitP, proj.dir, c, v, r || { id: qs.id, lastReport: '' }, now);
+            const own = res.raised ? await VSP.commits(gitP, proj.dir, c, b.head, v.mark.commit) : [];
+            settled = v.last = { qid: b.qid, room: qs.id, why: b.why, at: new Date(now).toISOString(), raised: !!res.raised, fail: res.why, passed: res.passed, problems: res.problems, items: (b.ids || []).length, commits: (own || []).length, min: Math.round((now - since) / 60e3) };
+            v.hist = (v.hist || []).concat([settled]).slice(-60);
+            writeLog(Object.assign({ action: 'verify-batch-done', project: proj.key }, settled));
+          }
+        } else if (!queued && !startingQ.has(v.batch.qid)) { delete v.batch; }   // 사람이 대기열에서 뺌
+        else if (queued && v.batch.why === 'quiet' && !startingQ.has(v.batch.qid) && (st.queue || []).some((q) => q.project === proj.key && q.qid !== v.batch.qid && !q.autoTest)) v.batch.drop = true;   // 한가해서 넣은 것은 사람 일에 양보
+      }
+      const p = await VSP.pending(gitP, proj.dir, c, v);
+      const pend = p.ok ? { n: p.n, outside: p.outside, wait: p.wait } : { err: true };
+      if (JSON.stringify(pend) !== JSON.stringify(v.pend || null)) v.pend = pend;
+      const gone = await VSP.drained(gitP, proj.dir, c, v);
+      // 저장 — git 을 기다리는 사이 바뀐 것(새 방·켬/끔·새 묶음)은 지금 값으로
+      const st = loadState(), cur = verifyOf(st, proj.key); if (!cur) continue;
+      const curS = JSON.stringify(cur); let ch = false;
+      for (const [id, e] of Object.entries(cur.rooms || {})) if (!(v0.rooms || {})[id]) { v.rooms = v.rooms || {}; v.rooms[id] = e; }
+      if (cur.on !== v0.on || cur.until !== v0.until) { v.on = cur.on; v.at = cur.at; v.by = cur.by; if (cur.until) v.until = cur.until; else delete v.until; }
+      if (JSON.stringify(cur.batch) !== JSON.stringify(v0.batch)) v.batch = cur.batch;
+      if (v.batch && v.batch.drop) { st.queue = st.queue.filter((q) => q.qid !== v.batch.qid); delete v.batch; ch = true; writeLog({ action: 'verify-batch-yield', project: proj.key }); }
+      st.verifySplit[proj.key] = v;
+      if (gone && !cur.on && curS === before) { delete st.verifySplit[proj.key]; saveState(st); cache.at = 0; any = true; writeLog({ action: 'verify-split-drained', project: proj.key }); continue; }
+      const day = browseAutoDayKey(now);
+      const holding = holdingRooms(board.rooms, proj.key, now).length > 0;
+      const queuedAny = (st.queue || []).some((q) => q.project === proj.key && !q.autoTest);
+      const recent = board.rooms.some((r) => r.project === proj.key && r.kind === 'background' && Math.max(r.lastReportAt || 0, r.startedAt || 0) > now - VSP.QUIET_MS);
+      const why = isPaused(st, proj.key) ? null : VSP.reason(v, p, { day, quiet: !holding && !recent, queued: queuedAny });
+      if (why) { verifyQueue(st, proj, why, day); ch = true; }
+      // 일주일 뒤 한 번 — 정말 빨라졌는지 재서 알림
+      if (v.on && !v.reviewQueued && now - Date.parse(v.since || v.at) > 7 * 864e5 && projects.some((x) => x.key === 'server')) {
+        v.reviewQueued = new Date(now).toISOString(); ch = true;
+        st.queue.push({ qid: 'vsr' + now.toString(36), project: 'server', title: K('묶음 검증 시범 1주 결과', 'Batch verification 1-week result'), createdAt: v.reviewQueued,
+          task: K('[상황판 — 묶음 검증 시범 1주 결과] ' + proj.name + ' 에 «검증은 묶어서 따로» 를 켠 지 7일이 지났어요(' + String(v.since || v.at).slice(0, 10) + ').\n1) ~/dev-server/VERIFY_SPLIT_PLAN.md «사실» 의 켜기 전 숫자와 같은 방법(tools/room-time.py)으로 켠 뒤 방 시간을 재고, board/state.json verifySplit.' + proj.key + '.hist 에서 묶음 검증 시간 합·나온 문제 수·실패 까닭, board/log 의 verify-room 에서 now(방이 잘못 가른 것) 건수를 센다.\n2) 개발 방 시간 + 묶음 시간 합이 줄었는지 숫자로 적고, 문제가 묶음 일의 30% 이상이거나 now 가 잦으면 끄기를 권고한다.\n3) 최종 컨펌자에게 /api/asks 로 굵은 질문 하나: «**다른 솔루션에도 켤까요, 이대로 둘까요, 끌까요?**»',
+            '[Board — batch verification 1-week result] 7 days since it was turned on for ' + proj.name + '. Compare session times before/after (tools/room-time.py), batch minutes and problems from state.json verifySplit.' + proj.key + '.hist, then ask the final approver with one bold question whether to extend, keep or turn it off.') });
+      }
+      if (ch || JSON.stringify(v) !== curS) { saveState(st); cache.at = 0; any = true; }
+    }
+  } finally { verifyBusy = false; }
+  return any;
+}
+/** 솔루션 카드 «검증» 줄 */
+function verifyView(st, p) {
+  const c = VSP.conf(p), v = verifyOf(st, p.key); if (!c && !v) return undefined;
+  const o = { ready: !!(c && c.ok), err: c && !c.ok ? c.err : !c ? 'noconf' : undefined, file: c ? c.file : undefined, on: !!(v && v.on) };
+  if (v) {
+    Object.assign(o, { draining: !v.on, pend: v.pend, now: VSP.waits(v).filter(([, e]) => e.now).length, last: v.last, markAt: v.mark && v.mark.at });
+    if (v.batch) { const s = (st.qStarted || {})[v.batch.qid]; o.batch = { why: v.batch.why, room: s ? s.id : undefined }; }
+  }
+  return o;
+}
+/** «배포» 를 눌렀는데 막는 것이 검증 전뿐 — 묶음 검증을 먼저 넣고 끝나면 이어서 */
+async function verifyDeployStart(proj, press) {
+  const commit = await gitP(proj.dir, ['rev-parse', 'HEAD']), c = runner.conf(proj);
+  const st = loadState(); if (!verifyOf(st, proj.key)) return false;
+  const old = ((st.deployAuto || {})[proj.key]) || {};
+  const qid = verifyQueue(st, proj, 'deploy');
+  st.deployAuto = st.deployAuto || {};
+  const ch = st.deployAuto[proj.key] = press ? Object.assign({ n: 0, pressedAt: new Date().toISOString() }, press) : old;
+  ch.verifyN = press ? 1 : (ch.verifyN || 0) + 1;
+  const title = K(proj.name + ' 배포 전 묶음 검증 중 — 끝나면 이어서 배포', proj.name + ' batch verification before deploy — continues after');
+  for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && (DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '') || st.asks[k].title === title.slice(0, 120))) delete st.asks[k];
+  doctorAsk(st, null, proj.key, title, K('검증 전인 일이 있어서 먼저 «🧪 묶음 검증» 을 돌려요. 다 통과하면 상황판이 배포를 이어서 해요. 검증 방이 코드를 고쳤으면 그때 «배포» 를 한 번 더 누르시면 돼요.\n**이번 배포를 그만두려면 이 카드를 닫아 주세요.**', 'Some work is unverified, so «🧪 batch verification» runs first. If it passes, the board continues the deploy; if it had to fix code, press «Deploy» once more.\n**Close this card to stop this deploy.**'), K('할 것 없음', 'Nothing to do'));
+  const a = Object.values(st.asks).find((x) => x.project === proj.key && x.title === title.slice(0, 120));
+  ch.pending = { kind: 'verify', fixQid: qid, at: new Date().toISOString(), aid: a ? a.aid : null, commit, scriptsHash: c ? runner.scriptsHash(c) : null };
+  saveState(st); cache.at = 0;
+  writeLog({ action: 'deploy-verify-first', project: proj.key, qid, n: ch.verifyN });
+  return true;
+}
+/** deployAutoTick 에서 — 묶음 검증을 따라간다 */
+async function verifyDeployStep(proj, key, did) {
+  let st = loadState(); const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
+  if (!pd || pd.kind !== 'verify') return;
+  if (!proj) { delete ch.pending; saveState(st); return; }
+  if (pd.aid && !st.asks[pd.aid]) { delete st.deployAuto[key]; saveState(st); writeLog({ action: 'deploy-follow-cancelled', project: key, why: 'card-closed', qid: pd.fixQid }); did.push(key + ':verify-cancelled'); return; }   // 검증 자체는 그대로 돎
+  const stop = (why, card) => { const s = loadState(), p2 = ((s.deployAuto || {})[key] || {}).pending; if (!p2 || p2.fixQid !== pd.fixQid) return; deployFollowGiveUp(s, proj, Object.assign({}, p2, { fixQid: null }), why, card); saveState(s); did.push(key + ':verify-stop'); };
+  if (Date.now() - Date.parse(ch.pressedAt) > FOLLOW.windowMs) return stop(K('«배포» 누른 지 6시간 넘음', 'more than 6 h since «Deploy» was pressed'));
+  const v = verifyOf(st, key);
+  if (v && v.batch && v.batch.qid === pd.fixQid) return;
+  const l = v && v.last && v.last.qid === pd.fixQid ? v.last : null;
+  if (v && !l) return stop(K('묶음 검증이 대기열에서 빠짐', 'the batch verification left the queue'));
+  if (l && !l.raised) return stop(K('묶음 검증을 통과 못 함', 'batch verification did not pass') + ' (' + K('방 ', 'session ') + l.room + (l.problems ? K(' · 문제 ' + l.problems + '개', ' · ' + l.problems + ' problem(s)') : '') + ')');
+  if (st.paused.all || (st.paused[key] && st.paused[key].gate !== 'memhold') || st.queue.some((q) => q.project === key && q.gate)) return;
+  const x = await verifyCtx(proj);
+  if (x && !x.ok) return stop(x.err);
+  if (x && x.work) return;   // 새 방이 일하는 중 — 끝나고 다시 봄
+  if (x && (x.n || x.wait)) return (ch.verifyN || 0) < FOLLOW.maxFix ? void (await verifyDeployStart(proj, null)) : stop(K('묶음 검증 ' + FOLLOW.maxFix + '번 뒤에도 검증 전인 일이 또 생김', 'new unverified work kept appearing after ' + FOLLOW.maxFix + ' batches'));
+  const c = runner.conf(proj);
+  if (!c || runner.scriptsHash(c) !== pd.scriptsHash) return stop(K('누른 뒤 배포 스크립트가 바뀜', 'deploy scripts changed after the press'));
+  if (l && l.commits) return stop('', { title: K(proj.name + ' 묶음 검증 통과 — «배포» 한 번 눌러 이어서', proj.name + ' batch verification passed — press «Deploy» to continue'),
+    question: K('검증하면서 코드가 ' + l.commits + '번 커밋됐어요(방 ' + l.room + '). 누를 때와 나갈 코드가 달라서 상황판이 혼자 잇지 않았어요. 솔루션 카드 «배포» 를 누르면 나가요.', l.commits + ' commit(s) were made during verification (session ' + l.room + '), so the board did not continue by itself. Press «Deploy» to ship.'), recommend: K('솔루션 카드 «배포» 한 번', 'Press «Deploy» once') });
+  st = loadState(); const ch2 = (st.deployAuto || {})[key]; if (!ch2 || !ch2.pending || ch2.pending.fixQid !== pd.fixQid) return;
+  if (pd.aid) delete st.asks[pd.aid];
+  delete ch2.pending; ch2.lastAt = new Date().toISOString(); saveState(st);
+  writeLog({ action: 'deploy-verify-continue', project: key, room: l && l.room });
+  await pauseForGate(proj, Object.assign(gateItem('deploy', key, ''), { runner: true, runnerBy: 'auto · ' + (ch2.by || OWNER), fableOk: !!ch2.fableOk, forcePrep: !!(ch2.holdsAtPress || []).length }), K('배포 이어서', 'deploy continue'));
+  did.push(key + ':verify-continue');
+}
 /** 배포 준비 방에 주는 일 — 배포 명령은 실행하지 않는다 */
 function deployPrepText(proj, holds) {
   const c = runner.conf(proj);
@@ -15018,6 +15334,7 @@ async function deployAutoTick() {
       let st = loadState();
       const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
       if (!pd) continue;
+      if (pd.kind === 'verify') { await verifyDeployStep(proj, key, did); continue; }   // 🧪 배포 전 묶음 검증
       if (pd.kind === 'unblock') { await deployUnblockStep(proj, key, board, did); continue; }   // 실행 기록(runId) 없는 막힘 따라가기 — 아래 실패 판정보다 먼저 (Fable ⑧)
       const rr = (st.deployRuns || {})[key];
       if (!proj || !rr || rr.runId !== pd.runId || rr.result !== 'fail') { delete ch.pending; saveState(st); continue; }   // 그 사이 다른 실행이 있었음
@@ -15236,4 +15553,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, recheckList, recheckImport, confirmRoom };
+module.exports = { verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, recheckList, recheckImport, confirmRoom };
