@@ -278,8 +278,8 @@ function roomTalk(file, roomName) {
     if (!t) continue;
     if (o.type === 'user' && o.message.role === 'user') {
       if (t.startsWith('<') || /^(Another Claude session sent a message|\[SYSTEM|\[Subagent|\[상황판 |\[Board )/.test(t) || /<task-notification>|<agent-message/.test(t)) continue;
-      const k = t.indexOf('\n[할 일]\n'); if (k >= 0) t = t.slice(k + 7).trim();   // 상황판이 붙인 공용 머리말 빼기
-      else if (/^\[상황판에서 __OWNER__ 가 맡긴 일\]/.test(t)) continue;
+      const k = /\n\[(?:할 일|Task)\]\n/.exec(t); if (k) t = t.slice(k.index + k[0].length).trim();   // 상황판이 붙인 공용 머리말 빼기
+      else if (/^\[(?:상황판에서 __OWNER__ 가 맡긴 일|Task from __OWNER__ via the board)\]/.test(t)) continue;
       parts.push('### __OWNER__\n' + t);
     } else if (o.type === 'assistant' && o.message.role === 'assistant') parts.push('### Claude\n' + t);
   }

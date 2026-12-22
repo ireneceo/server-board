@@ -31,6 +31,20 @@ test('끝난 일 — 최근 30건 요약 + 6시간 안 묶음 · 개수는 거�
   assert.deepEqual(lo.doneByProj, { demo: 50 });
 });
 
+test('맡긴 일 줄 — 규칙 글 속 «[할 일]»·«([Task])» 이 아니라 홀로 있는 표시 줄에서 가름(한·영 · 화면 함수도)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const src = html.match(/function askedOf\(fp\) \{.*\}/)[0];
+  const askedOf = new Function(src + '; return askedOf;')();
+  for (const [rule, mark] of [['- 처음 맡긴 일(아래 [할 일])과 견준다(2026-12-20)', '[할 일]'], ['- compare with the original request below ([Task]) (2026-12-20)', '[Task]']]) {
+    const full = '[머리]\n' + rule + '\n\n' + mark + '\n사과 고치기\n[할 일] 글자가 든 줄';
+    const lite = board.liteRoom({ id: 'dddddddd', status: { code: 'done' }, firstPrompt: full, lastReport: '' }).firstPrompt;
+    assert.ok(lite.startsWith(mark + '\n사과 고치기'), lite);
+    for (const fp of [full, lite]) assert.equal(askedOf(fp), '사과 고치기\n[할 일] 글자가 든 줄');
+  }
+  assert.equal(askedOf('그냥 연 방 [할 일] 얘기'), '');
+  assert.equal(askedOf(null), '');
+});
+
 test('방 미리보기 — [할 일] 표시 남김 · 기록 없음(null) 그대로 · 진행 중 방은 보고 전체', () => {
   const head = '[상황판에서 __OWNER__ 가 맡긴 일]\n' + '- 규칙\n'.repeat(400);
   const fin = board.liteRoom({ id: 'aaaaaaaa', status: { code: 'done' }, firstPrompt: head + '[할 일]\n사과 고치기 ' + 'ㄴ'.repeat(900), lastReport: '✅ 완료\n' + 'ㄷ'.repeat(500), links: [{ url: 'https://x' }] });

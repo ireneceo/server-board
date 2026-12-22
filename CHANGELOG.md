@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.6.86] - 2026-12-22
+
+- **Your original requests are kept and searchable** — what you wrote in «New task» used to live only in the session transcript, so it was gone from the done list and disappeared for good after 30 days. It is now stored separately, shown as «Original request» on session cards, search hits and the done list, and searched by both search boxes. Tasks removed from the queue or merged into another are found too. Past requests are recovered on the first start.
+- **Cards at the top show their whole text** — question and alert cards no longer squeeze it into a short scroll box that hid the choices, and commands in a question or a disk alert get their own «Copy» button.
+- **Handing to-dos to AI no longer mentions «Mac Chrome» when «My computer Chrome» is off** — the session's report still had a «to Mac Chrome 0» column, which read as if work was being sent to your browser.
+- **To-dos AI sorted as «needs you» stay that way** — when the AI session trimmed a card down to your remaining steps, the board counted it as «can go to AI» again and offered the same cards a second time.
+- **The «Task:» line on session cards shows your request again** — it had been showing a fragment of the board's own instructions. Sessions that already exist are fixed too, in both languages.
+- **«🔍 Checks»: finished and old checks fold away** — a check whose items are all dealt with, or that is more than 30 days old, moves under «Previous checks», and each kind of check shows when it last ran, what is left and when to run it again (nothing runs by itself). Items a session adds after its first report are now picked up, and the result of handed-off fixes is remembered.
+- **«🔍 Checks»: the status follows the check session's latest report** — a check that had ended ✅ could keep showing its first «answer needed» line. Items that need a server window (sudo) point to a card only while that card is open; otherwise they show resolved, partly resolved, left or not verified.
+- **The «show all» button on long report cards shows the shortened length again**, and no longer appears on reports that are already shown in full.
+- **Hidden rows stay hidden** — the «team members' computer Chrome» option showed even with that feature off, and three rows in the «🔔 Notifications» box were always visible.
+- **More reliable update check** — one of the built-in tests run before an update could fail now and then because of timing, which would have stopped the update.
+
 ## [0.6.85] - 2026-12-22
 
 - **«💻 My computer Chrome» is now off unless you turn it on** — the earlier «off» switch was stored per server, so boards that updated still showed the box. It is now hidden on every server (top box, card buttons, team option, help text, AI hand-offs, to-do counts) until the owner turns it on in ⚙ Settings «Team». **If you use it, turn it on once after updating**; paired computers and past jobs are kept.

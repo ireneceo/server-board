@@ -211,3 +211,79 @@ test('모두 맡기기 주소 — 주인만 · 종류 거름 · 남은 것 없�
     assert.ok(s2.auditFix['audit-fix:aend02:1']);
   } finally { board.server.closeAllConnections(); await new Promise((r) => board.server.close(r)); }
 });
+
+test('서버 창(sudo) 항목 — 적용 결과 읽기: 뚜렷한 «→ 해결» 만 해결', () => {
+  const v = board.auditApplied('# x\n## 1. 가\n- 고칠 방법: 해결\n## 4. 라\n- 고침: abc123 · 2026-12-21\n## 적용 확인 (실행 뒤)\n- 1번: 대기 표시 없음 · 남은 업데이트 0 → 해결\n- 2번: v20 — 22 로 올리는 것은 남음\n- 7번: 판 번호 해결 · HSTS 는 선택이라 남음\n- 10번: 설정 있음 (최종 값은 못 봄)\n- 11번: 아직 → 미해결\n- 12번: 다시 봄 → 해결 안 됨\n- 13번: x → 일부 해결\n- 14번: y → 확인 못 함\n## 다른 절\n- 5번: → 해결\n');
+  assert.deepEqual(v, { 1: 'done', 2: 'left', 4: 'done', 7: 'part', 10: 'unseen', 11: 'left', 12: 'left', 13: 'part', 14: 'unseen' });
+  assert.deepEqual(board.auditApplied('## Applied check\n- 1: ok → resolved\n- 2: no → not resolved\n- 3: v20 → left\n- 4: a → partly resolved\n- 5: b → not verified'), { 1: 'done', 2: 'left', 3: 'left', 4: 'part', 5: 'unseen' });
+});
+
+test('끝난 점검 — 다시 보고하면 첫 줄도 따라감(방이 사라져도 남음) · sudo 줄은 열린 카드가 있을 때만 카드로', () => {
+  const st = board.loadState(), projects = board.loadProjects(), now = new Date().toISOString();
+  const a = { id: 'asudo01', kind: 'server', project: 'server', qid: 'qsudo01', room: 'c0ffee09', at: now, doneAt: now, first: '⏸ 답 필요 — 처음', items: [{ n: 1, sev: 'low', fp: '7777777771', title: '가', target: 'sudo' }, { n: 5, sev: 'low', fp: '7777777775', title: '나', target: 'sudo' }] };
+  st.audits.asudo01 = a; st.qStarted = st.qStarted || {}; st.qStarted.qsudo01 = { id: 'c0ffee09', at: now };
+  const sid = 'c0ffee09-0000-0000-0000-000000000000';
+  const room = (code, lastReport, turnOpen) => [{ id: 'c0ffee09', sessionId: sid, project: 'server', status: { code }, turnOpen, lastReport }];
+  const see = (rooms, asks) => board.auditView(st, rooms, projects, asks).find((r) => r.id === 'asudo01');
+  assert.equal(see(room('done', '✅ 완료 — 다시'), []).first, '✅ 완료 — 다시');
+  assert.equal(see(room('working', '✅ 완료 — 다시', true), []).first, '⏸ 답 필요 — 처음', '일하는 중엔 그대로');
+  assert.equal(see(room('done', '확인해 볼게요'), []).first, '⏸ 답 필요 — 처음', '표지 없는 글은 안 씀');
+  const f = path.join(PS, '.claude', 'audit', 'asudo01.md');
+  assert.deepEqual(see([], []).items.map((x) => x.sudo), [{ state: 'none', card: undefined }, { state: 'none', card: undefined }], '파일 없음 = 해결이라 하지 않음');
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '## 적용 확인\n- 1번: 봄 → 해결\n');
+  assert.deepEqual(see([], []).items.map((x) => x.sudo.state), ['done', 'none']);
+  const card = { room: 'c0ffee09', act: true, terminal: ['sudo reboot'] };
+  assert.equal(see([], [card]).items[1].sudo.card, 'top');
+  assert.equal(see([], [{ room: null, sessionId: sid, kind: 'todo', terminal: ['sudo reboot'] }]).items[1].sudo.card, 'todo');
+  assert.equal(see([], [{ ...card, kind: 'seen' }]).items[1].sudo.card, undefined, '«끝났어요» 카드는 할 일 아님');
+  assert.equal(see([], [{ ...card, room: 'other' }]).items[1].sudo.card, undefined);
+  // 저장 — 완료 목록의 보고를 읽어 남김
+  st.completed[sid] = { sessionId: sid, id: 'c0ffee09', project: 'server', confirmedAt: now, report: '✅ 완료 — 마지막' };
+  board.saveState(st); board.auditTick();
+  assert.equal(board.loadState().audits.asudo01.first, '✅ 완료 — 마지막');
+});
+
+test('이전 점검 — 다 처리됐거나 30일 지나면 접힘 · 남은 것·빠진 것 있으면 안 접힘 · 옛 점검은 보기만', () => {
+  const st = board.loadState(), projects = board.loadProjects(), now = Date.now(), iso = (d) => new Date(now - d * 864e5).toISOString();
+  st.audits = {}; st.auditChain = {}; st.auditFix = {}; st.auditLedger = {}; st.queue = [];
+  const mk = (id, days, o) => { st.audits[id] = Object.assign({ id, kind: 'clean', project: 'demo', at: iso(days), doneAt: iso(days), first: '✅ 완료 — 🧹 정리 정찰: 찾은 것 2 (높음 0)', items: [{ n: 1, sev: 'low', fp: '1010101010', title: '가' }, { n: 2, sev: 'decide', fp: '2020202020', title: '나' }] }, o); };
+  const see = (id) => board.auditView(st, [], projects, []).find((r) => r.id === id);
+  mk('ap1', 1);
+  assert.ok(!see('ap1').past, '남은 것 있음');
+  st.auditFix['audit-fix:ap1:1'] = { qid: 'gone1', project: 'demo', at: iso(1), doneAt: iso(1), room: 'r1' };   // 시작 기록에서 빠진 끝난 일
+  st.auditLedger['demo:1010101010'] = { state: 'fix', at: iso(1), id: 'ap1', n: 1 };
+  assert.deepEqual([see('ap1').items[0].fix.state, see('ap1').items[0].fix.room, see('ap1').past], ['done', 'r1', undefined]);
+  st.auditLedger['demo:2020202020'] = { state: 'keep', at: iso(1), id: 'ap1', n: 2 };
+  assert.ok(see('ap1').past && see('ap1').settled && !see('ap1').due);
+  st.audits.ap1.first = '✅ 완료 — 🧹 정리 정찰: 찾은 것 3';
+  assert.equal(see('ap1').miss, 1); assert.ok(!see('ap1').past, '표에 빠진 것이 있으면 안 접음');
+  st.audits.ap1.first = '❌ 막힘 — 못 함'; assert.ok(!see('ap1').past);
+  st.audits.ap1.first = '✅ 완료 — 찾은 것 2';
+  // 차례를 기다리면 새 줄 + 접힌 줄
+  st.auditChain.clean = ['demo'];
+  const v = board.auditView(st, [], projects, []).filter((r) => r.project === 'demo');
+  assert.deepEqual(v.map((r) => [r.id, r.chain, !!r.past]), [[undefined, 1, false], ['ap1', undefined, true]]);
+  st.auditChain = {};
+  mk('ap0', 31, { items: [{ n: 1, sev: 'low', fp: '3030303030', title: '옛' }], first: '✅ 완료 — 찾은 것 1' });
+  assert.ok(see('ap0').hist && see('ap0').past, '더 새 점검이 있음');
+  delete st.audits.ap1;
+  assert.ok(see('ap0').past && see('ap0').due && !see('ap0').settled && !see('ap0').hist, '30일 지남');
+  mk('ap1', 1);
+  // 다음 점검 지문 — 고쳤다고 끝난 것은 다시 확인 · 그대로 둠은 건너뜀 · 시작 못 한 것은 어느 쪽도 아님
+  assert.deepEqual(board.auditSkips(st, [], 'demo'), { skip: ['2020202020'], again: ['1010101010'] });
+  delete st.auditFix['audit-fix:ap1:1'].doneAt;
+  assert.deepEqual(board.auditSkips(st, [], 'demo').again, []);
+});
+
+test('끝난 점검 방이 뒤에 더 적은 항목은 표에 더함 · 맡긴 일의 끝남을 적어 둠', () => {
+  const st = board.loadState(), now = new Date().toISOString(), sid = 'beef0001-0000-0000-0000-000000000000', s2 = 'beef0002-0000-0000-0000-000000000000';
+  st.audits = { am1: { id: 'am1', kind: 'clean', project: 'demo', qid: 'qm1', room: 'beef0001', at: now, doneAt: now, first: '✅ 완료 — 찾은 것 1', items: [{ n: 1, sev: 'low', fp: 'aaaaaaaaaa', title: '가' }] } };
+  st.auditFix = { 'audit-fix:am1:1': { qid: 'qm2', project: 'demo', at: now, by: 'owner' } }; st.auditChain = {}; st.queue = [];
+  st.qStarted = { qm1: { id: 'beef0001', at: now }, qm2: { id: 'beef0002', at: now } };
+  st.completed[sid] = { sessionId: sid, id: 'beef0001', project: 'demo', confirmedAt: now, report: '✅ 완료 — 찾은 것 2\n- [1] 낮음 | fp=aaaaaaaaaa | 가\n- [2] 낮음 | fp=bbbbbbbbbb | 나' };
+  st.completed[s2] = { sessionId: s2, id: 'beef0002', project: 'demo', confirmedAt: now, report: '✅ 완료 — 고침' };
+  board.saveState(st); board.auditTick(); board.auditTick();
+  const a = board.loadState();
+  assert.deepEqual(a.audits.am1.items.map((x) => x.n), [1, 2]);
+  assert.ok(a.auditFix['audit-fix:am1:1'].doneAt); assert.equal(a.auditFix['audit-fix:am1:1'].room, 'beef0002');
+});

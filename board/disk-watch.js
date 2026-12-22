@@ -57,14 +57,14 @@ function askText(K, d, level, big) {
   const question = K(
     where + ' 사용률 ' + d.pct + '% · 남은 ' + GB(d.avail) + ' / ' + GB(d.size) + '.\n' + lines.map((l) => '· ' + l).join('\n') + '\n\n' +
       '가득 차면 MySQL·빌드·작업방이 멈춰요. 12-20 에는 MySQL binlog(WorkApp 스테이징 복원)가 하루 88G 를 쌓아 100% 가 됐어요.\n' +
-      '· MySQL 크기 보기(서버 창): sudo du -sh /var/lib/mysql · sudo ls /var/lib/mysql | grep -c binlog\n' +
-      '· binlog 가 원인이면(서버 창): sudo mysql -e "PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY"\n' +
+      '· MySQL 크기 보기(서버 창):\n```\nsudo du -sh /var/lib/mysql; sudo ls /var/lib/mysql | grep -c binlog\n```\n' +
+      '· binlog 가 원인이면(서버 창):\n```\nsudo mysql -e "PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY"\n```\n' +
       '· 그 밖이면 큰 곳의 솔루션 방에 정리를 맡기세요. 78% 밑으로 내려가면 이 알림은 저절로 빠져요.\n\n' +
       '**큰 곳을 보고 정리할 곳을 정해 주실래요?**',
     where + ' is ' + d.pct + '% used · ' + GB(d.avail) + ' of ' + GB(d.size) + ' left.\n' + lines.map((l) => '· ' + l).join('\n') + '\n\n' +
       'When the disk fills, MySQL, builds and sessions stop.\n' +
-      '· MySQL size (server window): sudo du -sh /var/lib/mysql · sudo ls /var/lib/mysql | grep -c binlog\n' +
-      '· If binlogs are the cause (server window): sudo mysql -e "PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY"\n' +
+      '· MySQL size (server window):\n```\nsudo du -sh /var/lib/mysql; sudo ls /var/lib/mysql | grep -c binlog\n```\n' +
+      '· If binlogs are the cause (server window):\n```\nsudo mysql -e "PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY"\n```\n' +
       '· Otherwise ask the owning project session to clean up. This alert clears by itself below 78%.\n\n' +
       '**Will you look at the biggest folders and choose what to clean up?**');
   const recommend = big && big.hidden && big.list.every((x) => x.bytes < big.hidden)

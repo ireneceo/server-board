@@ -75,6 +75,11 @@ test('💻 내 컴퓨터 크롬 끄기 — 칸 자료 on:false · AI 가 넘기�
   const v = board.runnerView(board.loadState(), { role: 'owner', user: 'owner' });
   assert.equal(v.on, false);
   assert.equal(board.macUse(board.loadState()), false);
+  const card = [{ aid: 'todoabc', title: '시험 카드', steps: ['하나'] }];
+  assert.doesNotMatch(board.browseTodoBulkTask({ key: 'demo', name: 'Demo' }, card), /맥 크롬|Mac Chrome|mac-jobs/);
+  const s2 = board.loadState(); s2.macRunner = { off: false }; board.saveState(s2);
+  assert.match(board.browseTodoBulkTask({ key: 'demo', name: 'Demo' }, card), /맥 크롬에 넘김 b|to Mac Chrome b/);
+  const s3 = board.loadState(); s3.macRunner = { off: true }; board.saveState(s3);
 });
 
 test('밤새 요약 — 결론 줄·닫기·문제 문장 고르기·한 일 한 칸', () => {

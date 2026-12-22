@@ -9,6 +9,8 @@ const { loadBoard } = require('./sandbox');
 
 const { board, sb } = loadBoard();
 test.after(() => sb.cleanup());
+// «배포 이어서» 가 0.3초 뒤로 예약하는 대기열 확인은 돌리지 않는다 — 서버가 바쁘면 다음 경우와 겹쳐 가끔 깨졌음(여기서는 verifyTick 을 직접 부름)
+{ const st = global.setTimeout; global.setTimeout = (fn, ms, ...a) => (fn && fn.name === 'queueTick' ? { unref() {}, ref() {} } : st(fn, ms, ...a)); }
 const VSP = require('../verify-split');
 const dir = path.join(sb.root, 'proj');
 const git = (...a) => execFileSync('git', ['-C', dir].concat(a), { encoding: 'utf8' }).trim();

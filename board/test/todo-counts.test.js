@@ -39,6 +39,20 @@ test('카드마다 상태 하나 — 대기열은 «기다림», 판정 없이 �
   assert.equal(s('tmac'), 'open');
 });
 
+test('AI 방이 남은 단계만 고쳐 올린 카드는 «사람 몫» 그대로 · 다른 방이 고쳐 올리면 다시 맡길 수 있음 (12-22)', () => {
+  const st = mkState(), later = '2026-12-15T19:50:00.000Z';
+  st.asks.tperson.postedAt = later;
+  assert.equal(board.todoAiState(st, st.asks.tperson, rooms), 'open');       // 누가 고쳤는지 모름 → 다시 맡길 수 있음
+  st.asks.tperson.triedQid = 'qdone';
+  assert.equal(board.todoAiState(st, st.asks.tperson, rooms), 'person');     // 해 본 방 자신이 고침
+  delete st.asks.tperson.triedQid;
+  const rm = (t) => [{ id: 'rdone', status: { code: 'done' }, lastReport: st.completed.s.report, lastReportAt: Date.parse(t) }];
+  assert.equal(board.todoAiState(st, st.asks.tperson, rm('2026-12-15T19:51:00Z')), 'person');   // 고친 뒤 나온 판정
+  assert.equal(board.todoAiState(st, st.asks.tperson, rm('2026-12-15T19:49:00Z')), 'open');     // 판정 뒤에 고침
+  st.asks.trun.postedAt = later;
+  assert.equal(board.todoAiState(st, st.asks.trun, rooms), 'running');       // 하는 중에 고쳐 올려도 또 맡기지 않게
+});
+
 test('솔루션 숫자 = 파란 칸 셈(미룸·기다림 뺌) · 나눈 숫자 합 = 전체 · 단추 숫자는 그 일부', () => {
   const st = mkState();
   const asks = Object.values(st.asks).map((a) => (a.aid === 'twait' ? Object.assign({}, a, { waiting: board.todoWaiting(st, a, Date.now()) }) : a))

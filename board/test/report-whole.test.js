@@ -30,3 +30,13 @@ test('화면이 보고 끝만 잘라 쓰는 길이 없다', () => {
   assert.ok(!/askPart/.test(h));
   assert.ok(!/보고 끝부분/.test(h));
 });
+
+test('접는 단추 — 맡긴 글만 잘린 방은 글자 수를 보이고, 다 보이는 보고에는 단추가 없다', () => {
+  const a = h.indexOf('var lrCut = '), b = h.indexOf('put(ls.slice(at)', a);
+  assert.ok(a > 0 && b > a);
+  const label = new Function('r', 'hid', 'var out = null, K = function (ko) { return ko; }, more = function (t) { out = t; };\n' + h.slice(a, b) + '\nreturn out;');
+  assert.equal(label({ cut: { fp: true, lr: false } }, 2800), '⋯ 가운데 2800자 줄임 — 전체 보기');
+  assert.equal(label({}, 2800), '⋯ 가운데 2800자 줄임 — 전체 보기');
+  assert.equal(label({ cut: { fp: true, lr: false } }, 0), null);
+  assert.equal(label({ cut: { fp: false, lr: true } }, 0), '⋯ 가운데 줄임 — 전체 보기');
+});
