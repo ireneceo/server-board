@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.88] - 2026-12-22
+
+- **«🧪 Verify now» tells you why it has not started** — the project card and the button's reply now show the reason (for example, work is paused for a routine check), and the button is hidden once the batch is already first in line. A batch session that the board briefly stopped to wake up, or that was paused, is no longer counted as failed, which used to queue a second batch. One that stops without a final report is given up after an hour without activity, and deploys stay blocked.
+
 ## [0.6.87] - 2026-12-22
 
 - **Development sites behind the sign-in gate load without stalls** — nginx asks the board about every single file, and the board looked up the caller by reading the whole connection table on its main thread each time, on top of copying its entire state file for every timer. The lookup now runs in a small worker (same rules, same answers), and the board copies only what it touches (saving is about 3× faster too). On our server the gate's slowest 10% went from about 1.7 s to under 0.1 s. No nginx change needed.

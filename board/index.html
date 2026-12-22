@@ -3823,12 +3823,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var say = function (t, cls) { var s = el('span', cls || 'muted', t); s.style.fontSize = '12px'; v.appendChild(s); return s; };
     if (!x.ready) { say(x.on || x.draining ? K('⚠ 설정 파일을 못 읽어 배포를 막아 둠', '⚠ Settings file unreadable — deploys blocked') : K('준비 전 — 솔루션 설정 파일이 아직 없어요', 'Not ready — the project settings file is missing'), x.on || x.draining ? 'cc-b' : 'muted').title = (x.file || '') + ' ' + (x.err || ''); return; }
     var pd = x.pend || {}, has = pd.n || pd.wait;
-    if (x.batch) say(x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
+    if (x.batch) {   // 멈춤·차례 기다림이면 까닭을 바로 아래에
+      say(x.batch.parked ? K('🧪 묶음 검증 잠깐 멈춤', '🧪 Batch paused') : x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : x.batch.front ? K('🧪 묶음 검증 — 대기열 맨 앞', '🧪 Batch — front of the queue') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
+      var hold = (p.queueHold || []).filter(function (t) { return !/^🔍/.test(t); })[0];
+      if (x.batch.parked || !x.batch.room) say(hold || (x.batch.parked ? K('곧 이어서 해요', 'Continues shortly') : K('곧 열려요', 'Opens shortly'))).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
+    }
     if (pd.err) say(K('⚠ git 을 못 읽음 — 배포 막힘', '⚠ Cannot read git — deploys blocked'), 'cc-b');
     else if (has) {
-      say(K('검증 전 ', 'Unverified: ') + (pd.wait ? K('일 ' + pd.wait + '개', pd.wait + ' task(s)') : K('커밋 ' + pd.n + '개', pd.n + ' commit(s)')) + K(' · 배포 막힘', ' · deploy blocked') + (x.draining ? K(' · 끄는 중', ' · turning off') : '')).title = K('검증 전 커밋 ' + (pd.n || 0) + '개 · 그중 끝난 일에 안 들어간 커밋 ' + (pd.outside || 0) + '개(⏸ 방·터미널·자동 저장)', (pd.n || 0) + ' unverified commit(s), ' + (pd.outside || 0) + ' outside finished tasks');
+      say(K('검증 전 ', 'Unverified: ') + (pd.wait ? K('일 ' + pd.wait + '개', pd.wait + ' task(s)') : K('커밋 ' + pd.n + '개', pd.n + ' commit(s)')) + K(' · 배포 막힘', ' · deploy blocked') + (x.draining ? K(' · 끄는 중(남은 검증이 끝나면 꺼짐)', ' · turning off (after this last batch)') : '')).title = K('검증 전 커밋 ' + (pd.n || 0) + '개 · 그중 끝난 일에 안 들어간 커밋 ' + (pd.outside || 0) + '개(⏸ 방·터미널·자동 저장)', (pd.n || 0) + ' unverified commit(s), ' + (pd.outside || 0) + ' outside finished tasks');
       if (x.last && !x.last.raised && !x.batch) say(K('지난 묶음 통과 못 함' + (x.last.problems ? '(문제 ' + x.last.problems + '개)' : '') + ' · 방 ', 'Last batch did not pass · session ') + x.last.room, 'cc-b');
-      if (!x.batch || !x.batch.room) { var b = el('button', 'btn', K('🧪 지금 검증', '🧪 Verify now')); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:3px 8px;'; b.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/verify-now', { project: p.key }, b); }); v.appendChild(b); }
+      if (!x.batch || (!x.batch.room && !x.batch.front)) { var b = el('button', 'btn', K('🧪 지금 검증', '🧪 Verify now')); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:3px 8px;'; b.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/verify-now', { project: p.key }, b); }); v.appendChild(b); }
     } else if (x.on) say(K('검증 전인 일 없음', 'Everything verified'));
   }
   // 솔루션별 «✅ 로 끝나면 AI 자동 테스트» 켬/끔 — 기본 켬 · 주인만

@@ -122,6 +122,27 @@ test('묶음 결과 — 문제·빠진 줄·엉뚱한 해시면 기준 그대로
   x = await run((h) => '✅ 끝\n1 | 통과 | 됨\n검증 기준 커밋: ' + h); assert.equal(x.raised, true); assert.equal(x.blocked, false); assert.deepEqual(x.v.rooms, {});
 });
 
+test('묶음 방이 잠깐 섰을 때(«진행 중 —»·일시정지)는 끝으로 안 봄 — 묶음이 둘이 되지 않음 · 한 시간 멈추면 끝', async () => {
+  reset(); begin('cccc0009'); commit('src/k9.js'); const r = room('cccc0009', '✅ 완료'); await tick([r]);
+  { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }
+  const front = board.verifyView(board.loadState(), proj); assert.equal(front.batch.front, true); assert.equal(front.batch.room, undefined);
+  await openBatch('dddd0009'); const qid = V().batch.qid;
+  const mid = room('dddd0009', '진행 중 — 결과 파일을 확인하고 이어 갑니다.');
+  await tick([r, mid]); commit('src/k10.js'); await tick([r, mid]);
+  assert.equal(V().batch.qid, qid); assert.equal(V().last, undefined); assert.equal(board.loadState().queue.length, 0);
+  const pass = room('dddd0009', '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD'));
+  { const s = board.loadState(); s.parked = { 's-dddd0009': { id: 'dddd0009', sessionId: 's-dddd0009', project: 'demo' } }; board.saveState(s); }
+  await tick([r, mid], clock + VSP.STALL_MS * 2); assert.equal(V().batch.qid, qid, '일시정지로 멈춘 방은 오래돼도 그대로');
+  assert.equal(board.verifyView(board.loadState(), proj).batch.parked, true);
+  { const s = board.loadState(); s.parked = {}; board.saveState(s); }
+  await tick([r, pass]); assert.equal(V().last.raised, true); assert.equal(await blocked(), false);
+  // 정말 죽은 방
+  begin('cccc0008'); commit('src/k8.js'); const r8 = room('cccc0008', '✅ 완료'); await tick([r8]);
+  { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }
+  await openBatch('dddd0008'); const dead = room('dddd0008', '진행 중 — 빌드');
+  await tick([r8, dead], clock + VSP.STALL_MS + 5000); assert.equal(V().last.fail, 'not-done'); assert.equal(await blocked(), true);
+});
+
 test('묶음 도중 새로 끝난 일은 안 본 것 — 기준이 앞서 가도 막힘', async () => {
   reset(); begin('cccc0002'); commit('src/k.js'); const r = room('cccc0002', '✅ 완료'); await tick([r]);
   { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }

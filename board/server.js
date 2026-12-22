@@ -1996,7 +1996,7 @@ function roomCardsOf(st) {
   for (const [id, v] of Object.entries(st.roomOrigin || {})) {
     const o = (v && v.origin) || {};
     const of = o.k === 'scout' && o.of && o.of.k === 'member' ? o.of : null;
-    rooms[id] = of ? { k: 'member', name: of.name, rank: 2 } : { k: o.k || 'board', name: o.name || (o.k === 'owner' ? OWNER : undefined), rank: 4 };
+    rooms[id] = of ? { k: 'member', name: of.name, rank: 2 } : { k: o.k || 'board', name: o.name || (o.k === 'owner' ? OWNER : (o.k || 'board')), rank: 4 };
   }
   for (const [id, b] of Object.entries(st.roomBy || {})) rooms[id] = { k: 'member', user: b.user, name: b.name || b.user, rank: rankOfUser(b.user) };
   const forks = {};
@@ -9928,8 +9928,11 @@ async function handleAction(req, res, url, who) {
     const x = await verifyCtx(proj);
     if (!x || !x.ok || !(x.n || x.wait)) return send(res, 409, { ok: false, message: x && x.err ? x.err : K('검증 전인 일이 없어요', 'Nothing is waiting for verification') });
     const st = loadState(); if (!verifyOf(st, proj.key)) return send(res, 409, { ok: false, message: K('꺼져 있어요', 'It is off') });
+    const pv = ((cache.data && cache.data.projects) || []).find((p) => p.key === proj.key), hold = ((pv && pv.queueHold) || []).find((t) => !/^🔍/u.test(t));
+    const b = verifyOf(st, proj.key).batch;
+    if (b && (st.qStarted || {})[b.qid]) return send(res, 200, { ok: true, message: K('이미 묶음 검증 방이 맡고 있어요', 'A batch session already has it') + (hold ? ' — ' + hold : '') });
     verifyQueue(st, proj, 'hand'); saveState(st); cache.at = 0;
-    return send(res, 200, { ok: true, message: K(proj.name + ' 묶음 검증을 대기열 맨 앞에 넣었어요', proj.name + ' batch verification is at the front of the queue') });
+    return send(res, 200, { ok: true, message: K(proj.name + ' 묶음 검증을 대기열 맨 앞에 넣었어요', proj.name + ' batch verification is at the front of the queue') + (hold ? K(' · 아직 못 여는 까닭: ', ' · not opening yet: ') + hold : '') });
   }
   if (url === '/api/browse-auto-test') {
     if (!isOwner(who)) return send(res, 403, { ok: false, message: K('최종 컨펌자만 바꿀 수 있어요', 'Only the final approver can change this') });
@@ -15261,7 +15264,11 @@ async function verifyTick(board, projects, now) {
         const st = peekState(), qs = (st.qStarted || {})[v.batch.qid], queued = (st.queue || []).find((q) => q.qid === v.batch.qid);
         if (qs) {
           const r = find(qs.id), since = Date.parse(qs.at);
-          const fin = r && !live(r) && (r.lastReportAt || 0) > since && !/^\s*[⏸🕓]/u.test(r.lastReport || '');   // ⏸·🕓 은 그 방이 이어서 함
+          // 끝 = ✅·❌ 보고만. ⏸·🕓 은 그 방이 이어서 함 · 중간 글(«진행 중 —»)은 상황판이 깨우는 사이일 수 있어 한 시간 움직임이 없을 때만 끝으로 봄(일시정지·한도 중에는 안 셈)
+          const rep = (r && r.lastReport) || '', newer = !!r && (r.lastReportAt || 0) > since;
+          const parked = !!r && Object.values(st.parked || {}).some((x) => x.id === r.id || (r.sessionId && x.sessionId === r.sessionId));
+          const stalled = !!r && !parked && !board.limit && !isPaused(st, proj.key) && !(newer && /^\s*[⏸🕓]/u.test(rep)) && now - Math.max(since, r.lastReportAt || 0) > VSP.STALL_MS;
+          const fin = r && !live(r) && ((newer && VSP.isFinal(rep) && !parked) || stalled);
           if (fin || (!r && now - since > 10 * 60e3)) {
             const b = v.batch, res = await VSP.settleBatch(gitP, proj.dir, c, v, r || { id: qs.id, lastReport: '' }, now);
             const own = res.raised ? await VSP.commits(gitP, proj.dir, c, b.head, v.mark.commit) : [];
@@ -15309,7 +15316,8 @@ function verifyView(st, p) {
   const o = { ready: !!(c && c.ok), err: c && !c.ok ? c.err : !c ? 'noconf' : undefined, file: c ? c.file : undefined, on: !!(v && v.on) };
   if (v) {
     Object.assign(o, { draining: !v.on, pend: v.pend, now: VSP.waits(v).filter(([, e]) => e.now).length, last: v.last, markAt: v.mark && v.mark.at });
-    if (v.batch) { const s = (st.qStarted || {})[v.batch.qid]; o.batch = { why: v.batch.why, room: s ? s.id : undefined }; }
+    if (v.batch) { const s = (st.qStarted || {})[v.batch.qid]; const q = s ? null : (st.queue || []).find((x) => x.qid === v.batch.qid);
+      o.batch = { why: v.batch.why, room: s ? s.id : undefined, front: (q && q.front) || undefined, parked: (s && Object.values(st.parked || {}).some((x) => x.id === s.id)) || undefined }; }
   }
   return o;
 }
