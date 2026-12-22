@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.87] - 2026-12-22
+
+- **Development sites behind the sign-in gate load without stalls** — nginx asks the board about every single file, and the board looked up the caller by reading the whole connection table on its main thread each time, on top of copying its entire state file for every timer. The lookup now runs in a small worker (same rules, same answers), and the board copies only what it touches (saving is about 3× faster too). On our server the gate's slowest 10% went from about 1.7 s to under 0.1 s. No nginx change needed.
+- **The «Task:» line shows only your request** — notes the board puts in front of it (verify in batches, stage 2/2, pre-start check, team member proposals, data lock) no longer take its place. Existing sessions are fixed too, and the «original request» handed to AI tests is clean as well.
+
 ## [0.6.86] - 2026-12-22
 
 - **Your original requests are kept and searchable** — what you wrote in «New task» used to live only in the session transcript, so it was gone from the done list and disappeared for good after 30 days. It is now stored separately, shown as «Original request» on session cards, search hits and the done list, and searched by both search boxes. Tasks removed from the queue or merged into another are found too. Past requests are recovered on the first start.

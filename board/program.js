@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { clean } = require('./asked');
 const acct = require('./account');   // git 은 계정 통로로(솔루션 폴더 계정) — child_process 를 직접 부르지 않음
 
 const MAX_STEPS = 15;
@@ -278,7 +279,7 @@ function roomTalk(file, roomName) {
     if (!t) continue;
     if (o.type === 'user' && o.message.role === 'user') {
       if (t.startsWith('<') || /^(Another Claude session sent a message|\[SYSTEM|\[Subagent|\[상황판 |\[Board )/.test(t) || /<task-notification>|<agent-message/.test(t)) continue;
-      const k = /\n\[(?:할 일|Task)\]\n/.exec(t); if (k) t = t.slice(k.index + k[0].length).trim();   // 상황판이 붙인 공용 머리말 빼기
+      const k = /\n\[(?:할 일|Task)\]\n/.exec(t); if (k) t = clean(t.slice(k.index + k[0].length));   // 상황판이 붙인 공용 머리말·앞 안내 글 빼기
       else if (/^\[(?:상황판에서 __OWNER__ 가 맡긴 일|Task from __OWNER__ via the board)\]/.test(t)) continue;
       parts.push('### __OWNER__\n' + t);
     } else if (o.type === 'assistant' && o.message.role === 'assistant') parts.push('### Claude\n' + t);

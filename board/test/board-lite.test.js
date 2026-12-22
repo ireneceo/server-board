@@ -33,7 +33,7 @@ test('끝난 일 — 최근 30건 요약 + 6시간 안 묶음 · 개수는 거�
 
 test('맡긴 일 줄 — 규칙 글 속 «[할 일]»·«([Task])» 이 아니라 홀로 있는 표시 줄에서 가름(한·영 · 화면 함수도)', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const src = html.match(/function askedOf\(fp\) \{.*\}/)[0];
+  const src = html.match(/var NOTE_RE = \/.*\/;/)[0] + html.match(/function askedOf\(fp\) \{.*\}/)[0];
   const askedOf = new Function(src + '; return askedOf;')();
   for (const [rule, mark] of [['- 처음 맡긴 일(아래 [할 일])과 견준다(2026-12-20)', '[할 일]'], ['- compare with the original request below ([Task]) (2026-12-20)', '[Task]']]) {
     const full = '[머리]\n' + rule + '\n\n' + mark + '\n사과 고치기\n[할 일] 글자가 든 줄';

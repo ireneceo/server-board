@@ -9,6 +9,7 @@ const { loadBoard, makeSandbox } = require('./sandbox');
 const tmp = makeSandbox(); const projDir = path.join(tmp.root, 'p2'); fs.mkdirSync(path.join(projDir, 'scripts'), { recursive: true });
 const OUT = path.join(projDir, 'probe-out.json');
 fs.writeFileSync(path.join(projDir, 'scripts', 'probe.js'), `process.stdout.write('log line\\n' + require('fs').readFileSync(${JSON.stringify(OUT)}, 'utf8'))`);
+process.env.FAKE_AGENTS = JSON.stringify([{ id: 'busy0001', sessionId: 'busy0001-0000-4000-8000-000000000000', kind: 'background', name: '일하는 방', cwd: projDir, status: 'busy', pid: process.pid, startedAt: Date.now() }]);
 const { board, sb } = loadBoard({ projects: [
   { key: 'demo', name: 'Demo', dir: projDir, stateFile: 'session-state.md', inquiries: '문의 절', inquiryProbe: { script: 'scripts/probe.js', everyMin: 10 } },
   { key: 'noprobe', name: 'NoProbe', dir: projDir, stateFile: 'session-state.md' },

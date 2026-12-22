@@ -10,6 +10,8 @@ const { loadBoard } = require('./sandbox');
 
 const { board, sb } = loadBoard();
 test.after(() => sb.cleanup());
+// 예약된 대기열 확인은 돌리지 않는다 — 다음 경우가 넣은 일을 정상으로 시작해 버려 바쁠 때 가끔 깨졌음(verify-split.test.js 와 같은 까닭 · 여기서는 단계를 직접 부름)
+{ const st = global.setTimeout; global.setTimeout = (fn, ms, ...a) => (fn && (fn.name === 'queueTick' || /queueTick\(\)/.test(String(fn))) ? { unref() {}, ref() {} } : st(fn, ms, ...a)); }
 const runner = board.runner;
 fs.mkdirSync(path.join(sb.home, 'dev-server', 'board'), { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'depfollow-'));

@@ -17,7 +17,8 @@ test('공개판 묶기 · 묶인 판의 시험', { skip: !fs.existsSync(EXPORT) 
     const tests = fs.readdirSync(path.join(out, 'board', 'test')).filter((f) => f.endsWith('.test.js') && f !== 'public.test.js').map((f) => path.join(out, 'board', 'test', f));
     assert.ok(tests.length >= 3);
     const env = Object.assign({}, process.env); delete env.NODE_TEST_CONTEXT;   // 안쪽 시험이 바깥 시험의 보고 방식을 물려받지 않게
-    const r = execFileSync(process.execPath, ['--test', '--test-reporter=tap', ...tests], { encoding: 'utf8', cwd: path.join(out, 'board'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let r; try { r = execFileSync(process.execPath, ['--test', '--test-reporter=tap', ...tests], { encoding: 'utf8', cwd: path.join(out, 'board'), env, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (e) { assert.fail('묶인 판 시험 실패(' + (e.code || e.status) + '):\n' + (String(e.stdout || '').match(/^ *not ok [\s\S]*?\n *\.\.\./gm) || ['(깨진 줄 없음)']).join('\n').slice(0, 6000)); }
     assert.match(r, /# fail 0/);
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });

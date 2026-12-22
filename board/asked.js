@@ -2,9 +2,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const PRE_RE = /^\s*\[(?:시작 전 선검사|Pre-start check|Pre-check)\][^\n]*(?:\n|$)/;   // 상황판이 붙인 선검사 줄 — 원글이 아님
+const NOTE_RE = /^\s*\[(?:(?:시작 전 선검사|Pre-start check|Pre-check)\][^\n]*|(?:이 일: 단계 \d+\/\d+[^\n]*? — 끝나면 보고에|This task: stage \d+\/\d+[^\n]*? — end the report with)[^\n]*\]|(?:이 일: 팀원 |This task: proposed by team member )[^\n]*\]|(?:재발 \d+번째\] 같은 문제를 이미|Repeat #\d+\] this same problem was already)[^\n]*|(?:바로 진행 — 디자이너|Direct start — designer|데이터 잠금 — 디자이너|Data lock — designer task|Data lock — task from a designer)[^\n]*\]|(?:이 솔루션은 «검증은 묶어서 따로» 로 켜져 있음|This project has «verify in batches» on)[\s\S]*?(?:못 돌린 검사를 통과했다고 쓰지 않는다\.|Never claim checks you did not run\.))[ \t]*(?:(?:\r?\n)+|$)/;
+function bare(t) { let s = String(t || ''), m; while ((m = NOTE_RE.exec(s))) s = s.slice(m[0].length); return s; }
 const BATCH_RE = /^\s*\[(?:상황판 묶음 배정|Board — batch of)/;
-const clean = (t) => String(t || '').replace(PRE_RE, '').trim();
+const clean = (t) => bare(t).trim();
 
 function open(file) {
   const items = new Map();   // qid → { qid, project, task, title, at }
@@ -100,4 +101,4 @@ function open(file) {
   }
   return { queue, start, of, fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
 }
-module.exports = { open, clean };
+module.exports = { open, clean, bare, NOTE_RE };

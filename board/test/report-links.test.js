@@ -9,7 +9,7 @@ const line = (n) => s.split('\n').find((x) => x.startsWith('const ' + n + ' ='))
 const links = new Function('CONFIG', 'PORT', 'reEsc', 'openAsUrl',
   ['HIDE_LINK_RE', 'LINK_PATH_RE', 'AS_TAG_RE'].map(line).join('\n') +
   s.slice(s.indexOf('function parseAsTag'), s.indexOf('function devLoginSecret')) +
-  s.slice(s.indexOf('const linksMemo'), s.indexOf('const AS_TAG_RE =')) + '; return extractLinks;')(
+  s.slice(s.indexOf('const LINKS_MAX'), s.indexOf('const AS_TAG_RE =')) + '; return extractLinks;')(
   { linkPaths: ['pos', 'tasks'] }, 8800, (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), () => null);
 const D = 'https://dev.demo.test';
 const urls = (t) => links(t, { key: 'demo', devUrl: D }).map((x) => x.url);
