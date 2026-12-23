@@ -566,12 +566,25 @@ function worktreeWarn(proj) {
   });
 }
 let agentsLastOk = null;
+const LIVE_ROOMS_FILE = path.join(__dirname, 'log', 'live-rooms.json');
+let liveRoomsLast = { s: '', at: 0 };
+function liveRoomsExport(list) {
+  try {
+    const rooms = {};
+    for (const x of list || []) if (x && x.id && x.pid) rooms[String(x.id).slice(0, 8)] = { status: x.status || null, pid: x.pid };
+    const s = JSON.stringify(rooms);
+    if (s === liveRoomsLast.s && Date.now() - liveRoomsLast.at < 60e3) return;
+    const tmp = LIVE_ROOMS_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ at: Date.now(), rooms })); fs.renameSync(tmp, LIVE_ROOMS_FILE);
+    liveRoomsLast = { s, at: Date.now() };
+  } catch (_) { /* 못 쓰면 훅은 프로세스 번호로 */ }
+}
 function listAgents() {
   return new Promise((resolve) => {
     if (keyWin.closed()) return resolve(agentsLastOk || { ok: false, error: 'key-window', list: [] });   // 갱신 창 — 직전 방 목록(대개 1~2분 · 갱신이 안 되면 최대 30분) · 재시작 직후라 없으면 «못 읽음»
     execFileAs('claude', claudeBin(), ['agents', '--json', '--all'], { timeout: 20000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
       if (err) return resolve({ ok: false, error: String(err.message || err).slice(0, 200), list: [] });
-      try { agentsLastOk = { ok: true, list: JSON.parse(stdout) }; resolve(agentsLastOk); } catch (e) { resolve({ ok: false, error: K('JSON 해석 실패', 'could not parse JSON'), list: [] }); }
+      try { agentsLastOk = { ok: true, list: JSON.parse(stdout) }; liveRoomsExport(agentsLastOk.list); resolve(agentsLastOk); } catch (e) { resolve({ ok: false, error: K('JSON 해석 실패', 'could not parse JSON'), list: [] }); }
     });
   });
 }
@@ -9672,7 +9685,7 @@ async function handleAction(req, res, url, who) {
     if (r.ok && m && fromQueue) {
       markStartedQ([fromQueue.qid]);
       const st = loadState(); st.queue = st.queue.filter((q) => q.qid !== fromQueue.qid);
-      if (/^verify:/.test(String(fromQueue.ref || ''))) { st.qStarted = st.qStarted || {}; st.qStarted[fromQueue.qid] = { id: m[1], at: new Date().toISOString() }; }   // 🧪 결과를 읽을 방
+      if (/^verify(-setup)?:/.test(String(fromQueue.ref || ''))) { st.qStarted = st.qStarted || {}; st.qStarted[fromQueue.qid] = { id: m[1], at: new Date().toISOString() }; }   // 🧪 결과를 읽을 방
       markPriorityRoom(st, m[1], 'run');   // 대기열의 «우선 실행» 으로 시작한 방 — 답한 뒤에도 우선
       WG.started(st, [fromQueue], m[1]);   // 📊 묶음 일원에 방 번호
       if (fromQueue.fromPending) st.startedPending[proj.key] = Array.from(new Set([...(st.startedPending[proj.key] || []), fromQueue.fromPending]));
@@ -15349,7 +15362,7 @@ function verifySetupTask(proj) {
     '   - "nowPaths": 묶지 않고 그 방에서 바로 다 검증할 파일의 경로 정규식 — 돈·로그인·권한·DB 구조·인쇄·외부 발송·삭제·로그인 없이 열리는 주소·배포 스크립트. 실제 파일을 찾아 적고, 애매하면 넣는다\n' +
     '   - "fastNote": 개발 방이 할 최소 확인(빌드 1회 · 바꾼 기능 실호출 1회 · 짧은 검사) — 명령을 그대로\n' +
     '   - "batch": 묶음 검증 방이 돌릴 전체 검사 — 명령을 순서대로, 통과 기준까지. 시험이 거의 없는 솔루션이면 빌드 + 핵심 화면·주소 실제 호출\n   - 길이: fastNote 2000자 · batch 3000자까지만 쓰임(넘으면 잘림)\n' +
-    '3. 확인: `' + chk + '` 가 ok: true · nowPaths 정규식마다 `git ls-files` 에서 실제로 걸리는 파일이 있음 · fastNote 와 batch 의 명령을 한 번씩 실제로 돌려 봄(운영·외부 발송·DB 지우기 없음). 못 돌린 명령은 보고에 적는다.\n' +
+    '3. 확인: `' + chk + '` 가 ok: true · nowPaths 정규식마다 `git ls-files` 에서 실제로 걸리는 파일이 있음 · fastNote 와 batch 의 명령을 한 번씩 실제로 돌려 봄(무거운 것은 이 솔루션·서버의 메모리 규칙대로 · 운영·외부 발송·DB 지우기 없음). 못 돌린 명령은 보고에 적는다.\n' +
     '4. 이 솔루션 CLAUDE.md 에 «완료 전 전체 검증» 같은 규칙이 있으면 한 줄만 더한다: «상황판 머리글이 «검증은 묶어서 따로» 라고 한 방은 그 글의 범위까지만 — 전체 검증은 묶음 검증 방».\n' +
     '5. 바꾼 파일만 커밋(이 일이 커밋 지시). 배포하지 않는다. projects.json 은 고치지 않는다' + (proj.verifySplit ? '' : '(기본 자리라 상황판이 저절로 찾음)') + '.\n' +
     '보고 ✅: 바로 검증할 것으로 정한 범위 · 최소 확인 · 전체 검사 · 돌려 본 결과 · «상황판 카드 «검증» 줄에서 체크하면 켜져요».',
@@ -15362,7 +15375,7 @@ function verifySetupTask(proj) {
     '   - "nowPaths": path regexes of files that must be fully verified right away — money, login, permissions, DB structure, printing, external sending, deletion, public addresses, deploy scripts. Look up the real files; when unsure, include them\n' +
     '   - "fastNote": the minimum check for a development session (one build, one real call of the changed feature, short checks) — exact commands\n' +
     '   - "batch": the full checks the batch session runs — exact commands in order with pass criteria. If the project has few tests: a build plus real calls of the key screens and addresses\n   - Length: fastNote is cut at 2000 characters, batch at 3000\n' +
-    '3. Check: `' + chk + '` prints ok: true · every nowPaths regex matches real files in `git ls-files` · run the fastNote and batch commands once for real (no production, no external sending, no DB wipes). Report any command you could not run.\n' +
+    '3. Check: `' + chk + '` prints ok: true · every nowPaths regex matches real files in `git ls-files` · run the fastNote and batch commands once for real (heavy ones under this project\'s and server\'s memory rules · no production, no external sending, no DB wipes). Report any command you could not run.\n' +
     '4. If this project\'s CLAUDE.md demands full verification before finishing, add one line: «A session whose board header says «verify in batches» checks only what that header says — the batch session does the full verification».\n' +
     '5. Commit only the files you changed (this task is the commit instruction). Do not deploy. Do not edit projects.json' + (proj.verifySplit ? '' : ' (the board finds the default location by itself)') + '.\n' +
     'Report ✅: what is verified right away · minimum check · full checks · results of the runs · «Tick the box on the card\'s «Verify» row to turn it on».');

@@ -39,6 +39,10 @@ test('등록 안 한 솔루션 — 줄이 보임 · 준비 맡기기 → 파일�
   await req('/api/board'); assert.equal((await req('/api/verify-setup', { project: 'demo' })).code, 409, '겹침');
   assert.equal((await req('/api/verify-split', { project: 'demo', on: true })).code, 409, '준비 전에는 못 켬');
 
+  // 대기열에서 «우선 실행» 으로 바로 시작해도 «하는 중» (Fable 공개 판정 0.6.89 메모 1)
+  r = await req('/api/rooms', { project: 'demo', qid: q.qid, confirm: true }); assert.equal(r.code, 200, JSON.stringify(r.j));
+  assert.equal((board.loadState().qStarted[q.qid] || {}).id, 'deadbeef'); assert.equal(view().setup.making, 'room');
+
   // 방이 맡음 → 하는 중 · 끝났는데 파일 없음 → 다시 맡길 수 있음
   const s = board.loadState(); s.queue = []; s.qStarted = { [q.qid]: { id: 'abcd1234', at: new Date().toISOString() } }; board.saveState(s);
   assert.equal(view().setup.making, 'room', '목록에 잡히기 전');

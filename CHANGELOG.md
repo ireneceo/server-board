@@ -1,7 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.6.90] - 2026-12-23
+
+- **Live rooms file for hooks** — the board also keeps `board/log/live-rooms.json` (session id → status and process id, from the session list; rewritten when it changes or every 60 s). A resumed session gets a new process id, so hooks that ask «is that other session still alive?» should look up the session id here instead of the old process id.
+- **«Set up» for batch verification: starting it with «Run first» no longer shows «Last setup did not finish»** while the session is still working on it.
+
 ## [0.6.89] - 2026-12-23
+
 - **«Develop first, verify in batches» now shows on every project card** — after updating, the row was missing unless someone had hand-written a settings file and registered it in `projects.json`. Now the «Verify» row is always there for the owner with a «Set up» button: a session of that project works out the build and check commands and what must be verified right away, and writes the file. Then tick the box to turn it on (it never turns on by itself). `scripts/verify-split.json` is found automatically — no `projects.json` edit needed.
 - **`board/log/room-cards.json`: sessions without a name now carry their kind** (board · agent · scout) as `name`, so scripts reading it no longer see blanks (in the code since 0.6.88).
 
