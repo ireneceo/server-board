@@ -1,6 +1,6 @@
 'use strict';
 
-const SKIP_REF = /^(audit(-fix)?|verify|reply|look|publish|browse[a-z]*|inq[a-z]*|backup-create|diverged|testfail|done):/i;
+const SKIP_REF = /^(audit(-fix)?|verify|reply|look|publish|browse[a-z]*|inq[a-z]*|backup-create|verify-setup|diverged|testfail|done):/i;
 const VISIBLE_MIN = 2;                       // 일원 2개부터 화면에(혼자 묶음은 숨김 — 그래도 후보로는 씀 · Fable ⑥)
 const IDLE_MS = 14 * 864e5;
 const DONE_SHOW_MS = 3 * 864e5;              // 끝난 묶음 «✓» 로 보이는 기간

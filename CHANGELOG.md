@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+## [0.6.89] - 2026-12-23
+- **«Develop first, verify in batches» now shows on every project card** — after updating, the row was missing unless someone had hand-written a settings file and registered it in `projects.json`. Now the «Verify» row is always there for the owner with a «Set up» button: a session of that project works out the build and check commands and what must be verified right away, and writes the file. Then tick the box to turn it on (it never turns on by itself). `scripts/verify-split.json` is found automatically — no `projects.json` edit needed.
+- **`board/log/room-cards.json`: sessions without a name now carry their kind** (board · agent · scout) as `name`, so scripts reading it no longer see blanks (in the code since 0.6.88).
 
 ## [0.6.88] - 2026-12-22
 

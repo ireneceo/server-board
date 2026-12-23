@@ -3,12 +3,14 @@ const fs = require('fs');
 const path = require('path');
 
 const MAX_ITEMS = 8, MANY = 5, QUIET_MS = 15 * 60e3, STALL_MS = 60 * 60e3, DAY_MAX = 4;
+const DEF_FILE = 'scripts/verify-split.json';
 const HASH = /^[0-9a-f]{7,40}$/;
 
 /** 설정 파일 읽기 → { ok, paths, ignore, now:[RegExp], fastNote, batch } | { ok:false, err } | null(등록 안 함) */
 function conf(proj) {
-  if (!proj || !proj.verifySplit) return null;
-  const rel = String(proj.verifySplit), f = path.resolve(proj.dir, rel);
+  if (!proj || !proj.dir) return null;
+  if (!proj.verifySplit && !fs.existsSync(path.join(proj.dir, DEF_FILE))) return null;
+  const rel = String(proj.verifySplit || DEF_FILE), f = path.resolve(proj.dir, rel);
   if (!f.startsWith(path.resolve(proj.dir) + path.sep)) return { ok: false, err: 'path' };
   let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return { ok: false, err: e.code === 'ENOENT' ? 'nofile' : 'json', file: rel }; }
   const strs = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()) : []);
@@ -160,4 +162,4 @@ function reason(v, p, o) {
   return o.quiet && !o.queued ? 'quiet' : null;
 }
 
-module.exports = { conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };
+module.exports = { DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };

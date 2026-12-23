@@ -41,7 +41,8 @@ const openBatch = async (id) => {   // 대기열의 묶음을 연 것처럼
 };
 
 test('설정 파일 — 없으면·틀리면 켤 수 없고, 켠 뒤 망가지면 배포를 막음', async () => {
-  assert.equal(VSP.conf({ dir }), null);
+  assert.equal(VSP.conf({ dir }).ok, true, '기본 자리면 projects.json 에 안 적어도 찾음');
+  assert.equal(VSP.conf({ dir: sb.root }), null);
   assert.equal(VSP.conf({ dir, verifySplit: 'x.json' }).err, 'nofile');
   assert.equal(VSP.conf({ dir, verifySplit: '../x.json' }).err, 'path');
   assert.equal(VSP.conf(proj).ok, true);

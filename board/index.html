@@ -3821,7 +3821,18 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     cb.addEventListener('change', function () { var want = cb.checked; cb.disabled = true; act('/api/verify-split', { project: p.key, on: want }).then(function (j) { cb.disabled = false; if (!j || !j.ok) cb.checked = !want; }); });
     lb.appendChild(cb); lb.appendChild(document.createTextNode(K('개발 먼저, 검증은 묶어서 따로', 'Develop first, verify in batches'))); v.appendChild(lb);
     var say = function (t, cls) { var s = el('span', cls || 'muted', t); s.style.fontSize = '12px'; v.appendChild(s); return s; };
-    if (!x.ready) { say(x.on || x.draining ? K('⚠ 설정 파일을 못 읽어 배포를 막아 둠', '⚠ Settings file unreadable — deploys blocked') : K('준비 전 — 솔루션 설정 파일이 아직 없어요', 'Not ready — the project settings file is missing'), x.on || x.draining ? 'cc-b' : 'muted').title = (x.file || '') + ' ' + (x.err || ''); return; }
+    if (!x.ready) {   // 아직 설정 파일이 없는 솔루션 — 숨기지 않고 여기서 준비를 맡김
+      var su = x.setup || {}, bad = x.err !== 'noconf' && x.err !== 'nofile';
+      if (x.on || x.draining) say(K('⚠ 설정 파일을 못 읽어 배포를 막아 둠', '⚠ Settings file unreadable — deploys blocked'), 'cc-b').title = (x.file || '') + ' ' + (x.err || '');
+      if (su.making) { say(su.making === 'room' ? K('준비하는 중 · 방 ', 'Setting up · session ') + su.room : K('준비 — 대기열에서 차례 기다림', 'Setup — waiting in the queue')); return; }
+      if (su.ended) say(K('지난 준비가 끝까지 안 됨', 'Last setup did not finish') + (su.room ? K(' · 방 ', ' · session ') + su.room : ''));
+      else if (bad && !x.on && !x.draining) say(K('설정 파일이 틀림', 'Settings file is invalid')).title = (x.file || '') + ' ' + (x.err || '');
+      if (!OWN_NOW) { if (!su.ended && !bad) say(K('준비 전', 'Not set up')); return; }
+      var sb = el('button', 'btn', su.ended || bad ? K('다시 준비 맡기기', 'Set up again') : K('준비 맡기기', 'Set up')); sb.type = 'button'; sb.style.cssText = 'font-size:12px;padding:3px 8px;';
+      sb.title = K('이 솔루션 작업방이 빌드·검사 명령과 «바로 검증할 곳» 을 찾아 설정 파일을 만들어요. 끝나면 체크할 수 있어요 — 저절로 켜지지는 않아요', 'A session of this project finds its build and check commands and what must be verified right away, and writes the settings file. Then you can tick the box — it never turns on by itself');
+      sb.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/verify-setup', { project: p.key }, sb); }); v.appendChild(sb);
+      return;
+    }
     var pd = x.pend || {}, has = pd.n || pd.wait;
     if (x.batch) {   // 멈춤·차례 기다림이면 까닭을 바로 아래에
       say(x.batch.parked ? K('🧪 묶음 검증 잠깐 멈춤', '🧪 Batch paused') : x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : x.batch.front ? K('🧪 묶음 검증 — 대기열 맨 앞', '🧪 Batch — front of the queue') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
@@ -8852,7 +8863,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           sumRow(K('정기 확인', 'Routine check'), dpParts);
         }
         if (sv) sumRow(K('서비스', 'Services'), [], sv);
-        if (p.verify) verifyRow(p, sumRow(K('검증', 'Verify'), []));
+        if (p.verify && (OWN_NOW || p.verify.ready || p.verify.on || p.verify.draining)) verifyRow(p, sumRow(K('검증', 'Verify'), []));
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
         else if (OWN_NOW && data.browseSetup) { var aiS = sumRow(K('AI 테스트', 'AI test'), []); aiS.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;'; var aiT = el('span', 'muted', '⚪ ' + data.browseSetup.text); aiS.appendChild(aiT); aiS.appendChild(copyBtn(K('명령 복사', 'Copy command'), data.browseSetup.cmd)); aiS.title = K('서버 창(터미널)에 붙여 넣기 — 끝나면 1분 안에 «앞으로 끝나는 일 저절로 AI 테스트»·«다 통과하면 완료 처리까지» 체크가 나와요\n', 'Paste in a server terminal — within a minute the «auto AI test» and «mark done when all pass» checkboxes appear\n') + data.browseSetup.cmd; }
