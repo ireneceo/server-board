@@ -997,6 +997,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .imp-low { background: var(--gray-bg); color: var(--muted); font-weight: 600; }
   .fm-chips { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
   .fm-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+  .fm-hint { flex-basis: 100%; font-size: 12.5px; color: var(--text); line-height: 1.45; }
   .fm-chip.fm-warn { color: var(--amber); font-weight: 600; background: var(--amber-bg); border-radius: 6px; padding: 1px 6px; }
   .nt-imp { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
   .nt-imp button { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); background: transparent; border-radius: 16px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
@@ -4220,7 +4221,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var vs1 = el('span', 'fm-chip' + (vsw && r.vs.now ? ' fm-warn' : ''), vsw ? (r.vs.now ? K('⚠ 바로 검증할 곳을 바꿈 — 검증 전', '⚠ Sensitive change — not verified yet') : K('🧪 검증 전', '🧪 Not verified yet')) : r.vs.state === 'ok' ? K('✓ 이 방에서 검증함', '✓ Verified in this session') : K('✓ 묶음 검증 통과', '✓ Passed batch verification'));
       vs1.title = (r.vs.now ? r.vs.now + '\n' : '') + (r.vs.note || ''); vsc.appendChild(vs1); btn.appendChild(vsc);
     }
-    { var fmc = fmChips(r.fm, { noImp: true }); if (fmc) btn.appendChild(fmc); }
+    { var fmc = fmChips(r.fm, { noImp: true, at: r.status.code === 'done' ? 'room' : '' }); if (fmc) btn.appendChild(fmc); }
     // 같은 대화의 사본으로 생긴 방 — 이름이 달라도 어느 방의 일인지
     if (r.forkOf) { var fo = el('span', 'rmeta', EN ? 'Copy of «' + (r.forkOf.name || r.forkOf.id) + '» — split off when a reply was sent to that session (same conversation up to then)' : '«' + (r.forkOf.name || r.forkOf.id) + '» 방의 사본 — 그 방에 답을 보낼 때 갈라져 생긴 방(그때까지 대화는 같음)'); fo.style.color = 'var(--link)'; btn.appendChild(fo); }
     // 같은 대화를 다른 창에서도 열어 둠 — 줄이 둘로 보이는 까닭과 하나를 닫으라는 안내
@@ -5038,7 +5039,16 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var d = el('span', 'imp-pill imp-' + imp, K(x.s[0], x.s[1])); d.title = K(x.ko, x.en);
     return d;
   }
-  var HOLDK = { diff: ['요청과 다르게 함 — 결과 꼭 확인', 'Differs from the request — check the result'], left: ['남은 일 있음 — 결과 꼭 확인', 'Something left undone — check it'], 'no-next': ['다음 단계 방이 아직 없음', 'Next stage not started yet'], high: ['중요도 높음 — AI 가 저절로 완료하지 않음', 'High importance — never auto-done by AI'] };
+  // 🟠 줄을 보고 무엇을 하면 되는지 — 그 자리에 있는 단추 이름 그대로
+  //   at: 'room' = 끝난 방(완료 처리 전) · 'done' = 완료 목록 · 없으면(일하는 중 등) 안 보임
+  function fmHint(mk, at) {
+    if (!mk || !(mk.diff || mk.left) || !at) return '';
+    if (at === 'done') return K('→ 이미 완료한 일이에요. 이대로 좋으면 할 것 없어요 · ', '→ Already marked done. If this is fine, nothing to do · ')
+      + (mk.diff ? K('바꾸고 싶으면 «다시 꺼내기» 뒤 그 방에 말해 주세요', 'to change it, bring it back to the active list and tell the session')
+        : K('마저 시키려면 «다시 꺼내기» 뒤 그 방에 말해 주세요', 'to finish it, bring it back to the active list and tell the session'));
+    return (mk.diff ? K('→ 오류 알림이 아니에요. 이대로 좋으면 «✓ 완료 처리» · 싫으면 이 방을 열어 바꿀 점을 보내 주세요', '→ Not an error. If this is fine, mark it done · if not, open this session and say what to change')
+      : K('→ 안 해도 되거나 다른 방이 맡았으면 «✓ 완료 처리» · 여기서 마저 시키려면 이 방을 열어 «남은 일 해 줘» 를 보내 주세요', '→ If it is not needed or another session has it, mark this done · to finish it here, open this session and send «finish what is left»'));
+  }
   // fm: { imp, chain:{n,of,from}, marks:{diff,left,stage:{n,of,next}}, next:{id|qid,state,missing,member}, hold } — 방 카드(r.fm)·완료 기록(c) 같은 모양
   function fmChips(fm, opt) {
     if (!fm) return null;
@@ -5055,8 +5065,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var c1 = el('span', 'fm-chip fm-stage', s); box.appendChild(c1); any = true;
       if (nx && nx.missing) { var c2 = el('span', 'fm-chip fm-warn', nx.member ? K('⚠ 다음 단계 방이 안 생김 — 팀원 일이라 상황판이 대신 넣지 않음', '⚠ Next stage not started — a member task, so the board does not queue it') : K('⚠ 다음 단계 방이 아직 없음 — 3분 안에 안 생기면 상황판이 대신 넣어요', '⚠ No next-stage session yet — the board queues it within 3 min')); box.appendChild(c2); }
     }
-    if (mk.diff) { box.appendChild(el('span', 'fm-chip fm-warn', K('🟠 요청과 다르게 함 — 결과 꼭 확인: ', '🟠 Differs from the request — check: ') + mk.diff)); any = true; }
+    if (mk.diff) { box.appendChild(el('span', 'fm-chip fm-warn', K('🟠 맡긴 것과 다르게 한 부분: ', '🟠 Done differently from what you asked: ') + mk.diff)); any = true; }
     if (mk.left) { box.appendChild(el('span', 'fm-chip fm-warn', K('🟠 남은 일: ', '🟠 Left undone: ') + mk.left)); any = true; }
+    { var ht = fmHint(mk, o.at); if (ht) box.appendChild(el('span', 'fm-hint', ht)); }
     if (fm.recheck && !o.noRecheck) { box.appendChild(el('span', 'fm-chip fm-warn', K('↩ 점검에서 다시 꺼냄: ', '↩ Pulled back by the audit: ') + (fm.recheck.why || ''))); any = true; }
     return any ? box : null;
   }
@@ -6584,7 +6595,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var it = el('div');
       it.style.cssText = 'padding:8px 0;border-bottom:1px dashed var(--line);';
       it.appendChild(el('div', 'rname', '✓ ' + c.name));
-      { var dfc = fmChips(doneFm(c)); if (dfc) it.appendChild(dfc); }
+      { var dfc = fmChips(doneFm(c), { at: 'done' }); if (dfc) it.appendChild(dfc); }
       it.appendChild(el('div', 'rmeta', K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.bulk ? K(' · 한꺼번에 완료', ' · bulk done') : '') + (c.id ? K(' · 방 번호 ', ' · session id ') + c.id : '')));
       if (c.reviewed) it.appendChild(el('span', 'rmeta', '👀 ' + K('봤어요 ', 'Seen ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
       var first = (c.report || '').split('\n').filter(function (x) { return x.trim(); })[0] || '';
@@ -7184,7 +7195,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var row = el('button', 'srch-hit'); row.type = 'button'; row.setAttribute('aria-expanded', String(isOpen));
       row.title = isOpen ? K('접기', 'Collapse') : K('누르면 보고 글·확인할 곳·그 방 대화를 봅니다', 'Click for the report, links and the conversation');
       var nm = el('span', 'rname'); nm.appendChild(document.createTextNode((isOpen ? '▾ ' : '▸ ') + '✓ ' + (pn[c.project] || c.project || '') + ' · ')); srchMark(nm, c.name || '', words); row.appendChild(nm);
-      { var dfc2 = fmChips(doneFm(c)); if (dfc2) row.appendChild(dfc2); }
+      { var dfc2 = fmChips(doneFm(c), { at: 'done' }); if (dfc2) row.appendChild(dfc2); }
       row.appendChild(el('span', 'rmeta', (c.addedBy ? addedByText(c.addedBy) + ' · ' : '') + K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.startedAt ? K(' · 시작 ', ' · started ') + fmt(c.startedAt) : '') + (c.id ? K(' · 방 ', ' · session ') + c.id : '')));
       if (c.reviewed) row.appendChild(el('span', 'rmeta', '👀 ' + K('봤어요 ', 'Seen ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
       var rep = c.report || '';

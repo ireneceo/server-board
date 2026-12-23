@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.91] - 2026-12-23
+
+- **The 🟠 «differs from the request» line now says what to do** — it read like an error («check the result») with no next step. It now names the part that was done differently and adds a line: if this is fine, mark it done; if not, tell the session (in the done list: nothing to do unless you want a change). Sessions write it as «asked → actual → if left as is», and only when the owner has something to decide.
+
 ## [0.6.90] - 2026-12-23
 
 - **Live rooms file for hooks** — the board also keeps `board/log/live-rooms.json` (session id → status and process id, from the session list; rewritten when it changes or every 60 s). A resumed session gets a new process id, so hooks that ask «is that other session still alive?» should look up the session id here instead of the old process id.

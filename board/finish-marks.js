@@ -16,7 +16,7 @@ function parseMarks(report) {
     if (inCode) continue;
     const m = raw.match(LINE_RE); if (!m) continue;
     const tag = m[1], rest = clip(m[6], 220);
-    if (/^(요청과 다|Differs)/i.test(tag)) { if (!out.diff) out.diff = rest || '-'; }
+    if (/^(요청과 다|Differs)/i.test(tag)) { if (!out.diff) out.diff = clip(m[6], 320) || '-'; }
     else if (/^(남은 일|Left)/i.test(tag)) { if (!out.left) out.left = rest || '-'; }
     else {
       const n = Number(m[2] || m[4]), of = Number(m[3] || m[5]);
@@ -45,7 +45,7 @@ function holdReason(marks, report, opt) {
 }
 const HOLD_TEXT = {
   'not-done': ['끝난 보고가 아님(⏸·🕓·❌)', 'not a finished report (⏸/🕓/❌)'],
-  diff: ['요청과 다르게 함 — 결과 꼭 확인', 'differs from the request — check the result'],
+  diff: ['맡긴 것과 다르게 한 부분 있음', 'done differently from the request'],
   left: ['남은 일 있음', 'something left undone'],
   'no-next': ['다음 단계 방이 아직 없음', 'next stage not started yet'],
   high: ['중요도 높음 — 직접 확인', 'high importance — check it yourself'],
