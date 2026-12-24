@@ -4953,6 +4953,11 @@ function applyTodoWait(rooms, st) {
     const s0 = r.status;
     if (r.kind !== 'background' || !r.id || r.turnOpen || !s0) continue;
     if (routineRoom(r.name)) continue;   // 정기 점검·배포·개발완료 방은 그 일 결과로 판정(배포 실행기가 첫 줄 ✅ 를 봄) — 카드는 따로 (Fable 완료 검증 4)
+    if (s0.code === 'later' && !s0.limit && verifyReplaced(st, r)) {
+      r.status = { code: 'later', wait: 'replaced', was: s0.label, label: K('계속 멈춰 그만둔 검증 방', 'Verification dropped — kept stopping'), hint: s0.hint,
+        resolve: { auto: true, text: K('두 번 깨워도 멈춰 상황판이 이 방은 더 깨우지 않음 — 솔루션 카드 «검증» 줄 참고 · 완료 처리해도 돼요', 'it stopped again after two wake-ups, so the board no longer wakes it — see the «Verify» row; safe to mark done') } };
+      continue;
+    }
     const ts = todoOpenFor(st, r);
     if (!ts.length) continue;
     // ✅ 끝남 · 또는 🕓 로 «직접 할 일 …» 이나 그 카드(tid·제목)를 기다린다고 쓴 방만 — 다른 조건(심사 통과 등)을 기다리는 🕓 방은 6시간 확인 그대로 (Fable 5)
@@ -5160,17 +5165,17 @@ function deployFixState0(st, rooms, key, rr) {
 }
 /** «배포» 를 눌러 둔 예약 — 묶음 검증·막힘 고치기가 끝나면 상황판이 이어서 배포한다. 버튼은 이 예약을 읽지 않아 누르기 전처럼 보였음
  *
- *  step: queue(차례 기다림) · parked(잠깐 멈춤) · run · ask(그 방이 답 기다림) · paused(일시정지라 못 이음) · work(다른 방 끝나기 기다림) · soon(곧 배포) */
+ *  step: queue(차례 기다림) · parked(잠깐 멈춤) · run · ask(그 방이 답 기다림) · stuck(검증 방이 멈춤 — 상황판이 다시 깨움) · paused(일시정지라 못 이음) · work(다른 방 끝나기 기다림) · soon(곧 배포) */
 function deployBooked(st, rooms, key) {
   const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
   if (!pd || (pd.kind !== 'verify' && pd.kind !== 'unblock')) return null;
   const since = Date.parse(ch.pressedAt), v = pd.kind === 'verify' ? verifyOf(st, key) : null;
   const o = { phase: 'booked', kind: pd.kind, since, until: since + FOLLOW.windowMs, by: ch.by };
-  const qs = (st.qStarted || {})[pd.fixQid], r = qs && rooms.find((x) => x.id === qs.id);
+  const qs0 = (st.qStarted || {})[pd.fixQid], qs = qs0 && v ? Object.assign({}, qs0, { id: verifyRoomId(st, pd.fixQid) }) : qs0, r = qs && rooms.find((x) => x.id === qs.id);
   const going = v ? !!(v.batch && v.batch.qid === pd.fixQid) : !qs || !r || (r.alive && r.turnOpen) || (r.status && r.status.code === 'waiting');
   if (going) {
     if (qs) o.room = qs.id;
-    o.step = !qs ? 'queue' : Object.values(st.parked || {}).some((x) => x.id === qs.id) ? 'parked' : r && !r.turnOpen && r.status && r.status.code === 'waiting' ? 'ask' : 'run';
+    o.step = !qs ? 'queue' : Object.values(st.parked || {}).some((x) => x.id === qs.id) ? 'parked' : r && !r.turnOpen && r.status && r.status.code === 'waiting' ? 'ask' : v && r && ['stuck', 'resume'].includes(verifyRoomState(st, r)) ? 'stuck' : 'run';
     return o;
   }
   o.step = st.paused.all || (st.paused[key] && st.paused[key].gate !== 'memhold') ? 'paused' : v && Object.values(v.rooms || {}).some((e) => e.state === 'work') ? 'work' : 'soon';
@@ -12944,8 +12949,12 @@ async function queueTick() {
     if (!st0.queue.length) {   // 대기열이 비어도 🕓 로 멈춘 방이 다음 차례가 될 수 있다
       const b0 = await buildBoard(), sL = loadState();
       const m0 = queueMacRelay(b0.rooms, sL, Date.now());
-      if (!queueLaterRooms(b0.rooms, sL, Date.now()) && !m0) return;
-      saveState(sL);
+      const l0 = queueLaterRooms(b0.rooms, sL, Date.now());
+      if (l0 || m0) saveState(sL);
+      else {
+        try { if (await verifyTick(b0, loadProjects(), Date.now())) cache.at = 0; } catch (e) { writeLog({ action: 'verify-error', err: String(e.message || e).slice(0, 200) }); }
+        if (!loadState().queue.length) return;
+      }
     }
     cache.at = 0;
     let board = await buildBoard();
@@ -14182,6 +14191,7 @@ function queueLaterRooms(rooms, st, now) {
     if (r.kind !== 'background' || !r.sessionId || r.project === 'other' || s.code !== 'later' || s.limit || s.deferred || s.todoWait || r.turnOpen) continue;
     if (st.userStopped[r.sessionId] || st.parked[r.sessionId] || st.completed[r.sessionId] || st.queue.some((q) => q.resumeSessionId === r.sessionId)) continue;
     if ((st.handover || {})[r.sessionId]) continue;   // 새 방으로 넘긴 방(대화가 너무 김·다른 계정) — 같은 대화로 다시 깨우지 않는다(넘김 일이 이어 함)
+    if (verifyReplaced(st, r)) continue;   // 🧪 새 검증으로 바꾼 묶음 방 — 검증 방이 둘이 되지 않게
     if (s.wait === 'fable' && (fwRoom.has(r.id) || fwRoom.has(r.sessionId))) continue;   // Fable 대기 목록에 있으면 fableTick 이
     if (s.wait === 'card' && s.cardGone) {   // 기다리던 할 일 카드가 빠짐 — 빠진 기록 하나에 한 번, 까닭을 붙여 바로 깨운다(하루 3번·한 보고 한 번 규칙과 따로)
       const rec = st.laterResume[r.sessionId] || {};
@@ -15340,20 +15350,24 @@ async function verifyTick(board, projects, now) {
           writeLog({ action: 'verify-room', project: proj.key, room: id, from: was, to: v.rooms[id].state, now: v.rooms[id].now });
         }
       }
-      let settled = null;
+      let settled = null, wake = null, renew = null;
       if (v.batch) {
         const st = peekState(), qs = (st.qStarted || {})[v.batch.qid], queued = (st.queue || []).find((q) => q.qid === v.batch.qid);
         if (qs) {
-          const r = find(qs.id), since = Date.parse(qs.at);
+          const rid = verifyRoomId(st, v.batch.qid), r = find(rid), since = Date.parse(qs.at);
           // 끝 = ✅·❌ 보고만. ⏸·🕓 은 그 방이 이어서 함 · 중간 글(«진행 중 —»)은 상황판이 깨우는 사이일 수 있어 한 시간 움직임이 없을 때만 끝으로 봄(일시정지·한도 중에는 안 셈)
           const rep = (r && r.lastReport) || '', newer = !!r && (r.lastReportAt || 0) > since;
           const parked = !!r && Object.values(st.parked || {}).some((x) => x.id === r.id || (r.sessionId && x.sessionId === r.sessionId));
-          const stalled = !!r && !parked && !board.limit && !isPaused(st, proj.key) && !(newer && /^\s*[⏸🕓]/u.test(rep)) && now - Math.max(since, r.lastReportAt || 0) > VSP.STALL_MS;
-          const fin = r && !live(r) && ((newer && VSP.isFinal(rep) && !parked) || stalled);
+          const shut = !!r && (!r.status || !!(st.userStopped || {})[r.sessionId] || !!(st.completed || {})[r.sessionId]);   // 사람이 멈추거나 완료 처리한 방 — ⏸·🕓 여도 더 이어지지 않음
+          const stalled = !!r && !parked && !board.limit && !isPaused(st, proj.key) && (shut || !(newer && /^\s*[⏸🕓]/u.test(rep))) && now - Math.max(since, r.lastReportAt || 0) > VSP.STALL_MS;
+          const act = r && r.status && !shut && !board.limit && !isPaused(st, proj.key) && verifyRoomState(st, r) === 'stuck' ? verifyStuckAct(st, v.batch, r, now) : null;
+          if (act === 'wake') { wake = r; v.batch.wakes = (v.batch.wakes || []).concat(now); }
+          const fin = r && !live(r) && ((newer && VSP.isFinal(rep) && !parked) || stalled || act === 'renew');
           if (fin || (!r && now - since > 10 * 60e3)) {
-            const b = v.batch, res = await VSP.settleBatch(gitP, proj.dir, c, v, r || { id: qs.id, lastReport: '' }, now);
+            const b = v.batch, res = await VSP.settleBatch(gitP, proj.dir, c, v, r || { id: rid, lastReport: '' }, now);
             const own = res.raised ? await VSP.commits(gitP, proj.dir, c, b.head, v.mark.commit) : [];
-            settled = v.last = { qid: b.qid, room: qs.id, why: b.why, at: new Date(now).toISOString(), raised: !!res.raised, fail: res.why, passed: res.passed, problems: res.problems, items: (b.ids || []).length, commits: (own || []).length, min: Math.round((now - since) / 60e3) };
+            if (act === 'renew') { res.why = 'stuck'; v.failWhy = 'stuck'; if (!b.renew) renew = b; }
+            settled = v.last = { qid: b.qid, room: rid, why: b.why, at: new Date(now).toISOString(), raised: !!res.raised, fail: res.why, passed: res.passed, problems: res.problems, items: (b.ids || []).length, commits: (own || []).length, min: Math.round((now - since) / 60e3) };
             v.hist = (v.hist || []).concat([settled]).slice(-60);
             writeLog(Object.assign({ action: 'verify-batch-done', project: proj.key }, settled));
           }
@@ -15379,6 +15393,15 @@ async function verifyTick(board, projects, now) {
       const recent = board.rooms.some((r) => r.project === proj.key && r.kind === 'background' && Math.max(r.lastReportAt || 0, r.startedAt || 0) > now - VSP.QUIET_MS);
       const why = isPaused(st, proj.key) ? null : VSP.reason(v, p, { day, quiet: !holding && !recent, queued: queuedAny });
       if (why) { verifyQueue(st, proj, why, day); ch = true; }
+      if (wake && v.batch && (st.qStarted || {})[v.batch.qid] && !st.queue.some((q) => q.resumeSessionId === wake.sessionId)) {
+        verifyWake(st, proj, wake, now); ch = true;
+        writeLog({ action: 'verify-room-wake', project: proj.key, room: wake.id, qid: v.batch.qid, n: (v.batch.wakes || []).length });
+      }
+      if (renew) {   // 새 검증 — 눌러 둔 «배포» 도 새 검증을 따라감
+        const qid = verifyQueue(st, proj, renew.why === 'quiet' ? 'hand' : renew.why); v.batch.renew = renew.qid; ch = true;
+        const pd = ((st.deployAuto || {})[proj.key] || {}).pending; if (pd && pd.kind === 'verify' && pd.fixQid === renew.qid) pd.fixQid = qid;
+        writeLog({ action: 'verify-batch-renew', project: proj.key, from: renew.qid, room: v.last && v.last.room, qid });
+      }
       // 일주일 뒤 한 번 — 정말 빨라졌는지 재서 알림
       if (v.on && !v.reviewQueued && now - Date.parse(v.since || v.at) > 7 * 864e5 && projects.some((x) => x.key === 'server')) {
         v.reviewQueued = new Date(now).toISOString(); ch = true;
@@ -15435,10 +15458,50 @@ function verifyView(st, p, rooms) {
   const o = { ready: !!(c && c.ok), setup: c && c.ok ? undefined : verifySetupState(st, p.key, rooms) || undefined, err: c && !c.ok ? c.err : !c ? 'noconf' : undefined, file: c ? c.file : undefined, on: !!(v && v.on) };
   if (v) {
     Object.assign(o, { draining: !v.on, pend: v.pend, now: VSP.waits(v).filter(([, e]) => e.now).length, last: v.last, markAt: v.mark && v.mark.at });
-    if (v.batch) { const s = (st.qStarted || {})[v.batch.qid]; const q = s ? null : (st.queue || []).find((x) => x.qid === v.batch.qid);
-      o.batch = { why: v.batch.why, room: s ? s.id : undefined, front: (q && q.front) || undefined, parked: (s && Object.values(st.parked || {}).some((x) => x.id === s.id)) || undefined }; }
+    if (v.batch) { const s = (st.qStarted || {})[v.batch.qid], rid = s && verifyRoomId(st, v.batch.qid), r = s && (rooms || []).find((x) => x.id === rid); const vs = r ? verifyRoomState(st, r) : 'run'; const q = s ? null : (st.queue || []).find((x) => x.qid === v.batch.qid);
+      o.batch = { why: v.batch.why, room: s ? rid : undefined, state: ['stuck', 'resume', 'ask', 'wait'].includes(vs) ? vs : undefined, stopAt: ['stuck', 'resume'].includes(vs) ? r.lastReportAt || undefined : undefined, waitFor: vs === 'wait' ? r.status.label : undefined, renew: !!v.batch.renew || undefined, front: (q && q.front) || undefined, parked: (s && Object.values(st.parked || {}).some((x) => x.id === rid)) || undefined }; }
   }
   return o;
+}
+/** 계속 멈춰 새 검증으로 바꾼 옛 묶음 방 */
+function verifyReplaced(st, r) { return ((verifyOf(st, r.project) || {}).hist || []).some((h) => h.room === r.id && h.fail === 'stuck'); }
+/** 묶음 검증 방 번호 — 대화가 길거나 계정이 달라 새 방으로 넘어갔으면 그 새 방 */
+function verifyRoomId(st, qid) {
+  let id = ((st.qStarted || {})[qid] || {}).id;
+  for (let i = 0; id && i < 5; i++) { const h = Object.values(st.handover || {}).find((x) => x.id === id && x.newId && x.newId !== id); if (!h) break; id = h.newId; }
+  return id;
+}
+/** 묶음 검증 방이 중간에 멈췄나 — run(일하는 중·정상 기다림) · ask(답 기다림) · wait(까닭 있는 기다림: 한도·Fable·날짜·할 일 카드) · resume(이어서 할 차례가 대기열에) · parked · stuck
+ */
+function verifyRoomState(st, r) {
+  if (!r) return 'run';
+  const s = r.status || {}, sid = r.sessionId;
+  if ((st.queue || []).some((q) => sid && (q.resumeSessionId === sid || q.handoverFrom === sid))) return 'resume';
+  if (Object.values(st.parked || {}).some((x) => x.id === r.id || (sid && x.sessionId === sid))) return 'parked';
+  if (r.turnOpen || r.pendingReply || VSP.isFinal(r.lastReport)) return 'run';
+  if (s.code === 'waiting') return 'ask';
+  if (s.code !== 'later') return 'run';   // 보고 표지 없이 끊긴 방은 자동 이어하기 → 한 시간 뒤 끝(verifyTick)
+  if (s.limit || s.deferred || s.todoWait || s.until || (st.userStopped || {})[sid] || (st.completed || {})[sid] || (st.handover || {})[sid]) return 'wait';
+  if (s.wait === 'fable' && Object.values(st.fableWait || {}).some((f) => f.room === r.id || (sid && f.sessionId === sid))) return 'wait';
+  return 'stuck';
+}
+const VERIFY_WAKE_TEXT = LATER_TEXT + K('\n[이 방은 🧪 묶음 검증 방] 솔루션 배포가 이 방 결과를 기다리고 있어. 뒤에서 돌린 검사는 결과 파일부터 읽어 끝났는지 확인하고, 아직 돌고 있으면 «진행 중» 으로 차례를 끝내지 말고 이 차례 안에서 끝날 때까지 기다려. 검사 프로세스가 없고 결과도 없으면 그 검사만 다시 돌려. 끝나면 처음 받은 모양 그대로 보고해 — 첫 줄 ✅/❌, 번호 줄, «검증 기준 커밋: <검사를 마지막으로 다 통과시킨 때의 커밋>»(그 뒤 다른 방 커밋이 있으면 지금 HEAD 를 쓰지 마).',
+  '\n[This is the 🧪 batch verification session] The project deploy is waiting for this result. Read the result files of any background check first; if one is still running, wait for it inside this turn instead of ending with «in progress». If its process is gone without a result, rerun only that check. Then report in the original format — first line ✅/❌, the numbered rows, and «Verified up to commit: <the commit the checks last fully passed on>» (not the current HEAD if other sessions committed since).');
+/** 멈춘 묶음 방 다루기 → 'wake'(대기열에 이어서 하기) · 'renew'(깨워도 또 멈춤 — 새 검증으로) · null(아직) */
+function verifyStuckAct(st, b, r, now) {
+  const wakes = b.wakes || [], last = wakes[wakes.length - 1] || 0;
+  const off = Date.parse(((st.stopInfo || {})[r.sessionId] || {}).at || '') || 0;
+  if (now - Math.max(r.lastReportAt || 0, off, last) < VSP.WAKE_AFTER_MS) return null;
+  if (last && (r.lastReportAt || 0) <= last && now - last < VSP.WAKE_AGAIN_MS) return null;   // 깨웠는데 아직 새 보고 없음
+  return wakes.length < VSP.WAKE_MAX ? 'wake' : 'renew';
+}
+function verifyWake(st, proj, r, now) {
+  st.laterResume = st.laterResume || {};
+  const rec = st.laterResume[r.sessionId] || {};
+  st.laterResume[r.sessionId] = { ...rec, repAt: r.lastReportAt || r.lastActivity || 0, times: (rec.times || []).filter((t) => now - t < 864e5).concat(now), name: r.name, wait: (r.status || {}).wait };   // «다음 차례» 가 같은 보고로 또 깨우지 않게
+  const gi = st.queue.findIndex((q) => !q.gate && !q.fromLimit);
+  st.queue.splice(gi < 0 ? st.queue.length : gi, 0, { qid: 'later' + now.toString(36) + Math.random().toString(36).slice(2, 5), project: proj.key, title: K('이어서: ', 'Continue: ') + String(r.name).slice(0, 30),
+    resumeSessionId: r.sessionId, resumeCwd: r.cwd, task: VERIFY_WAKE_TEXT, createdAt: new Date(now).toISOString(), fromLater: true, front: true });
 }
 /** «배포» 를 눌렀는데 막는 것이 검증 전뿐 — 묶음 검증을 먼저 넣고 끝나면 이어서 */
 async function verifyDeployStart(proj, press) {
@@ -15471,7 +15534,7 @@ async function verifyDeployStep(proj, key, did) {
   if (v && v.batch && v.batch.qid === pd.fixQid) return;
   const l = v && v.last && v.last.qid === pd.fixQid ? v.last : null;
   if (v && !l) return stop(K('묶음 검증이 대기열에서 빠짐', 'the batch verification left the queue'));
-  if (l && !l.raised) return stop(K('묶음 검증을 통과 못 함', 'batch verification did not pass') + ' (' + K('방 ', 'session ') + l.room + (l.problems ? K(' · 문제 ' + l.problems + '개', ' · ' + l.problems + ' problem(s)') : '') + ')');
+  if (l && !l.raised) return stop((l.fail === 'stuck' ? K('묶음 검증 방이 계속 멈춤', 'the batch verification session kept stopping') : K('묶음 검증을 통과 못 함', 'batch verification did not pass')) + ' (' + K('방 ', 'session ') + l.room + (l.problems ? K(' · 문제 ' + l.problems + '개', ' · ' + l.problems + ' problem(s)') : '') + ')');
   if (st.paused.all || (st.paused[key] && st.paused[key].gate !== 'memhold') || st.queue.some((q) => q.project === key && q.gate)) return;
   const x = await verifyCtx(proj);
   if (x && !x.ok) return stop(x.err);
@@ -15877,4 +15940,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { verifySetupState, verifySetupTask, peekState, chainNote, byNote, directHeader, lockHeader, askedFor, browseTodoBulkTask, verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditSkips, auditApplied, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, recheckList, recheckImport, confirmRoom };
+module.exports = { verifyRoomState, verifySetupState, verifySetupTask, peekState, chainNote, byNote, directHeader, lockHeader, askedFor, browseTodoBulkTask, verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditSkips, auditApplied, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, recheckList, recheckImport, confirmRoom };

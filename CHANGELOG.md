@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.93] - 2026-12-24
+
+- **A stopped batch-verification session no longer blocks «Deploy» forever** — a verification session that reported «in progress» and then stopped was woken once and then left alone, while the booked deploy kept waiting for it. The board now wakes it again (up to twice, five minutes after it goes quiet); if it still stops, it starts one new verification and the booked deploy follows that one; if that one keeps stopping too, the booking ends with the reason. The «Verify» row and the deploy button say «verification session stopped» meanwhile. Verification results are now also read when the queue is completely empty.
+
 ## [0.6.92] - 2026-12-24
 
 - **The «Deploy» button now shows a booked deploy** — after pressing «Deploy» with unverified work, the board verifies first and then deploys, but the button looked as if nothing had been pressed. It now shows each step (queued · verifying · needs your answer · held by a pause · starting soon), and if the deploy did not follow (including when the card at the top was closed, which cancels it), why — or «press once more» when verification changed code. The same goes for a deploy waiting for a hold to be cleared. Before pressing, unverified work is shown on the button and in the confirm box.

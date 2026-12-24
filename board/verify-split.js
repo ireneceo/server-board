@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const MAX_ITEMS = 8, MANY = 5, QUIET_MS = 15 * 60e3, STALL_MS = 60 * 60e3, DAY_MAX = 4;
+const WAKE_AFTER_MS = 5 * 60e3, WAKE_AGAIN_MS = 30 * 60e3, WAKE_MAX = 2;   // 🕓 로 꺼진 묶음 방 — 5분 조용하면 깨움 · 두 번까지 · 그래도면 새 검증
 const DEF_FILE = 'scripts/verify-split.json';
 const HASH = /^[0-9a-f]{7,40}$/;
 
@@ -162,4 +163,4 @@ function reason(v, p, o) {
   return o.quiet && !o.queued ? 'quiet' : null;
 }
 
-module.exports = { DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };
+module.exports = { DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, WAKE_AFTER_MS, WAKE_AGAIN_MS, WAKE_MAX, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };

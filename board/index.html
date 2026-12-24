@@ -3836,14 +3836,17 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     var pd = x.pend || {}, has = pd.n || pd.wait;
     if (x.batch) {   // 멈춤·차례 기다림이면 까닭을 바로 아래에
-      say(x.batch.parked ? K('🧪 묶음 검증 잠깐 멈춤', '🧪 Batch paused') : x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : x.batch.front ? K('🧪 묶음 검증 — 대기열 맨 앞', '🧪 Batch — front of the queue') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
+      var bs = x.batch.state, bAt = x.batch.stopAt ? K(' · ' + hm(x.batch.stopAt) + ' 부터', ' · since ' + hm(x.batch.stopAt)) : '';
+      if (bs === 'stuck' || bs === 'resume') say(K('⚠ 검증 방이 멈춤', '⚠ Verification session stopped') + bAt + K(' · 방 ', ' · session ') + x.batch.room, 'cc-b');
+      else say(x.batch.parked ? K('🧪 묶음 검증 잠깐 멈춤', '🧪 Batch paused') : bs === 'ask' ? K('🧪 검증 방이 답 기다림 · 방 ', '🧪 Verification needs your answer · session ') + x.batch.room : bs === 'wait' ? K('🧪 검증 방 기다리는 중 — ', '🧪 Verification waiting — ') + (x.batch.waitFor || '') : x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : x.batch.front ? K('🧪 묶음 검증 — 대기열 맨 앞', '🧪 Batch — front of the queue') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
       var hold = (p.queueHold || []).filter(function (t) { return !/^🔍/.test(t); })[0];
-      if (x.batch.parked || !x.batch.room) say(hold || (x.batch.parked ? K('곧 이어서 해요', 'Continues shortly') : K('곧 열려요', 'Opens shortly'))).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
+      if (bs === 'stuck' || bs === 'resume') say(bs === 'resume' ? K('상황판이 이어서 시킴 — 차례가 오면 계속해요(할 것 없음)', 'Queued to continue — nothing to do') + (hold ? ' · ' + hold : '') : K('상황판이 몇 분 안에 다시 깨워요. 두 번 깨워도 멈추면 새 검증으로 바꿔요(할 것 없음)', 'The board wakes it within minutes; after two tries it starts a new verification — nothing to do')).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
+      else if (x.batch.parked || !x.batch.room) say(hold || (x.batch.parked ? K('곧 이어서 해요', 'Continues shortly') : K('곧 열려요', 'Opens shortly'))).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
     }
     if (pd.err) say(K('⚠ git 을 못 읽음 — 배포 막힘', '⚠ Cannot read git — deploys blocked'), 'cc-b');
     else if (has) {
       say(K('검증 전 ', 'Unverified: ') + (pd.wait ? K('일 ' + pd.wait + '개', pd.wait + ' task(s)') : K('커밋 ' + pd.n + '개', pd.n + ' commit(s)')) + K(' · 배포 막힘', ' · deploy blocked') + (x.draining ? K(' · 끄는 중(남은 검증이 끝나면 꺼짐)', ' · turning off (after this last batch)') : '')).title = K('검증 전 커밋 ' + (pd.n || 0) + '개 · 그중 끝난 일에 안 들어간 커밋 ' + (pd.outside || 0) + '개(⏸ 방·터미널·자동 저장)', (pd.n || 0) + ' unverified commit(s), ' + (pd.outside || 0) + ' outside finished tasks');
-      if (x.last && !x.last.raised && !x.batch) say(K('지난 묶음 통과 못 함' + (x.last.problems ? '(문제 ' + x.last.problems + '개)' : '') + ' · 방 ', 'Last batch did not pass · session ') + x.last.room, 'cc-b');
+      if (x.last && !x.last.raised && !x.batch) say(K((x.last.fail === 'stuck' ? '지난 검증 방이 계속 멈춤' : '지난 묶음 통과 못 함') + (x.last.problems ? '(문제 ' + x.last.problems + '개)' : '') + ' · 방 ', (x.last.fail === 'stuck' ? 'Last verification kept stopping' : 'Last batch did not pass') + ' · session ') + x.last.room, 'cc-b');
       if (!x.batch || (!x.batch.room && !x.batch.front)) { var b = el('button', 'btn', K('🧪 지금 검증', '🧪 Verify now')); b.type = 'button'; b.style.cssText = 'font-size:12px;padding:3px 8px;'; b.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/verify-now', { project: p.key }, b); }); v.appendChild(b); }
     } else if (x.on) say(K('검증 전인 일 없음', 'Everything verified'));
   }
@@ -8911,6 +8914,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             parked: bkV ? K('🧪 검증 잠깐 멈춤', '🧪 verification paused') : K('🔧 막힘 고치기 잠깐 멈춤', '🔧 fix paused'),
             run: bkV ? K('🧪 검증 중', '🧪 verifying') : K('🔧 막힘 고치는 중', '🔧 clearing the hold'),
             ask: bkV ? K('🧪 검증 방이 답 기다림', '🧪 verification needs your answer') : K('🔧 고치는 방이 답 기다림', '🔧 fix needs your answer'),
+            stuck: K('⚠ 검증 방이 멈춤 — 다시 깨우는 중', '⚠ verification stopped — waking it'),
             paused: K('작업 일시정지라 못 이어감', 'held — work is paused'),
             work: K('일하는 방 끝나기 기다림', 'waiting for working sessions'),
             soon: K('곧 배포 시작', 'starting soon') }[ds.step] || '' : '';

@@ -274,3 +274,57 @@ test('실행기 없는 솔루션의 정기 점검 — 검증 전이면 배포 �
   const s0 = board.loadState(); delete s0.verifySplit; board.saveState(s0);
   assert.equal(await board.verifyCheckDrop(p2, item()), null, '켠 적 없으면 그대로');
 });
+
+test('검증 방이 🕓 로 꺼진 채 멈춤 — 두 번 깨우고 · 그래도면 새 검증으로 바꾸고 배포 예약이 따라감 · 또 멈추면 끝', async () => {
+  const M = 60e3, later = { code: 'later', wait: 'other', label: '하던 일 이어서 할 차례' };
+  const edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
+  const resumes = () => board.loadState().queue.filter((q) => q.resumeSessionId);
+  const view = (rooms) => board.verifyView(board.loadState(), proj, rooms).batch;
+  reset(); edit((s) => { s.deployRuns = {}; s.prodSeen = {}; s.handover = {}; s.laterResume = {}; });
+  commit('src/st1.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
+  await openBatch('eeee1001'); const q1 = V().batch.qid;
+  let r = room('eeee1001', '🕓 진행 중 — 화면 검사 기다림', { status: later });
+  await tick([r]); assert.equal(resumes().length, 0, '방금 멈춘 방은 아직'); assert.equal(view([r]).state, 'stuck');
+  assert.equal(board.deployState(board.loadState(), [r], 'demo', clock).step, 'stuck');
+  await tick([r], clock + 6 * M); assert.equal(resumes().length, 1); assert.match(resumes()[0].task, /묶음 검증 방/);
+  assert.equal(view([r]).state, 'resume'); assert.equal(V().batch.wakes.length, 1);
+  await tick([r], clock + 90 * M); assert.equal(resumes().length, 1, '대기열에 있으면 또 넣지 않음');
+  const s0 = board.loadState(); board.queueLaterRooms([r], s0, clock + 90 * M); assert.equal(s0.queue.filter((q) => q.resumeSessionId).length, 1);
+  // 이어서 하는 중 → 또 🕓
+  edit((s) => { s.queue = []; }); clock += 10 * M;
+  await tick([Object.assign({}, r, { turnOpen: true })], clock + 60 * M); assert.equal(resumes().length, 0, '일하는 중이면 안 건드림');
+  r = room('eeee1001', '🕓 진행 중 — 아직', { status: later });
+  for (const st of [{ code: 'later', until: 20270101 }, { code: 'later', todoWait: [{}] }, { code: 'later', limit: {} }, { code: 'waiting' }]) { await tick([Object.assign({}, r, { status: st })], clock + 90 * M); assert.equal(resumes().length, 0, JSON.stringify(st)); }
+  edit((s) => { s.paused = { demo: { at: 'x' } }; }); await tick([r], clock + 90 * M); assert.equal(resumes().length, 0, '일시정지 중엔 안 깨움'); edit((s) => { s.paused = {}; });
+  await tick([r], clock + 6 * M); assert.equal(resumes().length, 1); assert.equal(V().batch.wakes.length, 2);
+  // 세 번째 멈춤 → 새 검증
+  edit((s) => { s.queue = []; }); clock += 10 * M; r = room('eeee1001', '🕓 진행 중 — 또', { status: later });
+  await tick([r], clock + 6 * M);
+  const q2 = V().batch.qid; assert.notEqual(q2, q1); assert.equal(V().last.fail, 'stuck'); assert.equal(V().batch.renew, q1);
+  assert.equal(board.loadState().deployAuto.demo.pending.fixQid, q2, '눌러 둔 배포가 새 검증을 따라감');
+  let did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, []);
+  const s1 = board.loadState(); s1.laterResume = {}; board.queueLaterRooms([r], s1, clock + 9 * 3600e3); assert.equal(s1.queue.filter((q) => q.resumeSessionId).length, 0, '바뀐 옛 검증 방은 안 깨움');
+  // 새 검증도 계속 멈추면 끝 — 배포 예약은 까닭과 함께 멈춤
+  await openBatch('eeee1002');
+  for (let i = 0; i < 3; i++) { edit((s) => { s.queue = []; }); clock += 10 * M; await tick([room('eeee1002', '🕓 진행 중 — ' + i, { status: later })], clock + 6 * M); }
+  assert.equal(V().batch, undefined); await board.verifyDeployStep(proj, 'demo', did = []);
+  assert.deepEqual(did, ['demo:verify-stop']); assert.match(board.deployState(board.loadState(), [], 'demo', Date.now()).why, /계속 멈춤/);
+  reset();
+});
+
+test('검증 방 — 이어 하다 끝나면 정상 통과 · 새 방으로 넘어가면 그 방을 따라감 · 사람이 멈춘 🕓 방은 한 시간 뒤 끝', async () => {
+  const later = { code: 'later', wait: 'other', label: 'x' }, edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
+  const pass = () => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD');
+  const open = async (id, f) => { reset(); edit((s) => { s.handover = {}; s.userStopped = {}; s.laterResume = {}; }); commit(f); edit((s) => board.verifyQueue(s, proj, 'hand')); await openBatch(id); };
+  await open('eeee2001', 'src/sa.js'); let r = room('eeee2001', '🕓 진행 중 — 검사', { status: later });
+  await tick([r], clock + 6 * 60e3); edit((s) => { s.queue = []; }); clock += 10 * 60e3;
+  await tick([room('eeee2001', pass())]); assert.equal(V().last.raised, true); assert.equal(await blocked(), false);
+  await open('eeee2002', 'src/sb.js'); r = room('eeee2002', '🕓 진행 중 — 검사', { status: later });
+  edit((s) => { s.handover = { 's-eeee2002': { id: 'eeee2002', newId: 'eeee2003' } }; });
+  await tick([r, room('eeee2003', pass())]); assert.equal(V().last.room, 'eeee2003'); assert.equal(V().last.raised, true);
+  await open('eeee2004', 'src/sc.js'); r = room('eeee2004', '🕓 진행 중 — 검사', { status: later });
+  edit((s) => { s.userStopped = { 's-eeee2004': new Date().toISOString() }; });
+  await tick([r], clock + 10 * 60e3); assert.ok(V().batch); assert.equal(board.loadState().queue.length, 0, '사람이 멈춘 방은 안 깨움');
+  await tick([r], clock + VSP.STALL_MS + 60e3); assert.equal(V().batch, undefined); assert.equal(V().last.raised, false);
+  edit((s) => { s.userStopped = {}; }); reset();
+});
