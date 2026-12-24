@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.92] - 2026-12-24
+
+- **The «Deploy» button now shows a booked deploy** — after pressing «Deploy» with unverified work, the board verifies first and then deploys, but the button looked as if nothing had been pressed. It now shows each step (queued · verifying · needs your answer · held by a pause · starting soon), and if the deploy did not follow (including when the card at the top was closed, which cancels it), why — or «press once more» when verification changed code. The same goes for a deploy waiting for a hold to be cleared. Before pressing, unverified work is shown on the button and in the confirm box.
+- **«In progress» reports no longer sit in «needs your answer»** — a session that ended its turn with «⏸ In progress — no answer needed» (waiting for a background check or build) was listed at the top as a question. It now shows as Working; if it stops or stays quiet for more than 30 minutes, the board queues it to continue. Reports that contain a question still go to the top. The shared rules template tells sessions to write `🕓 In progress — <what it waits for>` in this case; existing installs can copy that line from `kit/templates/en/global-CLAUDE.md` (or `ko/`).
+
 ## [0.6.91] - 2026-12-23
 
 - **The 🟠 «differs from the request» line now says what to do** — it read like an error («check the result») with no next step. It now names the part that was done differently and adds a line: if this is fine, mark it done; if not, tell the session (in the done list: nothing to do unless you want a change). Sessions write it as «asked → actual → if left as is», and only when the owner has something to decide.

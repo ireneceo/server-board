@@ -399,3 +399,21 @@ test('직접 할 일 — 카드 제목에 배포·Fable·날짜가 있어도 __O
   const o = mk('일', board.laterStatus('🕓 나중에 — 애플 심사 통과하면 이어서')); board.applyTodoWait([o], st); assert.ok(!o.status.todoWait, '다른 조건을 기다리는 🕓 방은 6시간 확인 그대로');
   const c = mk('일', board.laterStatus('🕓 나중에 — __OWNER__ 님이 «심사 서류 내기» 해 주시면 이어서')); board.applyTodoWait([c], st); assert.ok(c.status.todoWait, '카드 제목을 쓴 🕓 방은 진행중');
 });
+
+test('«진행 중 — 답은 필요 없습니다» 는 맨 위에 안 올림 · 진짜 질문은 그대로 (2026-12-24)', () => {
+  const real = '⏸ 진행 중 — 답은 필요 없습니다. «묶음 검사» 결과를 기다립니다.\n\n같은 경고가 다시 뜬 것은 …';
+  const live = (r, o) => board.judge(bg({ pid: 1 }), tr(Object.assign({ lastReport: r }, o)), now);
+  assert.equal(live(real).code, 'working');
+  assert.equal(live('⏸ 아직 진행 중 — 커밋까지 끝냈고 Fable 검증을 기다립니다').code, 'working');
+  assert.equal(live('🕓 진행 중 — 배포 전 검사가 끝나길 기다림').code, 'working');
+  assert.equal(live('⏸ In progress — no answer needed').code, 'working');
+  // 꺼졌거나 30분 넘게 조용하면 묻히지 않게 «나중에» — 상황판이 깨워 이어 감(글에 «배포» 가 있어도 배포 기다림 아님)
+  for (const s of [board.judge(bg({}), tr({ lastReport: real }), now), live('⏸ 진행 중 — 배포 전 검사', { lastActivity: now - 31 * 60e3 })]) {
+    assert.equal(s.code, 'later'); assert.equal(s.wait, 'other'); assert.equal(s.resolve.auto, true);
+  }
+  // 물을 것이 있으면 그대로 답 기다림
+  for (const q of ['⏸ 진행 중 — 하나만 정해 주세요\n\n**그대로 둘까요?**', '⏸ 답 필요 — 값을 알려 주세요', '⏸ 답 필요 — 지금 진행 중인 배포를 멈출지', '⏸ 진행 중이던 배포를 멈출지 정하기', '⏸ 진행 중 — 파일 이름을 알려 주세요', '⏸ 답 필요 — 1번은 답이 필요 없고 2번만']) {
+    assert.equal(live(q).code, 'waiting'); assert.equal(board.judge(bg({}), tr({ lastReport: q }), now).code, 'waiting');
+  }
+  assert.equal(live('🕓 나중에 — 운영 배포 기다림').wait, 'deploy');
+});

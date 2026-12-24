@@ -4064,6 +4064,23 @@ function judge(a, tr, now) {
   if (tr && tr.afterHook && !s.stopNote && ['done', 'waiting', 'blocked', 'later'].includes(s.code)) s.stopNote = K('보고 뒤 마무리 검사(훅)가 막아 덧붙인 말을 남기고 꺼짐 — 위 보고가 이 방의 보고', 'after its report a stop hook blocked it and it added a note before ending — the report above stands');
   return s;
 }
+/** 물을 것 없이 «하는 중» 이라고만 적은 보고 — 첫 줄이 «⏸/🕓 (아직) 진행 중» 이거나 ⏸ 줄에 «답은 필요 없» 이 있고, 굵은 질문(**…?**)이 어디에도 없음.
+ */
+const PROGRESS_HEAD_RE = /^[⏸🕓]\uFE0F?\s*(?:(?:아직|계속)\s*)?(?:진행 중|일하는 중|(?:still )?(?:in progress|working))\s*(?:[—–:·.,-]|$)/iu;
+const ASKING_RE = /[?？]|주세요|주시면|주실|^⏸\uFE0F?\s*(?:답 필요(?!\s*없)|needs answer)|please |let me know/i;   // 헷갈리면 질문으로 — 진짜 질문을 숨기지 않게
+const NO_ANSWER_RE = /답(?:변|장)?(?:은|이|하실 것은|할 것은)?\s*(?:필요\s*없|안 하셔도|없어도)|no (?:answer|reply) (?:is )?needed/i;
+function progressOnly(report) {
+  const h = firstLine(report).replace(/[*`]/g, '');
+  if (!(PROGRESS_HEAD_RE.test(h) || (h.startsWith('⏸') && NO_ANSWER_RE.test(h)))) return false;
+  return !ASKING_RE.test(h) && !/\*\*[^*\n]*[?？]\s*\*\*/.test(report);
+}
+/** 살아 있고 30분 안에 움직였으면 «일하는 중»(뒤에서 돌린 검사가 끝나면 방이 스스로 이어 감) · 꺼졌거나 오래 조용하면 «나중에» 로 — 상황판이 깨워 이어서 하게(queueLaterRooms) */
+function progressStatus(tr, alive, now) {
+  const what = reportAsk(tr.lastReport);
+  if (alive && !(tr.lastActivity && now - tr.lastActivity > STUCK_MS)) return { code: 'working', label: K('일하는 중', 'Working'), hint: what };
+  return { code: 'later', wait: 'other', label: K('하던 일 이어서 할 차례', 'To be continued'), hint: what,
+    resolve: { auto: true, text: K('«진행 중» 이라 적고 멈춘 방 — 상황판이 다음 차례로 넣어 이어서 하게 함 · 답할 것 없음', 'it stopped while «in progress» — the board queues it next to continue · nothing to answer') } };
+}
 function judge0(a, tr, now) {
   //
   if (a.kind === 'interactive') {
@@ -4085,6 +4102,7 @@ function judge0(a, tr, now) {
     resolve: { auto: false, text: K('계정·구독을 바꿔서 멈춘 것이면 상황판이 새 로그인이 되는지 5분 안에 확인하고 같은 대화로 저절로 이어서 함 · 정말 로그인이 끊겼으면 맨 위 빨간 칸 «이 상황판에서 다시 로그인» 뒤에 이어서', 'if it stopped because the account/plan was switched, the board checks the new login within 5 min and resumes this session by itself · if the login really expired, log in again from the red box at the top and it resumes') } };
   if (!alive) {
     const h = firstLine(tr.lastReport);
+    if (progressOnly(tr.lastReport)) return progressStatus(tr, false, now);
     if (h.startsWith('🕓')) return laterStatus(h, now);
     if (h.startsWith('⏸')) return { code: 'waiting', label: WAIT_LABEL, hint: reportAsk(tr.lastReport) || K('마지막 보고가 «답 필요» — 답을 보내면 이어서 일함', 'Last report needs an answer — reply and it continues'), fromReport: true };
     if (h.startsWith('❌')) return { code: 'blocked', label: K('막힘', 'Blocked'), hint: reportAsk(tr.lastReport) || K('마지막 보고가 «막힘»', 'Last report says blocked'), fromReport: true };
@@ -4131,6 +4149,7 @@ function judge0(a, tr, now) {
     }
     return { code: 'working', label: K('일하는 중', 'Working'), hint: '' };
   }
+  if (progressOnly(tr.lastReport)) return progressStatus(tr, true, now);
   if (head.startsWith('🕓')) return laterStatus(head, now);
   if (head.startsWith('⏸')) return { code: 'waiting', label: WAIT_LABEL, hint: reportAsk(tr.lastReport) || K('마지막 보고가 «답 필요»', 'Last report needs an answer'), fromReport: true };
   if (head.startsWith('❌')) return { code: 'blocked', label: K('막힘', 'Blocked'), hint: reportAsk(tr.lastReport) || K('마지막 보고가 «막힘»', 'Last report says blocked'), fromReport: true };
@@ -5139,6 +5158,32 @@ function deployFixState0(st, rooms, key, rr) {
   if (r.status && r.status.code === 'waiting') return { state: 'ask', room: r.id };
   return { state: 'ended', room: r.id, report: firstLine(r.lastReport).slice(0, 160) };
 }
+/** «배포» 를 눌러 둔 예약 — 묶음 검증·막힘 고치기가 끝나면 상황판이 이어서 배포한다. 버튼은 이 예약을 읽지 않아 누르기 전처럼 보였음
+ *
+ *  step: queue(차례 기다림) · parked(잠깐 멈춤) · run · ask(그 방이 답 기다림) · paused(일시정지라 못 이음) · work(다른 방 끝나기 기다림) · soon(곧 배포) */
+function deployBooked(st, rooms, key) {
+  const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
+  if (!pd || (pd.kind !== 'verify' && pd.kind !== 'unblock')) return null;
+  const since = Date.parse(ch.pressedAt), v = pd.kind === 'verify' ? verifyOf(st, key) : null;
+  const o = { phase: 'booked', kind: pd.kind, since, until: since + FOLLOW.windowMs, by: ch.by };
+  const qs = (st.qStarted || {})[pd.fixQid], r = qs && rooms.find((x) => x.id === qs.id);
+  const going = v ? !!(v.batch && v.batch.qid === pd.fixQid) : !qs || !r || (r.alive && r.turnOpen) || (r.status && r.status.code === 'waiting');
+  if (going) {
+    if (qs) o.room = qs.id;
+    o.step = !qs ? 'queue' : Object.values(st.parked || {}).some((x) => x.id === qs.id) ? 'parked' : r && !r.turnOpen && r.status && r.status.code === 'waiting' ? 'ask' : 'run';
+    return o;
+  }
+  o.step = st.paused.all || (st.paused[key] && st.paused[key].gate !== 'memhold') ? 'paused' : v && Object.values(v.rooms || {}).some((e) => e.state === 'work') ? 'work' : 'soon';
+  return o;
+}
+/** 예약이 이어지지 못하고 끝남 — 다시 누르거나 배포가 돌기 전까지 12시간 버튼에 남김 */
+function bookStopMark(st, key, why, o) { (st.deployStopped = st.deployStopped || {})[key] = Object.assign({ at: new Date().toISOString(), why: String(why || '').slice(0, 200) }, o || {}); }
+function deployBookStop(st, key, now) {
+  const x = (st.deployStopped || {})[key]; if (!x) return null;
+  const at = Date.parse(x.at), rr = (st.deployRuns || {})[key], ps = (st.prodSeen || {})[key];
+  if (now - at > DEPLOY_SHOW_DONE_MS || (rr && Date.parse(rr.end || rr.at) > at) || (ps && ps.at && Date.parse(ps.at) > at)) return null;
+  return { phase: 'bookstop', at, why: x.why, passed: !!x.passed, closed: !!x.closed };
+}
 function deployState(st, rooms, key, now) {
   const p = st.paused[key];
   const q = st.queue.find((x) => x.project === key && (x.gate === 'deploy' || (x.gate === 'check' && (x.steps || []).includes('deploy'))));
@@ -5156,6 +5201,10 @@ function deployState(st, rooms, key, now) {
       mem: ms ? { avail: memAvailableMb() || p.memAvail || 0, need: p.memNeed || DEPLOY_MEM_MB, giveUpAt: ms + runner.MEM_WAIT_MS, freed: p.memFreed || 0 } : null };
   }
   const mine = rooms.filter((r) => r.project === key && r.kind === 'background' && DEPLOY_NAME_RE.test(r.name));
+  if (!(p && p.gateRoom && (p.gate === 'deploy' || (p.gate === 'check' && (p.steps || []).includes('deploy'))))) {   // 지금 도는 배포 방이 없을 때만 — 지난 준비 방(⏸)보다 예약이 먼저
+    const bk = deployBooked(st, rooms, key) || (mine.some((x) => x.alive && x.turnOpen) ? null : deployBookStop(st, key, now));
+    if (bk) return bk;
+  }
   let r = p && p.gateRoom && (p.gate === 'deploy' || (p.gate === 'check' && (p.steps || []).includes('deploy'))) ? rooms.find((x) => x.id === p.gateRoom) : null;
   if (!r) r = mine.filter((x) => x.alive && (x.turnOpen || x.status.code === 'stuck'))[0] || null;
   if (r && r.alive && (r.turnOpen || r.status.code === 'stuck' || r.status.code === 'waiting')) {
@@ -9765,7 +9814,7 @@ async function handleAction(req, res, url, who) {
         return send(res, 200, { ok: true, verifyFirst: true, message: K(proj.name + ' 배포 접수 — 검증 전인 일이 있어 «🧪 묶음 검증» 을 먼저 돌려요. 통과하면 저절로 이어서 배포해요(검증 중 코드를 고쳤으면 한 번 더 눌러 주세요)', proj.name + ' deploy accepted — unverified work first goes through «🧪 batch verification»; the deploy continues by itself if it passes') });
       }
       rItem = Object.assign(gateItem('deploy', proj.key, ''), { runner: true, runnerBy: who.name || who.user, fableOk: body.fableOk === true, ack: body.ack === true, forcePrep: atPress.length > 0 });
-      { const s0 = loadState(); s0.deployAuto = s0.deployAuto || {}; s0.deployAuto[proj.key] = { pressedAt: new Date().toISOString(), by: who.name || who.user, n: 0, fableOk: body.fableOk === true, holdsAtPress: atPress.length ? atPress : undefined }; saveState(s0); }   // 새 누름 = 새 묶음 (12절 · 14절 누를 때 막음 — 재시작에도 남게 state 에)
+      { const s0 = loadState(); s0.deployAuto = s0.deployAuto || {}; s0.deployAuto[proj.key] = { pressedAt: new Date().toISOString(), by: who.name || who.user, n: 0, fableOk: body.fableOk === true, holdsAtPress: atPress.length ? atPress : undefined }; if (s0.deployStopped) delete s0.deployStopped[proj.key]; saveState(s0); }   // 새 누름 = 새 묶음 (12절 · 14절 누를 때 막음 — 재시작에도 남게 state 에)
       if (atPress.length) { holdNote += K(' · 막음 ' + atPress.length + '개(' + atPress.map((h) => '«' + h.reason.slice(0, 60) + '»').join(', ') + ') — 준비 방이 다시 확인해 해소된 것만 풀고, 안 풀리면 고치는 방에 넘겨 이어서 배포해요', ' · ' + atPress.length + ' hold(s) (' + atPress.map((h) => '«' + h.reason.slice(0, 60) + '»').join(', ') + ') — the prep session rechecks them; unresolved ones go to a fix session and the deploy continues after'); writeLog({ action: 'deploy-hold-at-press', project: proj.key, hids: atPress.map((h) => h.hid) }); }
       if (body.fableOk === true) writeLog({ action: 'deploy-fable-ok', project: proj.key, by: who.name || who.user });
     }
@@ -15004,7 +15053,7 @@ function deployFollowPre(proj, via, o) {
   const st = loadState(), ch = (st.deployAuto || {})[proj.key];
   if (!ch) return null;
   if (ch.followAid && !st.asks[ch.followAid]) {   // «이어서 배포 중» 카드를 닫음 = 그만둠 (Fable ⑥)
-    delete st.deployAuto[proj.key]; saveState(st);
+    delete st.deployAuto[proj.key]; bookStopMark(st, proj.key, K('맨 위 카드를 닫음', 'the card at the top was closed'), { closed: true }); saveState(st);
     writeLog({ action: 'deploy-follow-cancelled', project: proj.key, why: 'card-closed' });
     return { ok: false, cancelled: true };
   }
@@ -15094,6 +15143,7 @@ function deployUnblockQueue0(proj, bad, o) {
 }
 function deployFollowGiveUp(st, proj, pd, why, card) {
   const ch = st.deployAuto[proj.key]; delete ch.pending;
+  bookStopMark(st, proj.key, why, card ? { passed: true } : null);   // 배포 버튼에 까닭
   if (pd.aid) delete st.asks[pd.aid];
   if (ch.followAid) { delete st.asks[ch.followAid]; delete ch.followAid; }
   if (pd.fixQid && !(st.qStarted || {})[pd.fixQid]) st.queue = st.queue.filter((q) => q.qid !== pd.fixQid);   // 시작 전이면 고칠 일도 뺌 — 아무도 안 따라가는 일이 남지 않게 (완료 검증 ③)
@@ -15109,7 +15159,7 @@ async function deployUnblockStep(proj, key, board, did) {
   if (!pd || pd.kind !== 'unblock') return;
   if (!proj) { delete ch.pending; saveState(st); return; }
   if (pd.aid && !st.asks[pd.aid]) {   // 카드를 닫음 = 그만둠 — 아직 시작 안 한 고칠 일은 빼고, 시작한 방은 그대로
-    delete st.deployAuto[key];
+    delete st.deployAuto[key]; bookStopMark(st, key, K('맨 위 카드를 닫음', 'the card at the top was closed'), { closed: true }); 
     st.queue = st.queue.filter((q) => q.qid !== pd.fixQid);
     saveState(st); writeLog({ action: 'deploy-follow-cancelled', project: key, why: 'card-closed', qid: pd.fixQid }); did.push(key + ':follow-cancelled'); return;
   }
@@ -15398,10 +15448,11 @@ async function verifyDeployStart(proj, press) {
   const qid = verifyQueue(st, proj, 'deploy');
   st.deployAuto = st.deployAuto || {};
   const ch = st.deployAuto[proj.key] = press ? Object.assign({ n: 0, pressedAt: new Date().toISOString() }, press) : old;
+  if (press && st.deployStopped) delete st.deployStopped[proj.key];
   ch.verifyN = press ? 1 : (ch.verifyN || 0) + 1;
   const title = K(proj.name + ' 배포 전 묶음 검증 중 — 끝나면 이어서 배포', proj.name + ' batch verification before deploy — continues after');
   for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && (DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '') || st.asks[k].title === title.slice(0, 120))) delete st.asks[k];
-  doctorAsk(st, null, proj.key, title, K('검증 전인 일이 있어서 먼저 «🧪 묶음 검증» 을 돌려요. 다 통과하면 상황판이 배포를 이어서 해요. 검증 방이 코드를 고쳤으면 그때 «배포» 를 한 번 더 누르시면 돼요.\n**이번 배포를 그만두려면 이 카드를 닫아 주세요.**', 'Some work is unverified, so «🧪 batch verification» runs first. If it passes, the board continues the deploy; if it had to fix code, press «Deploy» once more.\n**Close this card to stop this deploy.**'), K('할 것 없음', 'Nothing to do'));
+  doctorAsk(st, null, proj.key, title, K('검증 전인 일이 있어서 먼저 «🧪 묶음 검증» 을 돌려요. 다 통과하면 상황판이 배포를 이어서 해요. 검증 방이 코드를 고쳤으면 그때 «배포» 를 한 번 더 누르시면 돼요.\n**이번 배포를 그만두려면 이 카드를 닫아 주세요.**', 'Some work is unverified, so «🧪 batch verification» runs first. If it passes, the board continues the deploy; if it had to fix code, press «Deploy» once more.\n**Close this card to stop this deploy.**'), K('할 것 없음 — 그대로 두세요. 닫으면 이번 배포가 취소돼요', 'Nothing to do — leave it. Closing it cancels this deploy'));
   const a = Object.values(st.asks).find((x) => x.project === proj.key && x.title === title.slice(0, 120));
   ch.pending = { kind: 'verify', fixQid: qid, at: new Date().toISOString(), aid: a ? a.aid : null, commit, scriptsHash: c ? runner.scriptsHash(c) : null };
   saveState(st); cache.at = 0;
@@ -15413,7 +15464,7 @@ async function verifyDeployStep(proj, key, did) {
   let st = loadState(); const ch = (st.deployAuto || {})[key], pd = ch && ch.pending;
   if (!pd || pd.kind !== 'verify') return;
   if (!proj) { delete ch.pending; saveState(st); return; }
-  if (pd.aid && !st.asks[pd.aid]) { delete st.deployAuto[key]; saveState(st); writeLog({ action: 'deploy-follow-cancelled', project: key, why: 'card-closed', qid: pd.fixQid }); did.push(key + ':verify-cancelled'); return; }   // 검증 자체는 그대로 돎
+  if (pd.aid && !st.asks[pd.aid]) { delete st.deployAuto[key]; bookStopMark(st, key, K('맨 위 카드를 닫음', 'the card at the top was closed'), { closed: true }); saveState(st); writeLog({ action: 'deploy-follow-cancelled', project: key, why: 'card-closed', qid: pd.fixQid }); did.push(key + ':verify-cancelled'); return; }   // 검증 자체는 그대로 돎
   const stop = (why, card) => { const s = loadState(), p2 = ((s.deployAuto || {})[key] || {}).pending; if (!p2 || p2.fixQid !== pd.fixQid) return; deployFollowGiveUp(s, proj, Object.assign({}, p2, { fixQid: null }), why, card); saveState(s); did.push(key + ':verify-stop'); };
   if (Date.now() - Date.parse(ch.pressedAt) > FOLLOW.windowMs) return stop(K('«배포» 누른 지 6시간 넘음', 'more than 6 h since «Deploy» was pressed'));
   const v = verifyOf(st, key);

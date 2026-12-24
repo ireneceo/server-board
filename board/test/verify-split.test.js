@@ -27,7 +27,7 @@ fs.writeFileSync(path.join(sb.home, 'dev-server', 'projects.json'), JSON.stringi
 const T0 = Date.now();
 let clock = T0;
 const V = () => (board.loadState().verifySplit || {}).demo;
-const reset = (on) => { const s = board.loadState(); s.queue = []; s.qStarted = {}; s.asks = {}; s.paused = {}; s.deployAuto = {}; s.completed = {}; s.verifySplit = { demo: { on: on !== false, at: new Date(clock).toISOString(), since: new Date(clock).toISOString(), mark: { commit: git('rev-parse', 'HEAD') }, rooms: {} } }; board.saveState(s); };
+const reset = (on) => { const s = board.loadState(); s.queue = []; s.qStarted = {}; s.asks = {}; s.paused = {}; s.deployAuto = {}; s.deployStopped = {}; s.completed = {}; s.verifySplit = { demo: { on: on !== false, at: new Date(clock).toISOString(), since: new Date(clock).toISOString(), mark: { commit: git('rev-parse', 'HEAD') }, rooms: {} } }; board.saveState(s); };
 const room = (id, rep, o) => Object.assign({ id, sessionId: 's-' + id, name: '일 ' + id, project: 'demo', kind: 'background', cwd: dir, turnOpen: false, status: { code: 'done' }, lastReport: rep, lastReportAt: (clock += 1000), startedAt: T0 }, o || {});
 const begin = (id) => { const s = board.loadState(); VSP.started(s.verifySplit.demo, id, '일 ' + id, git('rev-parse', 'HEAD'), T0 - 1000); board.saveState(s); };
 const tick = (rooms, now) => board.verifyTick({ rooms }, [proj], now || clock);
@@ -201,6 +201,43 @@ test('배포 누름 — 묶음 먼저 → 통과하면 이어서 · 검증 방�
   reset(); commit('src/d.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
   { const s = board.loadState(); s.asks = {}; board.saveState(s); }
   const did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, ['demo:verify-cancelled']); assert.ok(V().batch);
+  { const x = board.deployState(board.loadState(), [], 'demo', Date.now()); assert.deepEqual([x.phase, x.closed], ['bookstop', true], '취소도 버튼에'); }
+});
+
+test('배포 버튼 상태 — 눌러 둔 예약을 단계마다 보여 줌 · 이어지지 못하면 까닭 · 다시 배포가 돌면 지워짐', async () => {
+  const ds = (rooms, now) => board.deployState(board.loadState(), rooms || [], 'demo', now || Date.now());
+  const edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
+  reset(); edit((s) => { s.deployRuns = {}; s.prodSeen = {}; s.parked = {}; });
+  assert.equal(ds(), null, '누르기 전');
+  commit('src/book.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
+  assert.deepEqual([ds().phase, ds().kind, ds().step], ['booked', 'verify', 'queue']);
+  const old = room('00000001', '⏸ 답 필요', { name: '배포 준비', alive: true, status: { code: 'waiting' }, lastReportAt: Date.now() });
+  assert.equal(ds([old]).phase, 'booked', '지난 준비 방보다 예약이 먼저');
+  await openBatch('bbbb0001');
+  const run = room('bbbb0001', '', { alive: true, turnOpen: true });
+  assert.equal(ds([run]).step, 'run'); assert.equal(ds([run]).room, 'bbbb0001');
+  assert.equal(ds([Object.assign({}, run, { turnOpen: false, status: { code: 'waiting' } })]).step, 'ask');
+  edit((s) => { s.parked = { x: { id: 'bbbb0001' } }; }); assert.equal(ds([run]).step, 'parked');
+  edit((s) => { s.parked = {}; delete s.verifySplit.demo.batch; }); assert.equal(ds().step, 'soon');
+  edit((s) => { s.verifySplit.demo.rooms = { w: { state: 'work' } }; }); assert.equal(ds().step, 'work');
+  edit((s) => { s.paused.demo = { at: new Date().toISOString() }; }); assert.equal(ds().step, 'paused');
+  edit((s) => { s.paused = {}; s.verifySplit.demo.rooms = {}; s.verifySplit.demo.last = { qid: s.deployAuto.demo.pending.fixQid, raised: false, room: 'bbbb0001', problems: 1 }; });
+  await board.verifyDeployStep(proj, 'demo', []);
+  assert.equal(ds().phase, 'bookstop'); assert.match(ds().why, /통과 못 함/); assert.equal(ds().passed, false);
+  assert.equal(ds([], Date.now() + 13 * 3600e3), null, '12시간 뒤 지움');
+  edit((s) => { s.deployRuns = { demo: { result: 'ok', at: new Date(Date.now() + 1000).toISOString(), end: new Date(Date.now() + 2000).toISOString() } }; }); assert.equal(ds().phase, 'done');
+  // 검증 방이 코드를 고침 → «한 번 더»
+  reset(); edit((s) => { s.deployRuns = {}; }); commit('src/book2.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
+  edit((s) => { const v = s.verifySplit.demo; delete v.batch; v.mark = { commit: git('rev-parse', 'HEAD') }; v.last = { qid: s.deployAuto.demo.pending.fixQid, raised: true, commits: 2, room: 'bbbb0002' }; });
+  await board.verifyDeployStep(proj, 'demo', []);
+  assert.deepEqual([ds().phase, ds().passed], ['bookstop', true]);
+  await board.verifyDeployStart(proj, { by: '__OWNER__' }); assert.equal(ds().phase, 'booked', '다시 누르면 새 예약');
+  // 막힘 고치기 예약
+  reset(); edit((s) => { s.deployAuto.demo = { pressedAt: new Date().toISOString(), pending: { kind: 'unblock', fixQid: 'fx1' } }; s.queue = [{ qid: 'fx1', project: 'demo' }]; });
+  assert.deepEqual([ds().kind, ds().step], ['unblock', 'queue']);
+  edit((s) => { s.queue = []; s.qStarted.fx1 = { id: 'cccc0001', at: new Date().toISOString() }; });
+  assert.equal(ds([room('cccc0001', '', { alive: true, turnOpen: true })]).step, 'run');
+  reset();
 });
 
 test('설정 주소 — 주인만 · 켜면 지금 커밋이 기준 · 방 시작 자리에서 글과 장부가 붙음', async () => {
