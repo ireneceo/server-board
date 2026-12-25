@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.95] - 2026-12-25
+
+- **A verification session waiting its turn with your answer no longer looks stopped** — after you answered a batch-verification session's question while another session of the same project was running, the project card and the deploy button said «⚠ Verification session stopped», although your answer was simply waiting in the queue. They now say «🧪 Answered — verification waiting its turn», with nothing for you to do. When a stopped session is woken and when a booked deploy opens have not changed.
+
 ## [0.6.94] - 2026-12-25
 
 - **Sessions waiting for a stated time are no longer woken early** — when a «🕓» report said «12-25 00:00 UTC», only the date was read, so the board treated the wait as over at its own midnight, marked a batch-verification session as stopped and could replace it with a new one. The time and time zone are now read, the card shows «Waiting until 12-25 09:00», and the session is woken at that moment.

@@ -320,6 +320,27 @@ test('검증 방이 🕓 로 꺼진 채 멈춤 — 두 번 깨우고 · 그래�
   reset();
 });
 
+test('답을 받아 차례만 기다리는 검증 방은 «멈춤» 이 아님 — 깨우기·재개는 그대로 멈춤 표시 · 깨우기·새 검증은 안 생김', async () => {
+  const edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
+  reset(); edit((s) => { s.deployRuns = {}; s.prodSeen = {}; s.handover = {}; s.laterResume = {}; });
+  commit('src/rp1.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' }); await openBatch('eeee3001'); const q1 = V().batch.qid;
+  const ask = room('eeee3001', '⏸ 답 필요 — 골라 주세요', { status: { code: 'waiting' } });
+  const see = (r) => { const s = board.loadState(); return [board.verifyView(s, proj, [r]).batch.state, board.deployState(s, [r], 'demo', clock).step]; };
+  const put1 = (o) => edit((s) => { s.queue = [Object.assign({ project: 'demo', title: 'x', task: '권고대로', resumeSessionId: 's-eeee3001', resumeCwd: dir, createdAt: new Date(clock).toISOString() }, o)]; });
+  assert.deepEqual(see(ask), ['ask', 'ask']);
+  const off = Object.assign({}, ask, { status: { code: 'off', label: '답 받음 · 순서 대기' }, pendingReply: { qid: 'replyx' } });   // 상황판이 답을 줄 세운 방에 붙이는 상태
+  put1({ qid: 'replyx' });
+  for (const r of [ask, off]) assert.deepEqual(see(r), ['reply', 'reply']);
+  assert.equal(board.verifyView(board.loadState(), proj, [off]).batch.stopAt, undefined);
+  await tick([off], clock + 90 * 60e3); assert.equal(board.loadState().queue.length, 1); assert.equal(V().batch.qid, q1); assert.ok(!(V().batch.wakes || []).length);
+  put1({ qid: 'laterx', fromLater: true }); assert.deepEqual(see(off), ['resume', 'stuck']);
+  put1({ qid: 'limitx', fromLimit: true }); assert.deepEqual(see(off), ['resume', 'stuck']);
+  put1({ qid: 'replyy', task: board.RESUME_TEXT }); assert.deepEqual(see(off), ['resume', 'stuck'], '«재개» 는 답이 아님');
+  const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(h, /bs === 'reply' \? K\('🧪 답 받음/); assert.match(h, /\n +reply: K\('🧪 답 받음/);
+  reset();
+});
+
 test('검증 방 — 이어 하다 끝나면 정상 통과 · 새 방으로 넘어가면 그 방을 따라감 · 사람이 멈춘 🕓 방은 한 시간 뒤 끝', async () => {
   const later = { code: 'later', wait: 'other', label: 'x' }, edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
   const pass = () => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD');
