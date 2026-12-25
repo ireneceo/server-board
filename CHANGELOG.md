@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.94] - 2026-12-25
+
+- **Sessions waiting for a stated time are no longer woken early** — when a «🕓» report said «12-25 00:00 UTC», only the date was read, so the board treated the wait as over at its own midnight, marked a batch-verification session as stopped and could replace it with a new one. The time and time zone are now read, the card shows «Waiting until 12-25 09:00», and the session is woken at that moment.
+- **A booked deploy is no longer cancelled by answering its card** — the «continues after» card counted as the booking, so confirming, replying to or clearing it silently cancelled the deploy. The booking now stays until you press the new «✗ Cancel deploy» button (project card or top card, owner only); a cancelled deploy says why once at the top. This also applies to the hold-fix follow-up and the automatic redeploy notice. **If you used to close that card to stop a deploy, use the button now.** A deploy you had already cancelled by closing its card before updating stays cancelled.
+
 ## [0.6.93] - 2026-12-24
 
 - **A stopped batch-verification session no longer blocks «Deploy» forever** — a verification session that reported «in progress» and then stopped was woken once and then left alone, while the booked deploy kept waiting for it. The board now wakes it again (up to twice, five minutes after it goes quiet); if it still stops, it starts one new verification and the booked deploy follows that one; if that one keeps stopping too, the booking ends with the reason. The «Verify» row and the deploy button say «verification session stopped» meanwhile. Verification results are now also read when the queue is completely empty.

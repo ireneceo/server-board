@@ -65,7 +65,7 @@ test('허용표 — 작업방(AI)은 질문·할 일·대기열 넣기만, 답�
   const ai = board.decideWho({ kind: 'agent' }, null);
   for (const [url, body] of [['/api/asks', {}], ['/api/todos', {}], ['/api/rooms', { queue: true }], ['/api/fable-wait', {}]])
     assert.equal(await board.permit(ai, url, body), null, url);
-  for (const [url, body] of [['/api/ai-login/start', {}], ['/api/gate', {}], ['/api/settings', {}], ['/api/team', {}], ['/api/rooms', { queue: false }], ['/api/rooms', { queue: true, task: '/배포' }]])
+  for (const [url, body] of [['/api/ai-login/start', {}], ['/api/gate', {}], ['/api/settings', {}], ['/api/team', {}], ['/api/projects/demo/deploy-cancel', {}], ['/api/rooms', { queue: false }], ['/api/rooms', { queue: true, task: '/배포' }]])
     assert.equal((await board.permit(ai, url, body) || [])[0], 403, url + ' ' + JSON.stringify(body));
   const owner = board.decideWho({ kind: 'terminal' }, null);
   assert.equal(await board.permit(owner, '/api/gate', {}), null);

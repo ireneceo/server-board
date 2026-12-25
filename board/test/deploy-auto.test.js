@@ -254,6 +254,7 @@ test('예고 → 5분 → 시작 · 실패 기록에 ackAt 안 찍음 · 전체 
     r = await board.deployAutoTick();
     assert.deepEqual(r.did, []);
     st = board.loadState(); delete st.paused.all; board.saveState(st);
+    delete st.asks[notice.aid]; board.saveState(st);   // 예고 카드가 빠져도 취소 아님
     r = await board.deployAutoTick();
     assert.deepEqual(r.did, ['demo:start']);
     st = board.loadState();
@@ -262,7 +263,7 @@ test('예고 → 5분 → 시작 · 실패 기록에 ackAt 안 찍음 · 전체 
     const gate = st.queue.find((q) => q.project === 'demo' && q.gate === 'deploy');
     assert.ok(gate && gate.autoRetry && gate.ack, '버튼과 같은 길(대기열 gate · auto)');
     assert.ok(Object.values(st.asks).some((a) => /자동으로 다시 배포 중/.test(a.title)));
-    // 예고 카드를 닫으면 취소
+    // 다음 실패 — «배포 그만두기» 면 자동 다시 배포만 취소
     st.queue = st.queue.filter((q) => !q.gate); delete st.paused.demo; board.saveState(st);
     press();
     failRun(GATE_LOG);
@@ -277,5 +278,6 @@ test('예고 → 5분 → 시작 · 실패 기록에 ackAt 안 찍음 · 전체 
     const nf = st.queue.find((q) => q.deployFix);
     assert.ok(nf && nf.qid !== fq, '새 고칠 일');
     assert.equal(st.deployAuto.demo.pending.fixQid, nf.qid);
+    assert.equal(board.deployBookCancel(st, proj, '__OWNER__').kind, 'auto'); assert.equal(st.deployAuto.demo.pending, undefined); assert.ok(st.queue.some((q) => q.qid === nf.qid), '고치는 일은 그대로');
   } finally { runner.check = origCheck; }
 });

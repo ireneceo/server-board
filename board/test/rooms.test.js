@@ -185,6 +185,35 @@ test('🕓 기다림 — 이름은 무엇을 · resolve 는 언제·누가 · �
   assert.equal(board.laterUntil('11월 5일 이후', t0), 20261105);
 });
 
+test('🕓 기다림 — 시각까지 적었으면 그 시각까지 (자정에 일찍 깨우지 않음)', () => {
+  const now = Date.parse('2026-12-24T16:00:06Z'), Z = (x) => Date.parse(x), at = (t, n = now) => (board.laterUntilAt(t, n) || {}).ms || null;   // 시험 상황판 시간대 = 서울
+  const nine = Z('2026-12-25T00:00:00Z');
+  for (const t of ['12-25 00:00 UTC(한국 09:00)에 하루 한도가 열리기를', '12-25 09:00(한국) 뒤', '2026-12-25T00:00:00Z 뒤', '2026-12-25T09:00:00+09:00 뒤', '12월 25일 오전 9시에', '12-25 09시 이후', '12/25 09:00 (UTC 00:00)', '한국 시각 12-25 09:00', '12-25 09:00 설정한 시간대', '12-25 09:00-10:00 사이', '12-25 09:00 UTC+9'])
+    assert.equal(at(t), nine, t);
+  assert.equal(at('12-25 오후 2시 30분'), Z('2026-12-25T05:30:00Z'));
+  assert.equal(at('12-25 00:30 에 시작한 검사'), null, '지난 시각은 무시');
+  assert.equal(at('12-26 출시 점검'), Z('2026-12-25T15:00:00Z'), '시각이 없으면 그날 0시');
+  assert.equal(at('01-02 점검', Z('2026-12-30T00:00:00Z')), Z('2027-01-01T15:00:00Z'), '해를 넘김');
+  const rep = '🕓 나중에 — 12-25 00:00 UTC(한국 09:00)에 개발서버 AI 하루 한도가 새로 열리기를 기다립니다. 남은 화면 검사는 지금 돌고 있습니다.';
+  const prog = '🕓 진행 중 — 다시 돌리는 화면 검사와, 하루 한도가 새로 열리는 12-25 00:00 UTC(한국 09:00)를 기다립니다.';
+  const repAt = Z('2026-12-24T14:57:00Z'), sid = 'cafe0088-0000-0000-0000-000000000000';
+  for (const text of [rep, prog]) {
+    const tr = { lastReport: text, lastReportAt: repAt, lastText: text };
+    const room = (n) => ({ kind: 'background', id: sid.slice(0, 8), sessionId: sid, project: 'demo', name: '🧪 묶음 검증', lastReport: text, lastReportAt: repAt,
+      status: text === rep ? board.laterStatus(text, n) : board.judge({ kind: 'background', state: 'done' }, tr, n) });
+    const st = () => ({ queue: [], parked: {}, completed: {}, userStopped: {}, handover: {}, fableWait: {}, laterResume: {} });
+    assert.match(room(now).status.label, /12-25 09:00/, text);
+    assert.equal(board.verifyRoomState(st(), room(now)), 'wait', '때가 안 됨 — 멈춤 아님');
+    const s1 = st(); board.queueLaterRooms([room(now)], s1, now); assert.equal(s1.queue.length, 0, '일찍 안 깨움');
+    const due = nine + 1000;
+    assert.equal(board.verifyRoomState(st(), room(due)), 'stuck', '때가 됨');
+    assert.equal(board.verifyStuckAct(st(), { wakes: [repAt - 9e6, repAt - 6e6] }, room(due), due), 'wake', '이미 두 번 깨웠어도 때가 되면 한 번 더 — 새 검증으로 버리지 않음');
+    assert.equal(board.verifyStuckAct(st(), { wakes: [repAt - 9e6, due] }, room(due), due + 3600e3), 'renew', '깨웠는데도 그대로면 전처럼 새 검증');
+    const s2 = st(); s2.laterResume[sid] = { repAt: repAt - 1, times: [repAt - 60e3], wait: 'other' };
+    board.queueLaterRooms([room(due)], s2, due); assert.equal(s2.queue.length, 1, '때가 되면 바로 넣음');
+  }
+});
+
 test('묵은 멈춤 정리 — 뒤 점검이 끝난 점검 방 · 쌍둥이 방이 이어 간 허락 창 방 · 보통 «■ 중지» 는 그대로', () => {
   const st = { parked: {}, completed: {}, queue: [], stopInfo: { s2: { by: 'aside', at: new Date(now - 3600e3).toISOString() } } };
   const R = (o) => Object.assign({ kind: 'background', alive: false, project: 'demo', cwd: '/nowhere' }, o);

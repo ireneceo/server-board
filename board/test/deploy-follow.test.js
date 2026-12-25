@@ -116,7 +116,7 @@ const fixRoom = (report, extra) => Object.assign({ id: 'fix00001', sessionId: 's
   lastReport: report, lastReportAt: Date.now() - 4 * 60000, lastActivity: Date.now() - 4 * 60000 }, extra || {});
 function started(pd) { const st = board.loadState(); st.queue = st.queue.filter((q) => q.qid !== pd.fixQid); st.qStarted[pd.fixQid] = { id: 'fix00001', at: new Date().toISOString() }; st.deployAuto.demo.pending.at = new Date(Date.now() - 10 * 60000).toISOString(); board.saveState(st); }
 
-test('따라가기 틱 — 시작 전·일하는 중은 기다림 · ✅ 아님이면 카드 · 카드를 닫으면 그만둠(시작 전 고칠 일 뺌)', async () => {
+test('따라가기 틱 — 시작 전·일하는 중은 기다림 · ✅ 아님이면 카드 · 카드가 빠져도 이어 감 · «배포 그만두기» 만 취소(시작 전 고칠 일 뺌)', async () => {
   let pd = await queued();
   let did = [];
   await board.deployUnblockStep(proj, 'demo', { rooms: [] }, did);
@@ -132,12 +132,15 @@ test('따라가기 틱 — 시작 전·일하는 중은 기다림 · ✅ 아님�
   await board.deployUnblockStep(proj, 'demo', { rooms: [fixRoom('❌ 못 고침')] }, did);
   assert.deepEqual(did, ['demo:follow-notok']);
   assert.ok(Object.values(board.loadState().asks).some((a) => /이어서 배포 안 함/.test(a.title)));
-  // 카드 닫음
+  // 카드가 빠짐(확인·답하기·모두 처리) — 취소 아님 · «배포 그만두기» 만 취소
   pd = await queued();
   const st = board.loadState(); delete st.asks[pd.aid]; board.saveState(st);
   did = [];
   await board.deployUnblockStep(proj, 'demo', { rooms: [] }, did);
-  assert.deepEqual(did, ['demo:follow-cancelled']);
+  assert.deepEqual(did, []);
+  assert.equal(board.loadState().deployAuto.demo.pending.fixQid, pd.fixQid);
+  const s2 = board.loadState(); assert.equal(board.deployCancelable(s2, 'demo'), 'unblock');
+  assert.equal(board.deployBookCancel(s2, proj, '__OWNER__').ok, true); board.saveState(s2);
   assert.equal(board.loadState().deployAuto.demo, undefined);
   assert.equal(board.loadState().queue.some((q) => q.deployUnblock), false);
 });
@@ -168,8 +171,11 @@ test('따라가기 틱 — 고친 방 ✅ + 새 커밋이면 «배포 한 번» 
   assert.ok(st.asks[ch.followAid] && /막힘 풀림 — 이어서 배포 준비 중/.test(st.asks[ch.followAid].title));
   const gate = st.queue.find((q) => q.project === 'demo' && q.gate === 'deploy');
   assert.ok(gate && gate.runner && gate.forcePrep && !gate.autoRetry, '버튼과 같은 길 · 준비 방 강제');
-  // 이어서 카드를 닫으면 실행 직전 그만둠
+  // 이어서 카드가 빠져도 그대로 · «배포 그만두기» 면 실행 직전 그만둠
   delete st.asks[ch.followAid]; board.saveState(st);
+  assert.equal(board.deployFollowPre(proj, 'button', { prepOk: false, room: prep('⏸') }), null);
+  st = board.loadState(); assert.equal(board.deployBookCancel(st, proj, '__OWNER__').kind, 'follow'); board.saveState(st);
+  assert.ok(!st.queue.some((q) => q.gate === 'deploy')); assert.equal(board.deployCancelable(st, 'demo'), null, '두 번 안 됨');
   const r = board.deployFollowPre(proj, 'button', { prepOk: true, room: prep('✅ 배포 준비 끝') });
   assert.equal(r.cancelled, true);
   assert.equal(board.loadState().deployAuto.demo, undefined);
@@ -274,4 +280,57 @@ test('실패 까닭 줄 — git «fatal: not a git repository» 는 원인 아�
   const t = 'fatal: not a git repository (or any of the parent directories): .git\n[ERROR] 앞 경고\n✓ ok\n\x1b[0;31m[ERROR]\x1b[0m 실브라우저 mount 실패 — 크래시 감지. 수정 후 재배포.\n';
   const c = runner.failCause(t);
   assert.match(c.title, /^실브라우저 mount 실패/);
+});
+
+test('배포 명령이 이미 돌면 그만두기 안 됨 · 조건 보는 사이 누르면 배포 명령을 안 누름 · 옛 «닫으면 취소» 카드는 글이 바뀜', async () => {
+  reset({ followAid: 'askold1' });
+  let st = board.loadState(); st.queue = [{ qid: 'g1', project: 'demo', gate: 'deploy', runner: true }]; st.deployRuns = { demo: { result: 'running', at: new Date().toISOString() } };
+  assert.equal(board.deployCancelable(st, 'demo'), null); assert.equal(board.deployBookCancel(st, proj, '__OWNER__').ok, false);
+  st.deployRuns = {}; st.asks.askold1 = { aid: 'askold1', project: 'demo', title: 't', question: '본문이에요.\n고치는 중 **그만두려면 이 카드를 닫아 주세요.**', recommend: '할 것 없음', createdAt: new Date().toISOString() };
+  board.saveState(st); board.deployBookMigrate(); st = board.loadState();
+  assert.equal(st.asks.askold1.deployBook, 'on'); assert.equal(st.asks.askold1.recommend, null);
+  assert.doesNotMatch(st.asks.askold1.question, /닫아 주세요/); assert.match(st.asks.askold1.question, /본문이에요[^]*배포 그만두기/);
+  const oc = runner.check, os0 = runner.start; let started0 = 0;
+  runner.start = async () => { started0++; return { ok: true, runId: 'x' }; };
+  runner.check = async () => { const s = board.loadState(); board.deployBookCancel(s, proj, '__OWNER__'); board.saveState(s); return [{ code: 'approved', ok: true, text: 'ok' }]; };
+  st.queue = []; st.paused = { demo: { gate: 'deploy', runnerPending: true } }; board.saveState(st);
+  try { const r = await board.runnerGo(proj, 'button', { prepOk: true, by: '__OWNER__', room: prep('✅ 배포 준비 끝') }); assert.equal(r.cancelled, true); assert.equal(started0, 0); }
+  finally { runner.check = oc; runner.start = os0; }
+});
+
+test('지난 «이어서» 표시만 남으면 그만두기 없음 · 자동 다시 배포가 메모리를 기다릴 때 그만두면 배포 명령 안 누름 · 정기 점검은 무관', async () => {
+  reset({ followAid: 'gone' });
+  let st = board.loadState(); st.deployRuns = { demo: { result: 'fail', at: new Date().toISOString(), end: new Date().toISOString() } };
+  assert.equal(board.deployCancelable(st, 'demo'), null, '실패 뒤 남은 표시');
+  st.paused.demo = { gate: 'check', steps: ['deploy'], runnerPending: true }; assert.equal(board.deployCancelable(st, 'demo'), null, '정기 점검');
+  const oc = runner.check, os0 = runner.start; let n = 0;
+  runner.start = async () => { n++; return { ok: true, runId: 'x' }; }; runner.check = async () => [{ code: 'approved', ok: true, text: 'ok' }];
+  try {
+    for (const via of ['auto', 'button']) {
+      reset(); st = board.loadState(); st.deployRuns = {}; st.paused.demo = { gate: 'deploy', runnerPending: true, runnerVia: via === 'auto' ? 'auto' : undefined };
+      assert.equal(board.deployBookCancel(st, proj, '__OWNER__').kind, 'follow'); board.saveState(st);
+      assert.equal((await board.runnerGo(proj, via, { prepOk: true, by: '__OWNER__' })).cancelled, true); assert.equal(n, 0, via);
+    }
+    reset(); assert.equal((await board.runnerGo(proj, 'auto', { prepOk: true, by: '__OWNER__' })).ok, true); assert.equal(n, 1, '안 누르면 그대로 나감');
+  } finally { runner.check = oc; runner.start = os0; }
+});
+
+test('업데이트 뒤 첫 켜기 — 옛 판에서 카드를 닫아 취소한 예약은 되살아나지 않음 · 딱 한 번만 · 카드가 있으면 그대로', () => {
+  assert.ok(board.loadProjects().find((p) => p.key === 'demo'), '시험 상황판에 demo 솔루션');
+  const boot = (ch, o) => {
+    reset(ch); const st = board.loadState(); delete st.deployBookV; st.deployRuns = {}; Object.assign(st, o || {}); board.saveState(st);
+    board.deployBookMigrate(); return board.loadState();
+  };
+  const live = { paused: { demo: { gate: 'deploy', runnerPending: true } } };
+  let st = boot({ followAid: 'gone' }, live);
+  assert.ok(st.deployAuto.demo.cancelled, '준비 방이 도는 중 닫음'); assert.equal(st.deployBookV, 1);
+  assert.ok(Object.values(st.asks).some((a) => a.deployBook === 'off' && /업데이트 전에/.test(a.question)), '까닭 카드');
+  for (const kind of ['verify', 'unblock']) assert.equal(boot({ pending: { kind, aid: 'gone', fixQid: 'q1' } }).deployAuto.demo, undefined, kind);
+  st = boot({ pending: { kind: 'retry', noticeAt: new Date().toISOString(), noticeAid: 'gone', fixQid: 'q1' } });
+  assert.equal(st.deployAuto.demo.pending, undefined, '예고 카드를 닫음'); assert.equal(st.deployAuto.demo.gaveUpFor, 'q1');
+  assert.ok(boot({ pending: { kind: 'retry', fixQid: 'q1' } }).deployAuto.demo.pending, '예고 전이면 그대로');
+  assert.ok(boot({ pending: { kind: 'verify', aid: 'k1', fixQid: 'q1' } }, { asks: { k1: { aid: 'k1', project: 'demo', title: 't', question: 'q' } } }).deployAuto.demo.pending, '카드가 있으면 그대로');
+  // 두 번째 켜기부터는 카드가 없어도 취소 아님
+  reset({ pending: { kind: 'verify', aid: 'gone', fixQid: 'q1' } }); board.deployBookMigrate();
+  assert.ok(board.loadState().deployAuto.demo.pending, '새 판에서 카드를 확인한 예약은 그대로');
 });

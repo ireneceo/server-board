@@ -197,10 +197,18 @@ test('배포 누름 — 묶음 먼저 → 통과하면 이어서 · 검증 방�
   assert.deepEqual(x.did, ['demo:verify-stop']); assert.ok(!x.st.queue.some((q) => q.gate === 'deploy')); assert.ok(Object.values(x.st.asks).some((a) => /한 번 눌러 이어서/.test(a.title)));
   x = await press((h) => '✅\n1 | 문제 | 깨짐\n검증 기준 커밋: ' + h);
   assert.deepEqual(x.did, ['demo:verify-stop']); assert.ok(!x.st.queue.some((q) => q.gate === 'deploy'));
-  // 카드를 닫으면 배포만 그만둠
   reset(); commit('src/d.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
-  { const s = board.loadState(); s.asks = {}; board.saveState(s); }
-  const did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, ['demo:verify-cancelled']); assert.ok(V().batch);
+  { const s = board.loadState(), a = s.asks[s.deployAuto.demo.pending.aid]; assert.equal(a.deployBook, 'on'); assert.equal(a.recommend, null); assert.match(a.question, /배포 그만두기/); s.asks = {}; board.saveState(s); }
+  let did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, []);
+  assert.equal(board.deployState(board.loadState(), [], 'demo', Date.now()).phase, 'booked', '솔루션 카드에 예약 표시');
+  await openBatch('dddd0005'); await tick([room('dddd0005', '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD'))]);
+  await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, ['demo:verify-continue']);
+  // «배포 그만두기» — 배포만 취소(검증은 그대로) · 까닭을 맨 위에 한 번 · 되살아나지 않음
+  reset(); commit('src/d2.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
+  { const s = board.loadState(); assert.equal(board.deployBookCancel(s, proj, '__OWNER__').kind, 'verify'); board.saveState(s); }
+  did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, []); assert.ok(V().batch);
+  assert.equal(await board.verifyDeployStart(proj, null), false); assert.equal(board.loadState().deployAuto.demo, undefined);
+  { const c = Object.values(board.loadState().asks); assert.equal(c.length, 1); assert.equal(c[0].deployBook, 'off'); assert.match(c[0].question, /까닭: __OWNER__ 님이 «배포 그만두기»/); }
   { const x = board.deployState(board.loadState(), [], 'demo', Date.now()); assert.deepEqual([x.phase, x.closed], ['bookstop', true], '취소도 버튼에'); }
 });
 
