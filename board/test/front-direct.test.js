@@ -116,6 +116,7 @@ function as(id, url, body, extra = {}) {
 }
 
 test('넣기 — 디자이너 바로 진행 · 다른 것은 제안 · AI 방이 넣은 일은 그 사람 제안', async () => {
+  { const s0 = board.loadState(); s0.paused = Object.assign({}, s0.paused, { all: { at: new Date().toISOString() } }); board.saveState(s0); }
   await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
   port = board.server.address().port;
   tok.des = board.auth.createSession('des', 'tunnel', true); tok.pla = board.auth.createSession('pla', 'tunnel', true);

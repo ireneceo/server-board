@@ -25,6 +25,7 @@ async function register() {
   assert.equal(ok.code, 200, JSON.stringify(ok.j));
   return begin.j.secret;
 }
+const settle = () => { const left = 30e3 - (Date.now() % 30e3); return left < 5000 ? new Promise((r) => setTimeout(r, left + 50)) : Promise.resolve(); };
 const login = (code) => call('POST', '/api/auth/login', 'tunnel', { id: 'kim', password: 'kim long password', code });
 
 test('시계 5분 빠름 → 로그인 글은 일반 글과 똑같음(곧 맞을 숫자 확인 금지) · 팀 화면에만 어긋남 · 새 링크로 비움', async () => {
@@ -33,6 +34,7 @@ test('시계 5분 빠름 → 로그인 글은 일반 글과 똑같음(곧 맞을
   try {
     const secret = await register();
     // 5분 빠른 휴대폰 숫자 — 로그인은 거절, 안내는 시계
+    await settle();
     const fast = await login(auth.totpNow(secret, Date.now() + 5 * 60e3));
     assert.equal(fast.code, 401); assert.equal(fast.j.why, 'totp');
     assert.doesNotMatch(fast.j.message, /빨라요|느려요|분/, '어긋남을 로그인 응답에 내보내지 않음');
@@ -42,6 +44,7 @@ test('시계 5분 빠름 → 로그인 글은 일반 글과 똑같음(곧 맞을
     let ui = auth.userInfo('kim');
     assert.equal(ui.totpFails, 1); assert.equal(ui.totpSkew, 300); assert.ok(ui.totpFailAt);
     // 3분 느림
+    await settle();
     const slow = await login(auth.totpNow(secret, Date.now() - 3 * 60e3));
     assert.equal(slow.j.message, board.totpWrongMessage('kim'));
     assert.equal(auth.userInfo('kim').totpSkew, -180, '팀 화면용 기록에는 어긋남');
@@ -81,7 +84,8 @@ test('주인 메시지 = dev recover', () => {
   assert.doesNotMatch(board.totpWrongMessage('kim', true), /시험서버/, '관문 글에는 서버 이름 없음');
 });
 
-test('totpSkew — 앞뒤 30초는 null(그건 받아 주는 칸) · 10분 넘으면 null', () => {
+test('totpSkew — 앞뒤 30초는 null(그건 받아 주는 칸) · 10분 넘으면 null', async () => {
+  await settle();
   const s = auth.newTotpSecret();
   assert.equal(auth.totpSkew(s, auth.totpNow(s)), null);
   assert.equal(auth.totpSkew(s, auth.totpNow(s, Date.now() + 11 * 60e3)), null);
@@ -97,6 +101,7 @@ test('등록(새 링크) 중 시계가 4분 빠름 → 시계 안내 · 아무 �
     const reset = decodeURIComponent(inv.j.path.split('reset=')[1]);
     const begin = await call('POST', '/api/auth/setup-begin', 'tunnel', { reset });
     const sec = begin.j.secret;
+    await settle();
     const fast = await call('POST', '/api/auth/setup', 'tunnel', { reset, nonce: begin.j.nonce, password: 'kim long password', code: auth.totpNow(sec, Date.now() + 4 * 60e3) });
     assert.equal(fast.code, 400); assert.match(fast.j.message, /약 4분 빨라요/);
     const junk = await call('POST', '/api/auth/setup', 'tunnel', { reset, nonce: begin.j.nonce, password: 'kim long password', code: '000000' === auth.totpNow(sec) ? '111111' : '000000' });

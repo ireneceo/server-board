@@ -39,7 +39,7 @@ function makeSandbox({ lang = 'ko', config = {}, projects } = {}) {
   fs.writeFileSync(path.join(root, 'tools', 'browse', 'node_modules', 'playwright-core', 'package.json'), '{}');
   fs.mkdirSync(path.join(home, '.cache', 'ms-playwright', 'chromium-0'), { recursive: true });
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [path.join(root, 'proj')]: { hasTrustDialogAccepted: true } } }));
-  const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
+  const cleanup = () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });   // 뒤에서 돌던 일이 지우는 중에 파일을 만들면 ENOTEMPTY — 다시 지움
   process.once('exit', () => { try { cleanup(); } catch (_) {} });   // 시험 파일이 cleanup 을 안 불러도 /tmp/board-test-* 가 남지 않게
   return { root, dir, home, bin, cleanup };
 }

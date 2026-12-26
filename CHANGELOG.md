@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.96] - 2026-12-26
+
+- **Updates are less likely to fail because of a test that breaks by chance** — the update runs the new release's tests before switching, and three of them could fail for reasons unrelated to the release: the authenticator-clock test when it ran across a 30-second code boundary, the clean-up of the temporary test folder when something was still writing to it, and a session-start test when an item queued by the previous test was still starting. The first now waits for the next code window, the second retries, the third keeps those items from starting. Nothing else changes on an installed board.
+- **Source server only: «unreleased changes» now counts exactly the files that ship** — a change to a tool that is not part of the public release was counted (and queued an empty release), while about twenty board files that do ship were not counted.
+
 ## [0.6.95] - 2026-12-25
 
 - **A verification session waiting its turn with your answer no longer looks stopped** — after you answered a batch-verification session's question while another session of the same project was running, the project card and the deploy button said «⚠ Verification session stopped», although your answer was simply waiting in the queue. They now say «🧪 Answered — verification waiting its turn», with nothing for you to do. When a stopped session is woken and when a booked deploy opens have not changed.
