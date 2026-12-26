@@ -94,6 +94,9 @@ test('API: 방 하나 테스트 — 중간 컨펌자 맡은 솔루션 200 · 다
   });
   const clearQ = () => { const s = board.loadState(); s.queue = []; s.browseJobs = {}; board.saveState(s); };
   try {
+    { const s = board.loadState(); s.completed[SID(2)].name = '🤖 AI 자동 테스트 1개'; board.saveState(s); }
+    { const x = await call('rev', '/api/browse-check', { sessionId: SID(2) }); assert.equal(x[0], 400, JSON.stringify(x[1])); assert.equal(board.loadState().queue.length, 0); }
+    { const s = board.loadState(); s.completed[SID(2)].name = 'n2'; board.saveState(s); }
     let r = await call('rev', '/api/browse-check', { sessionId: SID(1) });
     assert.equal(r[0], 200, JSON.stringify(r[1]));
     clearQ();

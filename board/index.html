@@ -379,6 +379,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .going-box { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--going-bg); border: 1px solid var(--going-line); color: var(--text); }
   .going-box ul { margin: 6px 0 0; }
   .going-box .more { overflow-wrap: anywhere; }
+  .going-box .going-wait { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
   /* 진행 중·나중에 할 일 = 빨간 칸 밖, 같은 모양으로 아래에 */
   .todo-side { margin: -6px 0 18px; }
   .todo-side:empty { display: none; }
@@ -1568,7 +1569,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   <section class="panel help" id="help" hidden>
     <!--ko--><div class="panel-h"><h2>이 화면 쓰는 법</h2><button type="button" class="panel-x" data-close="help" aria-label="닫기">✕ 닫기</button></div>
     <ol>
-      <li><b>맨 위 칸만 보면 됩니다.</b> 빨간 «답할 것» 칸만 늘 펼쳐져 있어요. 노란 «▶ 진행 중»(맨 위 · 보기만 하는 칸)·파란 «직접 할 일»·초록 «조건 대기» 는 처음엔 접혀 있고 제목 줄을 누르면 따로 펼쳐져요(이 기기에서 기억). 초록이면 답할 것이 없고, 빨강이면 답이 필요한 방이 있습니다. 그 아래 파란 «__OWNER__ 님이 직접 할 일» 칸은 명령 실행·외부 설정처럼 __OWNER__ 님 손이 필요한 일입니다(방은 기다리지 않고 일함). 카드마다 굵은 «👉 __OWNER__ 님이 할 일» 한 줄과 순서가 있어요 — 하고 나서 «✓ 다 했어요»(해 봤는데 안 되면 «✗ 안 됐어요» + 어디서 막혔는지). 실기기로 보는 «확인» 카드는 «✓ 좋아요 / ✗ 문제 있어요» 로 답하고, 문제면 어디서 어떻게인지 적으면 그 방이 고쳐 다시 올립니다. 하기 전에 모르는 것·못 하는 사정은 «💬 하기 전에 묻기·말하기»(보내면 카드는 잠시 내려가고 그 방이 다시 판단해 — 고친 카드로 다시 보이거나, 필요 없으면 빠지거나, 그대로 돌아오며 방 답이 붙음). «나중에» 칸은 없습니다 — 방이 🕓 로 멈추면 상황판이 바로 다음 차례(대기열)에 넣어, 같은 솔루션 일하는 방이 끝나면 이어서 합니다(«▶ 진행 중» 의 «⏭ 다음 차례»). 초록 «⏳ 조건이 되면 저절로 시작» 칸에는 지금 시작해도 할 수 없는 것(Fable 한도·아직 안 된 운영 배포)만 있고, 조건이 되면 저절로 차례에 들어갑니다 — __OWNER__ 님 할 일이 아닙니다.</li>
+      <li><b>맨 위 칸만 보면 됩니다.</b> 빨간 «답할 것» 칸만 늘 펼쳐져 있어요. 노란 «▶ 진행 중 · 차례 기다림»(맨 위 · 보기만 하는 칸 — 앞은 지금 일하는 방, 뒤는 같은 솔루션 앞 방이 끝나면 저절로 이어 할 방)·파란 «직접 할 일»·초록 «조건 대기» 는 처음엔 접혀 있고 제목 줄을 누르면 따로 펼쳐져요(이 기기에서 기억). 초록이면 답할 것이 없고, 빨강이면 답이 필요한 방이 있습니다. 그 아래 파란 «__OWNER__ 님이 직접 할 일» 칸은 명령 실행·외부 설정처럼 __OWNER__ 님 손이 필요한 일입니다(방은 기다리지 않고 일함). 카드마다 굵은 «👉 __OWNER__ 님이 할 일» 한 줄과 순서가 있어요 — 하고 나서 «✓ 다 했어요»(해 봤는데 안 되면 «✗ 안 됐어요» + 어디서 막혔는지). 실기기로 보는 «확인» 카드는 «✓ 좋아요 / ✗ 문제 있어요» 로 답하고, 문제면 어디서 어떻게인지 적으면 그 방이 고쳐 다시 올립니다. 하기 전에 모르는 것·못 하는 사정은 «💬 하기 전에 묻기·말하기»(보내면 카드는 잠시 내려가고 그 방이 다시 판단해 — 고친 카드로 다시 보이거나, 필요 없으면 빠지거나, 그대로 돌아오며 방 답이 붙음). «나중에» 칸은 없습니다 — 방이 🕓 로 멈추면 상황판이 바로 다음 차례(대기열)에 넣어, 같은 솔루션 일하는 방이 끝나면 이어서 합니다(«▶ 진행 중» 칸 아래쪽 «차례 기다림» 의 «덜 끝남 · 저절로 다시 시작해요»). 초록 «⏳ 조건이 되면 저절로 시작» 칸에는 지금 시작해도 할 수 없는 것(Fable 한도·아직 안 된 운영 배포)만 있고, 조건이 되면 저절로 차례에 들어갑니다 — __OWNER__ 님 할 일이 아닙니다.</li>
       <li>방 이름을 누르면 <b>맡긴 일</b>과 <b>마지막 보고</b>가 펼쳐집니다.</li>
       <li><b>일 찾기:</b> «새 일 시키기» 바로 아래 칸에 낱말을 적으면 그 솔루션의 진행 중·대기·끝난 일(완료 목록 포함)을 시킨 글 원문·이름·보고 글에서 찾습니다. 시킨 글은 방을 완료하거나 지워도 남고, 펼치면 <b>«시킨 글 (원문)»</b> 으로 보입니다 — 대기열에서 뺀 글도 찾아집니다. 낱말 여러 개 = 모두 들어간 것만 · 전체/진행 중/대기/끝남 으로 좁히기 · 누르면 아래로 내려가지 않고 <b>그 자리에서 펼쳐집니다</b> — 방은 마지막 보고와 «이 방에 더 할 말» 칸(같은 방으로 · 일하는 중이면 차례 끝나고 전달 · 대화 전체는 «방 전체 보기 ↓»), 대기 일은 맡긴 글 전체와 «＋ 말 덧붙이기» 칸, 끝난 일은 보고 글·확인할 곳.</li>
       <li><b>대기 중인 일에 말 덧붙이기:</b> 아직 시작 안 한 일에 더 할 말이 생기면 새 일을 넣지 말고 그 일 아래 <b>«＋ 말 덧붙이기»</b>. 맡긴 글 끝에 붙어 시작할 때 같이 전달됩니다(«＋ 덧붙인 말 N개» 표시). 선검사가 «필요 없는 것 같음» 으로 세워 둔 일은 덧붙인 말로 다시 검사합니다. 배포·개발완료 먼저·저장하고 멈춘 방은 상황판이 글을 만들어 덧붙일 수 없어요 — 시작한 뒤 그 방에.</li>
@@ -1604,7 +1605,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         <br>· <b>__OWNER__ 님이 중지</b>(«■ 중지») · <b>자동 점검이 세움</b> — 저절로 안 깨움 → 👉 «▶ 재개»/«✕ 삭제». 점검·배포 방이면 다음 같은 점검이 끝날 때 저절로 정리.
         <br>· <b>허락 창에서 멈춤 · 비켜 세움</b> — 같은 일을 다른 방·터미널에서 끝내면 저절로 완료 목록으로.
         <br>· <b>일시정지로 멈춤</b> — 일시정지가 풀리면 저절로 이어서.
-        <br>· <b>🕓 로 멈춘 방</b>(«조건 대기» 칸): <b>운영 배포 기다림</b> = 배포되면 저절로 · <b>MM-DD 까지 기다림</b> = 방이 🕓 보고에 그 날짜를 적은 것(상황판이 정한 게 아님) — 그날 저절로 다시 확인(그 전엔 안 깨움) · 미룰 까닭이 없으면 «▶ 지금 하기» · <b>__OWNER__ 님 행동 기다림</b> = 적힌 일을 하면 이어서 · <b>조건 기다림·다른 일 끝나길 기다림</b> = 6시간마다 저절로 다시 확인. 차례에 들어가면 «⏭ 다음 차례» 로 바뀝니다.
+        <br>· <b>🕓 로 멈춘 방</b>(«조건 대기» 칸): <b>운영 배포 기다림</b> = 배포되면 저절로 · <b>MM-DD 까지 기다림</b> = 방이 🕓 보고에 그 날짜를 적은 것(상황판이 정한 게 아님) — 그날 저절로 다시 확인(그 전엔 안 깨움) · 미룰 까닭이 없으면 «▶ 지금 하기» · <b>__OWNER__ 님 행동 기다림</b> = 적힌 일을 하면 이어서 · <b>조건 기다림·다른 일 끝나길 기다림</b> = 6시간마다 저절로 다시 확인. 다시 시작할 순서가 정해지면 «덜 끝남 · 저절로 다시 시작해요» 로 바뀝니다.
         <br>대화가 너무 길어 멈춘 방은 같은 솔루션 새 방으로 넘겨 이어서 합니다(앞 방은 완료 목록으로).</li>
       <li>이 화면을 닫아도 작업방은 서버에서 계속 일합니다.</li>
       <li><b>인증 앱 숫자가 계속 안 맞는 사람(예비 코드도 없음):</b> 로그인 화면이 순서를 알려 줘요 — 휴대폰 날짜·시간 <b>«자동»</b> · 앱에서 이 서버 이름(«Server Board · 서버 이름») 줄 숫자인지 · 예비 코드. 팀원이면 «⚙ 팀·권한» 그 줄 ④ 에 «인증 앱 숫자 N번 틀림» 과, 시계 탓이면 «휴대폰 시계가 약 N분 빨라요/느려요» 가 보여요(로그인 화면에는 안 나옴) — 그 사람에게 «자동» 을 켜라고 하면 끝. 셋 다 안 되면 — <b>팀원</b>: «⚙ 팀·권한» 그 사람 줄 ③ <b>«새 안내문 만들기»</b> → 링크를 열면 비밀번호·인증 앱을 처음부터 다시 등록(예비 코드 필요 없음 · 앱의 옛 줄은 지우게) <b>최종 컨펌자 본인</b>: 서버 터미널(사람이 친 창)에서 <code>dev recover</code> → 10분짜리 링크로 다시 정함(그동안 모두 로그인 막힘).</li>
@@ -1612,7 +1613,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     <div class="panel-end"><button type="button" class="panel-x" data-close="help" aria-label="닫기">✕ 닫기</button></div><!--/ko-->
     <!--en--><div class="panel-h"><h2>How to use this board</h2><button type="button" class="panel-x" data-close="help" aria-label="Close">✕ Close</button></div>
     <ol>
-      <li><b>Just watch the top box.</b> Only the red «to answer» box is always open. The yellow «▶ In progress» line (top · view only), the blue «for you to do» and green «waiting» boxes start collapsed — click a heading to open it (remembered on this device). Green means nothing to answer; red means a session needs an answer. The blue «For __OWNER__ to do» box below holds hands-on tasks only you can do (run a command, change an outside setting) — sessions keep working meanwhile. Each card shows a bold «👉 What you need to do» line and the steps — press «✓ Done» when finished, or «💬 Ask before doing it» for a question first (the card steps aside while the session re-judges — it comes back updated, goes away if no longer needed, or returns as it was with the reply). The green «Later» list is work waiting for the right time.</li>
+      <li><b>Just watch the top box.</b> Only the red «to answer» box is always open. The yellow «▶ In progress · waiting their turn» line (top · view only — sessions working now, then sessions that continue by themselves when their turn comes), the blue «for you to do» and green «waiting» boxes start collapsed — click a heading to open it (remembered on this device). Green means nothing to answer; red means a session needs an answer. The blue «For __OWNER__ to do» box below holds hands-on tasks only you can do (run a command, change an outside setting) — sessions keep working meanwhile. Each card shows a bold «👉 What you need to do» line and the steps — press «✓ Done» when finished, or «💬 Ask before doing it» for a question first (the card steps aside while the session re-judges — it comes back updated, goes away if no longer needed, or returns as it was with the reply). The green «Later» list is work waiting for the right time.</li>
       <li>Click a session name to expand <b>its task</b> and <b>last report</b>.</li>
       <li><b>Find work:</b> type in the box right under «New task» to search that project's in-progress, queued and done work (incl. the done list) by your original request, name and report. Requests are kept after a session is confirmed or deleted and show as <b>«Original request»</b> when expanded — tasks removed from the queue are found too. Several words = must contain all · narrow with All/In progress/Queued/Done · click to open the session, or to read a done task's report and links.</li>
       <li><b>Plan it and build step by step (📐):</b> write the big task in «New task» (a design doc attachment works too) and press <b>«📐 Plan it and build step by step»</b> → ① a planning session reads the text as the design and only writes steps (no code; with no text the first md/txt/pdf attachment is the design) → ② approve once on the top card → ③ each step runs in a new session. To pick a session's design, a project doc or a file use «Other design source ▾». The board judges steps from the report, commits and changed-file scope only, and stops only at confirm points, failures (after one fix) and questions. Deploys are held while code is half-done. Sessions per day are capped (default 4). Progress shows in 📊 Progress, which also groups tasks of the same context automatically (from 2 tasks · closes when all are marked done · you mark them done yourself).</li>
@@ -1645,7 +1646,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         <br>· <b>Stopped by you</b> («■ Stop») · <b>Stopped by the session check</b> — not woken by itself → 👉 «▶ Resume» / «✕ Delete». Check/deploy sessions are tidied once the next one finishes.
         <br>· <b>Set aside at a permission prompt</b> — moves to the done list once the same task finishes in another session or terminal.
         <br>· <b>Paused</b> — continues when the pause lifts.
-        <br>· <b>Sessions that stopped with 🕓</b> («Waiting» box): <b>Waiting for deploy</b> = by itself after the deploy · <b>Waiting until MM-DD</b> = re-checked that day (not woken before) · <b>Waiting for you</b> = continues once you do what it says · <b>Waiting for a condition / other work</b> = re-checked every 6 h. Once queued they show as «⏭ Next».
+        <br>· <b>Sessions that stopped with 🕓</b> («Waiting» box): <b>Waiting for deploy</b> = by itself after the deploy · <b>Waiting until MM-DD</b> = re-checked that day (not woken before) · <b>Waiting for you</b> = continues once you do what it says · <b>Waiting for a condition / other work</b> = re-checked every 6 h. Once queued they show as «Unfinished · restarts by itself».
         <br>A session whose conversation grew too long is handed over to a new session in the same project (the old one moves to the done list).</li>
       <li>Closing this page does not stop anything — sessions keep working on the server.</li>
       <li><b>Someone's authenticator code keeps failing (and no backup codes):</b> the sign-in screen lists the checks — <b>automatic</b> date &amp; time · the «Server Board · server name» entry · a backup code. For members, «⚙ Team» row ④ shows «code wrong N times» and, if the clock is the cause, «their phone clock is about N min fast/slow» (never on the sign-in screen) — tell them to turn on automatic time. If nothing works — <b>team member</b>: «⚙ Team» their row ③ <b>«Make new invitation»</b> → the link registers password and app from scratch (no backup code needed · delete the old app entry) <b>The main final approver</b>: run <code>dev recover</code> in a server terminal typed by a person → a 10-minute link to set them again (sign-in is closed for everyone meanwhile).</li>
@@ -4249,6 +4250,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     // 보낸 답이 차례를 기다림 — 새 방이 아니라 이 방의 다음 말
     if (r.pendingReply) {
       var pr = el('span', 'rhint', r.pendingReply.note && r.pendingReply.self ? K('↩ 남긴 말 — 이 방 차례가 끝나면 바로 전달(하던 일은 계속)', '↩ Note — delivered as soon as this turn ends (work continues)')
+        : r.pendingReply.turnKind ? (r.pendingReply.holder && !r.pendingReply.priority ? K('▶ «' + r.pendingReply.holder + '» 끝나면 저절로 다시 시작 (할 것 없음)', '▶ Restarts by itself after «' + r.pendingReply.holder + '» finishes (nothing to do)') : K('▶ 저절로 다시 시작 (할 것 없음)', '▶ Restarts by itself (nothing to do)'))
         : r.pendingReply.priority ? K('↩ 보낸 답 — ⚡ 우선 진행이라 곧 바로 이어서 함', '↩ Reply sent — ⚡ run first, continues right away')
         : EN ? (r.pendingReply.note ? '↩ Note — ' : '↩ Reply sent — ') + (r.pendingReply.holder ? 'continues after «' + r.pendingReply.holder + '» finishes' : 'continues shortly')
         : (r.pendingReply.note ? '↩ 남긴 말 — ' : '↩ 보낸 답 — ') + (r.pendingReply.holder ? '«' + r.pendingReply.holder + '» 끝나면 ' : '곧 ') + '이어서 함');
@@ -4345,7 +4347,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r.pendingReply) {
       var pb = el('div', 'note');
       pb.style.cssText = 'white-space:pre-wrap;margin-top:8px;border-radius:8px;border:1px solid var(--link);';
-      pb.textContent = (r.pendingReply.note ? K('↩ 남긴 말 (', '↩ Note (') + fmt(Date.parse(r.pendingReply.at)) + ')' + (r.pendingReply.self ? K(' — 이 방 차례가 끝나면 바로 전달합니다. 더 보내면 같이 묶여요', ' — delivered as soon as this turn ends. More messages are bundled with it') : '') : K('↩ 보낸 답 (', '↩ Reply sent (') + fmt(Date.parse(r.pendingReply.at)) + ')') + '\n' + r.pendingReply.text + (r.pendingReply.error ? K('\n\n이어서 시작 못 함: ', '\n\nCould not resume: ') + r.pendingReply.error : '');
+      pb.textContent = (r.pendingReply.note ? K('↩ 남긴 말 (', '↩ Note (') + fmt(Date.parse(r.pendingReply.at)) + ')' + (r.pendingReply.self ? K(' — 이 방 차례가 끝나면 바로 전달합니다. 더 보내면 같이 묶여요', ' — delivered as soon as this turn ends. More messages are bundled with it') : '') : (r.pendingReply.turnKind ? K('▶ 다시 시작할 때 상황판이 이 방에 전할 말 (', '▶ What the board will tell this session when it restarts (') : K('↩ 보낸 답 (', '↩ Reply sent (')) + fmt(Date.parse(r.pendingReply.at)) + ')') + '\n' + r.pendingReply.text + (r.pendingReply.error ? K('\n\n이어서 시작 못 함: ', '\n\nCould not resume: ') + r.pendingReply.error : '');
       var pbar = el('div', 'row'); pbar.style.cssText = 'margin-top:8px;gap:6px;justify-content:flex-start;';
       var prun = el('button', 'btn', r.pendingReply.self ? K('지금 멈추고 전달', 'Pause and deliver now') : K('지금 바로 이어서', 'Continue right now')); prun.style.cssText = 'font-size:12px;padding:4px 10px;';
       prun.addEventListener('click', function (ev) {
@@ -4354,8 +4356,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (r.pendingReply.holder && !window.confirm(EN ? '«' + r.pendingReply.holder + '» is working in the same folder. If both edit the same files they can overwrite each other. Continue this session now anyway?' : '«' + r.pendingReply.holder + '» 방이 같은 폴더에서 일하는 중입니다. 둘이 같은 파일을 고치면 서로 덮어쓸 수 있습니다. 그래도 이 방을 지금 이어서 할까요?')) return;
         act('/api/rooms', { qid: r.pendingReply.qid }, prun);
       });
-      var pdel = el('button', 'btn', r.pendingReply.note ? K('남긴 말 취소', 'Cancel note') : K('보낸 답 취소', 'Cancel reply')); pdel.style.cssText = 'font-size:12px;padding:4px 10px;';
-      pdel.addEventListener('click', function (ev) { ev.stopPropagation(); if (window.confirm((r.pendingReply.note ? K('남긴 말을 취소할까요? 이 방에 전달하지 않습니다.', 'Cancel the note? It will not be delivered.') : K('보낸 답을 취소할까요? 이 방은 이어서 하지 않습니다.', 'Cancel the reply? The session will not continue.')))) act('/api/queue/' + r.pendingReply.qid + '/delete', {}, pdel); });
+      var pdel = el('button', 'btn', r.pendingReply.note ? K('남긴 말 취소', 'Cancel note') : r.pendingReply.turnKind ? K('다시 시작 취소', 'Cancel restart') : K('보낸 답 취소', 'Cancel reply')); pdel.style.cssText = 'font-size:12px;padding:4px 10px;';
+      pdel.addEventListener('click', function (ev) { ev.stopPropagation(); if (window.confirm((r.pendingReply.note ? K('남긴 말을 취소할까요? 이 방에 전달하지 않습니다.', 'Cancel the note? It will not be delivered.') : r.pendingReply.turnKind ? K('다시 시작을 취소할까요? 이번에는 이 방을 이어서 시키지 않습니다.', 'Cancel the restart? The session will not continue this time.') : K('보낸 답을 취소할까요? 이 방은 이어서 하지 않습니다.', 'Cancel the reply? The session will not continue.')))) act('/api/queue/' + r.pendingReply.qid + '/delete', {}, pdel); });
       pbar.appendChild(prun); pbar.appendChild(pdel); pb.appendChild(pbar);
       d.appendChild(pb);
     }
@@ -4942,9 +4944,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (st.resolve && !st.deferred && !st.limit) return { warn: !st.resolve.auto, text: (st.resolve.auto ? K('↳ 저절로 풀림: ', '↳ Resolves by itself: ') : K('👉 __OWNER__ 님: ', '👉 You: ')) + st.resolve.text };
     if (st.deferred) return { text: K('👉 __OWNER__ 님이 «나중에» 로 내린 질문 — 답할 때가 되면 «↩ 지금 볼 것으로» 또는 방에 답하기', '👉 You moved this question to later — when ready, «↩ Back to needs-you» or reply in the session') };
     if (st.limit) return { text: K('저절로 이어서 함 — Claude 사용 한도가 풀리면 상황판이 같은 대화로 깨워요(할 것 없음)', 'Continues by itself — the board wakes it when the Claude usage limit resets (nothing to do)') };
-    if (st.wait === 'deploy') return { text: K('저절로 시작 — 이 솔루션 운영 배포(상황판 «배포» 버튼·정기 점검)가 되면 상황판이 다음 차례에 넣어요. 급하면 «▶ 지금 하기».', 'Starts by itself — once this project is deployed to production (Deploy button / scheduled check) the board queues it next. «▶ Do it now» if urgent.') };
+    if (st.wait === 'deploy') return { text: K('저절로 시작 — 이 솔루션 운영 배포(상황판 «배포» 버튼·정기 점검)가 되면 상황판이 저절로 깨워 이어서 해요. 급하면 «▶ 지금 하기».', 'Starts by itself — once this project is deployed to production (Deploy button / scheduled check) the board queues it next. «▶ Do it now» if urgent.') };
     // 여기 남은 그 밖의 방 = 차례에 넣어 이어 봤는데 같은 조건으로 다시 멈춘 것(한 보고에 한 번 · 하루 3번까지)
-    return { warn: true, text: K('다음 차례로 이어 봤지만 조건이 아직이라 다시 멈췄어요 — 방이 새로 보고하거나 운영 배포가 되면 다시 넣어요. 조건이 됐으면 «▶ 지금 하기».', 'It was continued as «next» but stopped again because the condition is not met — it is queued again on a new report or production deploy. «▶ Do it now» if the condition is met.') };
+    return { warn: true, text: K('다시 시작해 봤지만 조건이 아직이라 또 멈췄어요 — 방이 새로 보고하거나 운영 배포가 되면 다시 넣어요. 조건이 됐으면 «▶ 지금 하기».', 'It was restarted but stopped again because the condition is not met — it is queued again on a new report or production deploy. «▶ Do it now» if the condition is met.') };
   }
   function cardShell(o) {
     var it = el('div', 'ask');
@@ -5713,6 +5715,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         wrap.appendChild(it); return;
       }
       if (a.deployBook) {   // 배포 예약 안내 — 답할 것이 없음: 확인(예약 그대로) · 그만두기
+        if (a.deployBook === 'note' && a.recommend) { var bkR = el('div', 'note', '👉 ' + a.recommend); bkR.style.cssText = 'margin-top:8px;font-weight:700;white-space:pre-wrap;'; it.appendChild(bkR); }
         var bk1 = el('button', 'btn', a.deployBook === 'on' ? K('✓ 확인 — 예약 그대로', '✓ OK — keep it booked') : K('✓ 확인함', '✓ OK'));
         bk1.addEventListener('click', function () { act('/api/asks/' + a.aid + '/delete', {}, bk1); });
         bar.appendChild(bk1);
@@ -7084,6 +7087,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return b;
   }
   var foldAnchor = null;
+  // 맨 위 노란 칸 — run: 지금 일하는 방(멈춘 듯한 방 포함) · wait: 일하지 않고 답·다시 시작이 차례를 기다리는 방. 한 방은 한쪽에만
+  function goingSplit(rooms) {
+    var run = [], wait = [];
+    rooms.forEach(function (r) { if (r.status.code === 'working' || r.status.code === 'stuck') run.push(r); else if (r.pendingReply) wait.push(r); });
+    return { run: run, wait: wait };
+  }
   var showDone = false;
   function renderDone(data) {
     var wLive = document.getElementById('donewrap'), w = wLive.cloneNode(false);
@@ -8521,44 +8530,55 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     //
     var goingLive = document.getElementById('goingtop'), goingTop = goingLive.cloneNode(false);
-    var going = rooms.filter(function (r) { return r.pendingReply || r.status.code === 'working' || r.status.code === 'stuck'; });
-    if (going.length) {
-      var gb = el('div', 'going-box'); gb.setAttribute('data-v', vsig(going));
-      var gCnt = {}; going.forEach(function (r) { var n = (data.projects.find(function (p) { return p.key === r.project; }) || {}).name || K('기타', 'Other'); gCnt[n] = (gCnt[n] || 0) + 1; });
-      gb.appendChild(foldHead('going', EN ? 'In progress: ' + going.length : '진행 중 ' + going.length + '개', '',
-        Object.keys(gCnt).map(function (n) { return n + ' ' + gCnt[n]; }).join(' · ') + K(' · 보기만 하는 칸(할 것 없음)', ' · view only (nothing to do)')));
-      var gu = el('ul');
-      going.forEach(function (r) {
-        var pj = (data.projects.find(function (p) { return p.key === r.project; }) || {}).name || K('기타', 'Other');
-        var what = r.pendingReply && r.status.code === 'off'
-          ? (r.pendingReply.turnKind === 'next' ? r.status.label : r.pendingReply.note ? K('↩ 남긴 말', '↩ Note') : K('↩ 보낸 답', '↩ Reply sent')) + ' — ' + (r.status.hint || K('곧 이어서 함', 'continues shortly'))
-          : r.status.label + (r.pendingReply ? K(' · ↩ 남긴 말 있음', ' · ↩ note waiting') : '') + (r.doing && r.doing.text ? ' — ' + r.doing.text : '');
-        var li = el('li');
-        var a = el('button', 'more', pj + ' · ' + r.name + ' — ' + what + K('  → 열기', '  → open'));
+    var gs = goingSplit(rooms), going = gs.run;
+    if (gs.run.length || gs.wait.length) {
+      var gb = el('div', 'going-box'); gb.setAttribute('data-v', vsig([gs.run, gs.wait]));
+      var pjName = function (r) { return (data.projects.find(function (p) { return p.key === r.project; }) || {}).name || K('기타', 'Other'); };
+      var gCnt = {}; gs.run.forEach(function (r) { var n = pjName(r); gCnt[n] = (gCnt[n] || 0) + 1; });
+      gb.appendChild(foldHead('going', (EN ? 'In progress: ' + gs.run.length : '진행 중 ' + gs.run.length + '개') + (gs.wait.length ? (EN ? ' · waiting their turn: ' + gs.wait.length : ' · 차례 기다림 ' + gs.wait.length + '개') : ''), '',
+        Object.keys(gCnt).map(function (n) { return n + ' ' + gCnt[n]; }).concat(K('보기만 하는 칸(할 것 없음)', 'view only (nothing to do)')).join(' · ')));
+      var goingLi = function (r, text) {
+        var li = el('li'), a = el('button', 'more', text + K('  → 열기', '  → open'));
         a.style.cssText = 'color:inherit;text-decoration:underline;text-align:left;font-size:14px;';
         a.addEventListener('click', function () { openRoom(r); });
-        li.appendChild(a); gu.appendChild(li);
-      });
-      if (!folded('going')) gb.appendChild(gu);
+        li.appendChild(a); return li;
+      };
+      if (!folded('going')) {
+        if (gs.run.length) {
+          var gu = el('ul');
+          gs.run.forEach(function (r) {
+            gu.appendChild(goingLi(r, pjName(r) + ' · ' + r.name + ' — ' + r.status.label + (r.pendingReply ? K(' · ↩ 남긴 말 있음', ' · ↩ note waiting') : '') + (r.doing && r.doing.text ? ' — ' + r.doing.text : '')));
+          });
+          gb.appendChild(gu);
+        }
+        if (gs.wait.length) {
+          gb.appendChild(el('div', 'going-wait', EN ? 'Waiting their turn: ' + gs.wait.length + ' — not working now. One session per project at a time; each continues by itself' : '차례 기다림 ' + gs.wait.length + '개 — 지금 일하는 중 아님. 솔루션마다 한 번에 한 방씩, 저절로 이어서 해요'));
+          var gw = el('ul');
+          gs.wait.forEach(function (r) {
+            var q = r.pendingReply, off = r.status.code === 'off';
+            gw.appendChild(goingLi(r, pjName(r) + ' · ' + r.name + ' — ' + (q.turnKind && off ? r.status.label : q.note ? K('↩ 남긴 말', '↩ Note') : q.turnKind ? K('저절로 다시 시작해요', 'Restarts by itself') : K('↩ 보낸 답', '↩ Reply sent')) + ' — ' + (off && r.status.hint || K('곧 이어서 함', 'continues shortly'))));
+          });
+          gb.appendChild(gw);
+        }
+      }
       goingTop.appendChild(gb);
     }
     patchInto(goingLive, goingTop);
     var fwAll = data.fableWait || [];
     var fwSid = {}; fwAll.forEach(function (f) { if (f.sessionId) fwSid[f.sessionId] = true; });
-    // 대기열에 올라간 Fable 다시 받기는 «▶ 진행 중» 의 «⏭ 다음 차례» 줄로 — 여기엔 아직 Fable 이 닫혀 기다리는 것만
     var fw = fwAll.filter(function (f) { return f.status === 'waiting'; });
     var later = rooms.filter(function (r) { return r.status.code === 'later' && !r.status.todoWait && !askRoom[r.id] && !fwSid[r.sessionId]; });
     var nLaterMine = laterMine.filter(function (a) { return !a.sent; }).length;
     if (later.length || laterAsks.length || fw.length || laterMine.length) {
       var lb = el('div', 'later-box'); lb.setAttribute('data-v', vsig([later, laterAsks, fw, laterMine, lastData && lastData.browse, lastData && lastData.mac]));
-      // «나중에 할 일» 이란 칸은 없앴다 — 멈춘 일은 다음 차례(대기열)로 들어가 «▶ 진행 중» 에 «⏭ 다음 차례» 로 보이고,
+      // «나중에 할 일» 이란 칸은 없앴다 — 멈춘 일은 다음 차례(대기열)로 들어가 «▶ 진행 중» 에 «저절로 다시 시작해요» 로 보이고,
       //   여기엔 시작할 수 없는 조건(Fable 한도·아직 안 된 운영 배포)이 걸린 것만 남는다. 조건이 되면 상황판이 저절로 차례에 넣는다
       //
       var nLaterAll = later.length + nLaterAsk + fw.length + nLaterMine;
       lb.appendChild(foldHead('later', EN ? 'Waiting for a condition: ' + nLaterAll + ' — start by themselves (not your to-do)' : '조건이 되면 저절로 시작 ' + nLaterAll + '개 (__OWNER__ 님 할 일 아님)'));
       if (!folded('later')) {
-      lb.appendChild(el('div', 'later-sub', K('지금 시작해도 할 수 없는 일만 여기 있어요 — Fable 한도·아직 안 된 운영 배포·적힌 날짜 전·다른 일이나 __OWNER__ 님 행동을 기다림. 카드마다 «↳ 저절로 풀림» 또는 «👉 __OWNER__ 님» 한 줄이 언제 어떻게 풀리는지 알려 줘요. 차례에 들어가면 «▶ 진행 중» 의 «⏭ 다음 차례» 로 옮겨 갑니다.',
-        'Only work that cannot proceed yet is here — Fable limit, a production deploy not done yet, a date not reached, or waiting for other work or for you. Each card has a «↳ Resolves by itself» or «👉 You» line saying how it resolves. Once queued it moves to «⏭ Next» under «▶ In progress».')));
+      lb.appendChild(el('div', 'later-sub', K('지금 시작해도 할 수 없는 일만 여기 있어요 — Fable 한도·아직 안 된 운영 배포·적힌 날짜 전·다른 일이나 __OWNER__ 님 행동을 기다림. 카드마다 «↳ 저절로 풀림» 또는 «👉 __OWNER__ 님» 한 줄이 언제 어떻게 풀리는지 알려 줘요. 다시 시작할 순서가 정해지면 맨 위 노란 칸 «차례 기다림» 으로 옮겨 가 «저절로 다시 시작해요» 로 보입니다.',
+        'Only work that cannot proceed yet is here — Fable limit, a production deploy not done yet, a date not reached, or waiting for other work or for you. Each card has a «↳ Resolves by itself» or «👉 You» line saying how it resolves. Once queued it moves to «waiting their turn» in the yellow box as «restarts by itself».')));
       if (laterMine.length) lb.appendChild(todoList(laterMine, rooms));
       if (fw.length) lb.appendChild(fableList(fw, rooms, data.projects, data.fableProbe));
       if (laterAsks.length) lb.appendChild(askList(laterAsks, rooms));
@@ -8614,12 +8634,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         : freeGb < 2 ? K('남은 ' + freeGb.toFixed(1) + 'GB — 조금 빠듯함', freeGb.toFixed(1) + 'GB left — getting tight')
         : K('남은 ' + freeGb.toFixed(1) + 'GB — 여유 있음', freeGb.toFixed(1) + 'GB left — plenty')));
       stat.appendChild(ms);
-      // 일하는 작업방 옆 같은 줄에 대기 중인 작업방 — 대기열(새 일·⏭ 다음 차례) + 답 받고 순서 기다리는 방(대기열과 겹치면 한 번)
+      // 일하는 작업방 옆 같은 줄에 대기 중인 작업방 — 대기열(새 일·저절로 다시 시작할 방) + 답 받고 순서 기다리는 방(대기열과 겹치면 한 번)
       var qSess = {}; (data.queue || []).forEach(function (x) { if (x.resumeSessionId) qSess[x.resumeSessionId] = 1; });
       var waitingN = (data.queue || []).length + rooms.filter(function (r) { return r.pendingReply && r.status.code !== 'working' && !qSess[r.sessionId]; }).length;
       var ws = el('div', 'st st-pair' + (working >= 3 ? ' warn' : ''));
       // 칸 넷을 바로 격자에 — 이름 줄·숫자 줄이 두 쪽에서 같은 높이로 맞는다(좁은 화면에서 이름이 두 줄로 접혀도)
-      ws.title = K('대기 중 = 시작 차례를 기다리는 일 — 새로 맡긴 일과 «⏭ 다음 차례» 로 이어서 할 방', 'Queued = waiting for their turn — new tasks and sessions to continue as «next»');
+      ws.title = K('대기 중 = 시작 차례를 기다리는 일 — 새로 맡긴 일과 덜 끝나 저절로 다시 시작할 방', 'Queued = waiting for their turn — new tasks and unfinished sessions that restart by themselves');
       ws.appendChild(el('div', 'k', K('일하는 작업방', 'Working sessions')));
       ws.appendChild(el('div', 'k q', K('대기 중', 'Queued')));
       ws.appendChild(el('div', 'v', EN ? String(working) : working + '개'));

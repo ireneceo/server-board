@@ -186,6 +186,8 @@ function tailOf(file, n) {
 }
 /** 실패 원인을 기록에서 읽어 한 줄로 — 맨 위 카드·버튼·고치는 방이 같은 말을 쓰게
  *  retry = 고치지 않고 다시 눌러도 될 만한 것 */
+const LIMIT_HITS = 10;   // 한두 줄은 진짜 실패에 섞일 수 있어 무더기일 때만
+const limitHitsOf = (log) => (String(tailOf(log, 600) || '').match(/\b429\b/g) || []).length;
 function failCause(text, opts) {
   opts = opts || {};
   const t = String(text || '').replace(/\x1b\[[0-9;]*m/g, '');
@@ -205,6 +207,9 @@ function failCause(text, opts) {
   const errs = lines.filter((l) => /\[ERROR\]|^ERROR\b/.test(l) && !harmless(l));
   const errLine = (errs.length ? errs[errs.length - 1] : (lines.find((l) => /✗ .*실패|FATAL/i.test(l) && !harmless(l)) || '')).replace(/^\s*\[ERROR\]\s*/, '').trim().slice(0, 200);
   const mem = /heap out of memory|ENOMEM|Cannot allocate memory|^Killed\b|메모리 (부족|모자)/im.test(t);
+  if (!items.length && (opts.limitHits || 0) >= LIMIT_HITS && /회귀 테스트|배포 전|health-check|게이트|regression test|pre-?deploy/i.test(errLine)) return { kind: 'flaky', retry: true, items: [],
+    title: K('검사가 개발서버 요청 한도(429)를 넘김 — 코드 문제가 아닐 수 있음', 'The check hit the dev server rate limit (429) — may not be a code problem'),
+    hint: K('바로 앞에 같은 검사를 돌려 한도가 찬 거예요. 운영은 그대로예요 — 15분쯤 다른 검사를 안 돌린 뒤 다시 누르세요', 'The same check ran just before and used up the limit. Production is unchanged — press again after about 15 minutes without other checks') };
   const gate = items.length || (!mem && /게이트|\bgate\b|health-check|검사.*실패/i.test(errLine));
   if (gate) {
     const flaky = items.length && items.every((x) => /\b429\b|Too many requests|ECONNRESET|ETIMEDOUT|socket hang up/i.test(x));
@@ -240,7 +245,7 @@ async function finish(proj, c, run, code, sig, timedOut) {
   }
   if (timedOut) run.why = D.K(c.timeoutMin + '분 넘어 멈춤 — 운영이 반쯤 바뀌었을 수 있음', 'stopped after ' + c.timeoutMin + ' min — production may be half-changed');
   run.tail = tailOf(run.log, 25);
-  if (run.result === 'fail' || run.result === 'unknown' || run.result === 'dry-fail') run.cause = failCause(tailOf(run.log, 80), { timedOut });
+  if (run.result === 'fail' || run.result === 'unknown' || run.result === 'dry-fail') run.cause = failCause(tailOf(run.log, 80), { timedOut, limitHits: limitHitsOf(run.log) });
   const st = D.loadState();
   if (run.result === 'ok') {
     st.deployScriptHash = st.deployScriptHash || {}; st.deployScriptHash[proj.key] = scriptsHash(c);
@@ -283,7 +288,7 @@ function recover() {
   }
   const run = Object.assign({}, r, { runId: lk.runId, key: lk.key, result: 'unknown', end: new Date().toISOString(), via: r.via || '?', command: r.command || '?', at: r.at || lk.at,
     why: D.K('상황판이 지켜보지 못한 사이 끝남(재시작 등) — 결과 모름', 'ended while the board was not watching (restart etc.) — result unknown'), tail: tailOf(lk.log, 25), log: lk.log });
-  run.cause = failCause(tailOf(lk.log, 80), {});
+  run.cause = failCause(tailOf(lk.log, 80), { limitHits: limitHitsOf(lk.log) });
   saveRun(lk.key, run);
   D.writeLog({ action: 'deploy-run-recovered-unknown', project: lk.key, runId: lk.runId });
   if (D.onDone && proj) D.onDone(proj, run);
@@ -333,4 +338,4 @@ function summary(proj) {
     last: (st.deployRuns || {})[proj.key] || null, lastDry: (st.deployDry || {})[proj.key] || null,
     holds: Object.values((st.deployHold || {})[proj.key] || {}), scheduledReady: !!((st.deployScriptHash || {})[proj.key]) };
 }
-module.exports = { MEM_WAIT_MS, init, conf, confProblems, check, start, recover, ack, approve, hold, unhold, summary, scriptsHash, readLock, lockAlive, failCause, tailOf, ALLOWED_ARGS, _running: running };
+module.exports = { limitHitsOf, MEM_WAIT_MS, init, conf, confProblems, check, start, recover, ack, approve, hold, unhold, summary, scriptsHash, readLock, lockAlive, failCause, tailOf, ALLOWED_ARGS, _running: running };

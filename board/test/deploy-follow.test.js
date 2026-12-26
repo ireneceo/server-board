@@ -129,9 +129,13 @@ test('따라가기 틱 — 시작 전·일하는 중은 기다림 · ✅ 아님�
   await board.deployUnblockStep(proj, 'demo', { rooms: [fixRoom('✅ 고침')] }, did);
   assert.deepEqual(did, []);
   pd = await queued(); started(pd);
+  await board.deployUnblockStep(proj, 'demo', { rooms: [fixRoom('🕓 진행 중 — 전체 검사가 끝나길 기다림')] }, did);
+  assert.deepEqual(did, []);
+  assert.equal(board.loadState().deployAuto.demo.pending.fixQid, pd.fixQid);
   await board.deployUnblockStep(proj, 'demo', { rooms: [fixRoom('❌ 못 고침')] }, did);
   assert.deepEqual(did, ['demo:follow-notok']);
   assert.ok(Object.values(board.loadState().asks).some((a) => /이어서 배포 안 함/.test(a.title)));
+  assert.equal(Object.values(board.loadState().asks).find((a) => /이어서 배포 안 함/.test(a.title)).deployBook, 'note', '답하기가 아니라 «✓ 확인함» 만');
   // 카드가 빠짐(확인·답하기·모두 처리) — 취소 아님 · «배포 그만두기» 만 취소
   pd = await queued();
   const st = board.loadState(); delete st.asks[pd.aid]; board.saveState(st);

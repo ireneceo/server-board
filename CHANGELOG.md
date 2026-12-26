@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.6.97] - 2026-12-26
+
+- **«In progress» at the top now counts only sessions that are working** — sessions waiting for another session of the same project to finish were included, so the number was much larger than «working sessions» below. The yellow line now reads «In progress: 4 · waiting their turn: 12», and opens as two separate lists.
+- **Clearer words for sessions that continue by themselves** — «To be continued», «⏭ Next — continue where it stopped» and «Limit lifted · waiting to continue» now say what happens: «Unfinished · restarts by itself», «Stopped by the usage limit · restarts by itself», «Fable verdict pending · asks again by itself», «Was paused · restarts by itself». Messages the board itself queued to wake a session are no longer labelled «Reply sent».
+- **An automatic deploy no longer gives up while the fix session is still working** — a fix session that ended its turn with «🕓» (waiting for a check to finish) was treated as failed, so the deploy stopped with «not continued» and had to be pressed again. The board now waits for the final report, within the existing time limit.
+- **Deploy result cards only have «✓ OK»** — they are notices, but answering them queued a session with nothing to do. The recommended next step is still shown on the card.
+- **Deploy checks that failed on the dev server's rate limit say so** — when the log of a failed pre-deploy check is full of 429 responses and names no broken item, the cause is now «hit the dev server rate limit», with advice to retry after about 15 minutes, instead of a code problem.
+- **A session that is itself an AI test can no longer be sent for an AI test.**
+
 ## [0.6.96] - 2026-12-26
 
 - **Updates are less likely to fail because of a test that breaks by chance** — the update runs the new release's tests before switching, and three of them could fail for reasons unrelated to the release: the authenticator-clock test when it ran across a 30-second code boundary, the clean-up of the temporary test folder when something was still writing to it, and a session-start test when an item queued by the previous test was still starting. The first now waits for the next code window, the second retries, the third keeps those items from starting. Nothing else changes on an installed board.

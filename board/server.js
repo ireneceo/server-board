@@ -3913,7 +3913,7 @@ function auditView(st, rooms, projects, asks) {
   return rows.concat(old.sort((a, b) => b.doneAt.localeCompare(a.doneAt)));
 }
 const untilText = (u) => (u.timed ? tzMDHM(u.ms) : tzMDHM(u.ms).slice(0, 5));
-const untilResolve = (w) => ({ auto: true, text: K('방이 마지막 보고(🕓)에 «' + w + '» 를 적어 그때까지 깨우지 않음 — ' + w + ' 에 상황판이 다음 차례로 넣어 확인시킴 · 미룰 까닭이 없으면 «▶ 지금 하기»', 'the session wrote «' + w + '» in its 🕓 report, so it is not woken before then — on ' + w + ' the board queues it to check · «▶ Do it now» if there is no reason to wait') });
+const untilResolve = (w) => ({ auto: true, text: K('방이 마지막 보고(🕓)에 «' + w + '» 를 적어 그때까지 깨우지 않음 — ' + w + ' 에 상황판이 저절로 깨워 확인시킴 · 미룰 까닭이 없으면 «▶ 지금 하기»', 'the session wrote «' + w + '» in its 🕓 report, so it is not woken before then — on ' + w + ' the board queues it to check · «▶ Do it now» if there is no reason to wait') });
 function laterStatus(h, now = Date.now()) {
   const what = String(h || '').replace(/^🕓\s*(나중에|Later)?\s*[—:-]?\s*/i, '').replace(/[*`]/g, '').trim().slice(0, 300);
   const toCard = /^(직접 할 일|owner to-do)/i.test(what);
@@ -3924,7 +3924,7 @@ function laterStatus(h, now = Date.now()) {
     : /방.{0,20}(끝난|끝나면|마치면)|끝난 뒤|끝나면|after .* (finish|done)/i.test(what) ? 'room' : 'other';
   const gone = wait === 'fable' || wait === 'deploy' ? null : droppedCardIn(what);
   if (gone) return { code: 'later', label: K('기다리던 할 일이 빠짐 · 곧 이어서', 'Awaited task was dropped · resuming'), wait: 'card', cardGone: gone,
-    resolve: { auto: true, text: K('기다리던 할 일 카드 «' + gone.title + '» 가 빠짐(' + (gone.reason || '까닭 없음') + ') — __OWNER__ 님이 할 것 없음 · 상황판이 이 방을 다음 차례에 깨워 이어서 하거나 끝내게 함', 'the awaited task «' + gone.title + '» was dropped — nothing for you to do · the board wakes this session next to continue or finish') },
+    resolve: { auto: true, text: K('기다리던 할 일 카드 «' + gone.title + '» 가 빠짐(' + (gone.reason || '까닭 없음') + ') — __OWNER__ 님이 할 것 없음 · 상황판이 이 방을 저절로 깨워 이어서 하거나 끝내게 함', 'the awaited task «' + gone.title + '» was dropped — nothing for you to do · the board wakes this session next to continue or finish') },
     hint: what };
   const until = toCard || wait === 'fable' || wait === 'deploy' ? null : laterUntilAt(what, now);
   const untilMD = until ? untilText(until) : null;
@@ -3932,12 +3932,12 @@ function laterStatus(h, now = Date.now()) {
   const label = wait === 'deploy' ? K('운영 배포 기다림', 'Waiting for deploy') : wait === 'fable' ? K('Fable 대기', 'Waiting for Fable')
     : until ? K(untilMD + ' 까지 기다림', 'Waiting until ' + untilMD)
     : wait === 'owner' ? K('__OWNER__ 님 행동 기다림', 'Waiting for you') : wait === 'room' ? K('다른 일 끝나길 기다림', 'Waiting for other work') : K('조건 기다림', 'Waiting for a condition');
-  const resolve = wait === 'deploy' ? { auto: true, text: K('이 솔루션 운영 배포(«배포» 버튼·정기 점검)가 되면 상황판이 다음 차례로 넣어 이어서 함', 'once this project is deployed to production, the board queues it next') }
+  const resolve = wait === 'deploy' ? { auto: true, text: K('이 솔루션 운영 배포(«배포» 버튼·정기 점검)가 되면 상황판이 저절로 깨워 이어서 함', 'once this project is deployed to production, the board queues it next') }
     : wait === 'fable' ? { auto: true, text: K('Fable 한도가 풀리면 상황판이 그 방을 깨워 다시 받게 함', 'when the Fable limit lifts, the board wakes it to try again') }
     // 날짜는 상황판이 정한 게 아니라 방이 🕓 보고에 적은 것 — 화면이 그걸 말해야 «왜 마음대로 미뤄?» 가 안 나온다
     : until ? untilResolve(untilMD)
     : wait === 'owner' ? { auto: false, text: K('적힌 일을 해 주면(맨 위 «직접 할 일» 카드면 «✓ 다 했어요»·«✓ 좋아요») 그 방이 바로 이어서 함 · 그 사이 상황판이 6시간마다 다시 확인시킴', 'do what it asks (or «✓ Done» on its to-do card) and it continues · meanwhile the board re-checks every 6 h') }
-    : { auto: true, text: K('상황판이 6시간마다(하루 3번까지) 다음 차례로 넣어 조건이 됐는지 확인시킴 · 방이 새로 보고해도 다시 · 조건이 됐으면 «▶ 지금 하기»', 'the board queues it every 6 h (up to 3 a day) to check the condition, and again on a new report · «▶ Do it now» if met') };
+    : { auto: true, text: K('상황판이 6시간마다(하루 3번까지) 저절로 깨워 조건이 됐는지 확인시킴 · 방이 새로 보고해도 다시 · 조건이 됐으면 «▶ 지금 하기»', 'the board queues it every 6 h (up to 3 a day) to check the condition, and again on a new report · «▶ Do it now» if met') };
   return { code: 'later', label, wait, until: until ? dayNum(until.ms) : undefined, untilAt: until ? until.ms : undefined, resolve, hint: what || K('보고 첫 줄 🕓 — 무엇을 기다리는지 적지 않음(열어서 보기)', 'First line 🕓 — what it waits for is not written (open to read)') };
 }
 /**
@@ -4111,8 +4111,8 @@ function progressStatus(tr, alive, now) {
   if (alive && !(tr.lastActivity && now - tr.lastActivity > STUCK_MS)) return { code: 'working', label: K('일하는 중', 'Working'), hint: what };
   const until = laterUntilAt(firstLine(tr.lastReport), now, true);
   if (until) return { code: 'later', wait: 'other', label: K(untilText(until) + ' 까지 기다림', 'Waiting until ' + untilText(until)), until: dayNum(until.ms), untilAt: until.ms, hint: what, resolve: untilResolve(untilText(until)) };
-  return { code: 'later', wait: 'other', label: K('하던 일 이어서 할 차례', 'To be continued'), hint: what,
-    resolve: { auto: true, text: K('«진행 중» 이라 적고 멈춘 방 — 상황판이 다음 차례로 넣어 이어서 하게 함 · 답할 것 없음', 'it stopped while «in progress» — the board queues it next to continue · nothing to answer') } };
+  return { code: 'later', wait: 'other', label: K('덜 끝남 · 저절로 다시 시작해요', 'Unfinished · restarts by itself'), hint: what,
+    resolve: { auto: true, text: K('일을 다 끝내지 못한 채 방이 쉬는 중 — 상황판이 깨워 멈춘 곳부터 이어서 시켜요(같은 솔루션에서 일하는 방이 있으면 그 방이 끝난 뒤) · __OWNER__ 님이 할 것 없음', 'the session went idle before finishing — the board wakes it to continue where it stopped (after any session working in the same project finishes) · nothing for you to do') } };
 }
 function judge0(a, tr, now) {
   //
@@ -5952,10 +5952,10 @@ async function buildBoard0(gen) {
     if (!pq) continue;
     // 보낸 답은 새 일이 아니라 이 방의 다음 말 — 대기열 목록이 아니라 이 방 줄에 보여 준다
     const holder = holdingRooms(rooms, r.project, now).filter((x) => x.sessionId !== r.sessionId).map((x) => x.name)[0];
-    const turnKind = pq.fromLater || pq.fableFid ? 'next' : pq.fromLimit ? 'limit' : null;   // 🕓·Fable 로 멈췄다 다음 차례가 된 방 — 보낸 답이 아님
+    const turnKind = pq.fromLater || pq.fableFid ? 'next' : pq.fromLimit ? 'limit' : pq.fromPark ? 'park' : null;   // 🕓·Fable 로 멈췄다 다음 차례가 된 방 — 보낸 답이 아님
     r.pendingReply = { qid: pq.qid, text: pq.task, at: pq.createdAt, holder: holder || null, error: pq.error || null, note: !!pq.note, self: !!r.turnOpen, priority: !!(pq.priority && !pq.note), turnKind };
     // 살아 있어도 ⏸·❌·🕓 보고를 남기고 쉬는 방이면 같은 표시 — «답 기다림» 빨강·«나중에» 로 남아 이미 차례에 넣은 것을 또 보라고 하지 않게
-    if (!r.alive || (r.idle && (r.status.code === 'waiting' || r.status.code === 'blocked' || r.status.code === 'later' || r.status.limit))) r.status = { code: 'off', label: turnKind === 'limit' ? K('한도 풀림 · 이어서 할 차례 대기', 'Limit lifted · waiting to continue') : turnKind === 'next' ? (pq.fableFid ? K('⏭ 다음 차례 — Fable 판정 다시 받기', '⏭ Next — get the Fable verdict again') : K('⏭ 다음 차례 — 멈춘 곳부터 이어서', '⏭ Next — continue where it stopped')) : K('답 받음 · 순서 대기', 'Answered · in queue'), hint: pq.priority && !pq.note ? K('⚡ 우선 진행 — 다른 방을 기다리지 않고 곧 바로 이어서 함', '⚡ Run first — continues right away without waiting') : holder ? '«' + holder + K('» 끝나면 이어서 함', '» finishes first, then this continues') : (isPaused(st, r.project) && !pq.gate ? K('일시정지 중 — «▶ 작업 다시 시작» 하면 이어서 함', 'Paused — continues after «▶ Restart work»') : K('곧 이어서 함', 'Continues shortly')) };
+    if (!r.alive || (r.idle && (r.status.code === 'waiting' || r.status.code === 'blocked' || r.status.code === 'later' || r.status.limit))) r.status = { code: 'off', label: turnKind === 'park' ? K('멈춰 뒀던 일 · 저절로 다시 시작해요', 'Was paused · restarts by itself') : turnKind === 'limit' ? K('사용 한도로 멈췄던 일 · 저절로 다시 시작해요', 'Stopped by the usage limit · restarts by itself') : turnKind === 'next' ? (pq.fableFid ? K('Fable 판정 남음 · 저절로 다시 받아요', 'Fable verdict pending · asks again by itself') : K('덜 끝남 · 저절로 다시 시작해요', 'Unfinished · restarts by itself')) : K('답 받음 · 순서 대기', 'Answered · in queue'), hint: pq.priority && !pq.note ? K('⚡ 우선 진행 — 다른 방을 기다리지 않고 곧 바로 이어서 함', '⚡ Run first — continues right away without waiting') : holder ? '«' + holder + K('» 끝나면 이어서 함', '» finishes first, then this continues') : (isPaused(st, r.project) && !pq.gate ? K('일시정지 중 — «▶ 작업 다시 시작» 하면 이어서 함', 'Paused — continues after «▶ Restart work»') : K('곧 이어서 함', 'Continues shortly')) };
   }
   // 방 카드 «넣은 사람» — 기록 있는 방만(옛 방은 빈칸 · 추측해 채우지 않음)
   const addedOf = (id) => roomAuthor(st, id);
@@ -10083,6 +10083,7 @@ async function handleAction(req, res, url, who) {
     const c = !r ? Object.values(st.completed || {}).find((x) => (sid0 && x.sessionId === sid0) || (rid && x.id === rid)) : null;
     const src = r ? { id: r.id, sessionId: r.sessionId, name: r.name, project: r.project, report: r.lastReport } : c ? { id: c.id, sessionId: c.sessionId, name: c.name, project: c.project, report: c.report } : null;
     if (!src || !src.sessionId) return send(res, 404, { ok: false, message: K('그 일을 찾지 못했어요', 'Task not found') });
+    if (BROWSE_ROOM_RE.test(src.name || '') || browseRoomIds(st).has(src.id)) return send(res, 400, { ok: false, message: K('이 일은 AI 테스트를 한 방이에요 — 테스트를 또 테스트하지 않아요', 'This session is itself an AI test — it is not tested again') });
     const proj = projects.find((p) => p.key === src.project || (typeof src.project === 'object' && src.project && p.key === src.project.key));
     if (!proj) return send(res, 400, { ok: false, message: K('솔루션을 찾지 못했어요', 'Project not found') });
     if (!browseMay(who, proj.key, src.id)) return send(res, 403, { ok: false, message: who.role === 'reviewer' ? K('맡은 솔루션의 일만 테스트할 수 있어요', 'Only tasks in your projects') : TEAM.memberBrowse ? K('자기가 넣은 일만 테스트할 수 있어요', 'Only tasks you added') : K('팀원 AI 테스트가 꺼져 있어요(설정 «팀»)', 'Member AI tests are off (Team settings)') });
@@ -14767,7 +14768,7 @@ async function doctorTick(force) {
         df.doneAt = new Date(now).toISOString(); df.room = fs1.room;
         const fr = board.rooms.find((x) => x.id === fs1.room);
         for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];
-        doctorAsk(st, null, proj.key, K(proj.name + ' 배포 실패 원인 고침 — «배포» 를 다시 누르면 돼요', proj.name + ' deploy failure fixed — press «Deploy» again'),
+        deployNote(st, proj.key, K(proj.name + ' 배포 실패 원인 고침 — «배포» 를 다시 누르면 돼요', proj.name + ' deploy failure fixed — press «Deploy» again'),
           K('실패 원인: ', 'Cause: ') + (df.cause || (rr.cause && rr.cause.title) || '?') + '\n' + K('고친 방 ', 'Fixed by session ') + fs1.room + ': ' + (fr ? firstLine(fr.lastReport).slice(0, 300) : '') +
           '\n' + K('운영은 아직 그대로예요. 솔루션 카드 «배포» → «지난 배포 결과를 확인했어요 — 다시 배포».', 'Production is still unchanged. Project card «Deploy» → «I checked the last deploy — deploy again».'),
           K('고친 방 보고를 보고 «배포» 를 다시 누르세요', 'Read the fix report, then press «Deploy» again'));
@@ -15118,7 +15119,7 @@ function deployFollowPre(proj, via, o) {
   if (o.prepOk && /나갈 코드 없음|nothing to ship/i.test(firstLine(rep))) {   // 막지 않고 닫음 — 막음을 풀지도 않음 (Fable ⑫)
     delete st.deployAuto[proj.key];
     for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];
-    doctorAsk(st, null, proj.key, K(proj.name + ' 배포: 나갈 코드 없음 — 배포 안 함', proj.name + ' deploy: nothing to ship — not run'),
+    deployNote(st, proj.key, K(proj.name + ' 배포: 나갈 코드 없음 — 배포 안 함', proj.name + ' deploy: nothing to ship — not run'),
       K('준비 방 «' + o.room.name + '»: ', 'Prep session «' + o.room.name + '»: ') + firstLine(rep).slice(0, 300) + K('\n지난 배포 뒤 커밋이 작업기록·문서뿐이라 운영은 그대로 두고 이번 배포를 닫았어요.', '\nOnly logs/docs since the last deploy — production left as is.'),
       K('할 것 없음 — 확인했으면 이 카드를 닫으세요', 'Nothing to do — close this card'));
     saveState(st);
@@ -15265,10 +15266,18 @@ function deployFollowGiveUp(st, proj, pd, why, card) {
   if (pd.aid) delete st.asks[pd.aid];
   if (ch.followAid) { delete st.asks[ch.followAid]; delete ch.followAid; }
   if (pd.fixQid && !(st.qStarted || {})[pd.fixQid]) st.queue = st.queue.filter((q) => q.qid !== pd.fixQid);   // 시작 전이면 고칠 일도 뺌 — 아무도 안 따라가는 일이 남지 않게 (완료 검증 ③)
-  doctorAsk(st, null, proj.key, card ? card.title : K(proj.name + ' 이어서 배포 안 함 — ', proj.name + ' deploy not continued — ') + String(why).slice(0, 80),
+  deployNote(st, proj.key, card ? card.title : K(proj.name + ' 이어서 배포 안 함 — ', proj.name + ' deploy not continued — ') + String(why).slice(0, 80),
     card ? card.question : K('까닭: ', 'Why: ') + why + K('\n운영은 그대로예요. 확인한 뒤 «배포» 를 다시 누르면 준비 방이 다시 확인하고 나가요.', '\nProduction is unchanged. Press «Deploy» again when ready.'),
     card ? card.recommend : K('까닭을 보고 «배포» 를 다시 누르세요', 'Read the reason, then press «Deploy» again'));
   writeLog({ action: 'deploy-follow-giveup', project: proj.key, why: String(why).slice(0, 300) });
+}
+/** 고치는 방이 정말 끝났나 — «🕓 진행 중» 은 검사가 끝나길 기다리며 차례만 마친 것(상황판이 깨워 이어서 함)이라 그만두지 않고 기다린다 · 끝없이는 아님(6시간 창)
+ */
+const fixEnded = (fl) => !/^\s*🕓/.test(String(fl || ''));
+function deployNote(st, key, title, question, recommend) {
+  doctorAsk(st, null, key, title, question, recommend);
+  const a = Object.values(st.asks).find((x) => x.project === key && x.title === title.slice(0, 120));
+  if (a) a.deployBook = 'note';
 }
 /** deployAutoTick 에서 — 막힘 고치는 방을 따라간다 */
 async function deployUnblockStep(proj, key, board, did) {
@@ -15283,6 +15292,7 @@ async function deployUnblockStep(proj, key, board, did) {
   if (!r || (r.alive && r.turnOpen) || (r.status && r.status.code === 'waiting')) return;
   if (!(r.lastReportAt > Date.parse(pd.at))) return;
   const fl = firstLine(r.lastReport);
+  if (!fixEnded(fl)) return;
   if (!fl.startsWith('✅')) { deployFollowGiveUp(st, proj, pd, K('고치는 방이 ✅ 아닌 보고로 끝남: ', 'the fix session did not end ✅: ') + fl.slice(0, 200)); saveState(st); did.push(key + ':follow-notok'); return; }
   if (Date.now() - r.lastReportAt < FOLLOW.settleMs) return;
   if (st.paused.all || (st.paused[key] && st.paused[key].gate !== 'memhold') || st.queue.some((q) => q.project === key && q.gate)) return;
@@ -15737,7 +15747,7 @@ function runnerDone(proj, run) {
   }
   if (autoNo && ch && (proj.deploy || {}).autoRetry === true) writeLog({ action: 'deploy-auto-skip', project: proj.key, runId: run.runId, why: autoNo });
   for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];   // 지난 실패 카드는 이번 것으로 바꿈
-  doctorAsk(st, null, proj.key, proj.name + ' ' + bad + ' — ' + cz.title,
+  deployNote(st, proj.key, proj.name + ' ' + bad + ' — ' + cz.title,
     K('원인: ', 'Cause: ') + cz.title + (cz.items.length > 1 ? '\n' + cz.items.map((x, i) => '  ' + (i + 1) + '. ' + x).join('\n') : cz.items.length ? '\n  ' + cz.items[0] : '') + '\n' + cz.hint +
     '\n\n' + K('운영: ', 'Production: ') + (run.result === 'fail' ? K('그대로이거나 스크립트가 원복함', 'unchanged or restored by the script') : K('반쯤 바뀌었을 수 있음', 'may be half-changed')) +
     '\n' + K('상황판이 ', 'The board ran ') + '`' + run.command + '` ' + K('을 실행했어요(', ' (') + run.via + ' · ' + String(run.at).slice(0, 16).replace('T', ' ') + ' UTC · ' + K('종료 ', 'exit ') + (run.code == null ? '?' : run.code) + ').' + (run.why ? '\n' + run.why : '') +
@@ -15800,7 +15810,7 @@ function deployAutoGiveUp(st, proj, rr, pd, why, fixRoom) {
   const ch = st.deployAuto[proj.key];
   delete ch.pending; if (pd.fixQid) ch.gaveUpFor = pd.fixQid;
   for (const k of Object.keys(st.asks)) if (st.asks[k].project === proj.key && st.asks[k].byDoctor && DEPLOY_BAD_ASK_RE.test(st.asks[k].title || '')) delete st.asks[k];
-  doctorAsk(st, null, proj.key, K(proj.name + ' 자동 다시 배포 안 함 — ', proj.name + ' auto redeploy not done — ') + String(why).slice(0, 80),
+  deployNote(st, proj.key, K(proj.name + ' 자동 다시 배포 안 함 — ', proj.name + ' auto redeploy not done — ') + String(why).slice(0, 80),
     K('까닭: ', 'Why: ') + why + '\n' + K('지난 실패: ', 'Last failure: ') + ((rr.cause && rr.cause.title) || '?') +
     (fixRoom ? '\n' + K('고친 방 ', 'Fix session ') + fixRoom.id + ': ' + firstLine(fixRoom.lastReport).slice(0, 300) : '') +
     '\n' + K('운영은 아직 그대로예요. 확인한 뒤 솔루션 카드 «배포» → «지난 배포 결과를 확인했어요 — 다시 배포».', 'Production is unchanged. After checking, project card «Deploy» → «I checked the last deploy — deploy again».'),
@@ -15836,6 +15846,7 @@ async function deployAutoTick() {
         const r = board.rooms.find((x) => x.id === qs.id);
         if (!r || (r.alive && r.turnOpen) || (r.status && r.status.code === 'waiting')) continue;
         if (!(r.lastReportAt > Date.parse(rr.end))) continue;
+        if (!fixEnded(firstLine(r.lastReport))) continue;
         if (!firstLine(r.lastReport).startsWith('✅')) { deployAutoGiveUp(st, proj, rr, pd, K('고치는 방이 ✅ 아닌 보고로 끝남', 'the fix session did not end ✅'), r); saveState(st); did.push(key + ':notok'); continue; }
         if (Date.now() - r.lastReportAt < DEPLOY_AUTO.settleMs) continue;   // 끝난 뒤 잠깐 그대로인지
         fixRoom = r;
@@ -15922,7 +15933,7 @@ function tidyDeployFix() {
     st.queue.splice(gi < 0 ? st.queue.length : gi, 0, keep);
     const rr = (st.deployRuns || {})[key];
     if (rr && (rr.result === 'fail' || rr.result === 'unknown')) {
-      if (!rr.cause && rr.log) rr.cause = runner.failCause(runner.tailOf(rr.log, 80), {});
+      if (!rr.cause && rr.log) rr.cause = runner.failCause(runner.tailOf(rr.log, 80), { limitHits: runner.limitHitsOf(rr.log) });
       rr.fixQid = keep.qid;
       if (!st.deployFix[key]) st.deployFix[key] = { qid: keep.qid, at: keep.createdAt, runId: rr.runId, cause: rr.cause ? rr.cause.title : '' };
     }

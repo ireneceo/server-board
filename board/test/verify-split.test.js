@@ -284,7 +284,7 @@ test('실행기 없는 솔루션의 정기 점검 — 검증 전이면 배포 �
 });
 
 test('검증 방이 🕓 로 꺼진 채 멈춤 — 두 번 깨우고 · 그래도면 새 검증으로 바꾸고 배포 예약이 따라감 · 또 멈추면 끝', async () => {
-  const M = 60e3, later = { code: 'later', wait: 'other', label: '하던 일 이어서 할 차례' };
+  const M = 60e3, later = { code: 'later', wait: 'other', label: '덜 끝남 · 저절로 다시 시작해요' };
   const edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
   const resumes = () => board.loadState().queue.filter((q) => q.resumeSessionId);
   const view = (rooms) => board.verifyView(board.loadState(), proj, rooms).batch;

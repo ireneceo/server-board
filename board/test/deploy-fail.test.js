@@ -130,3 +130,10 @@ test('배포가 나가면 — 아직 시작 안 한 고치기·실패 카드를 
   assert.equal(failAsks(st).length, 0);
   assert.equal((st.deployFix || {}).demo, undefined);
 });
+
+test('번호 목록 없는 검사가 429 로 무더기 실패 — 일시적 · 몇 줄뿐이면 진짜 실패로 봄 (2026-12-26 ShopApp)', () => {
+  const log = (n) => { const f = path.join(tmp, 'lim' + n + '.log'); fs.writeFileSync(f, Array.from({ length: n }, (_, i) => '  ✗ 항목 ' + i + ' (sales-summary 429)').join('\n') + '\n' + Array.from({ length: 90 }, (_, i) => '  - [inventory] 줄 ' + i).join('\n') + '\n[ERROR] 회귀 테스트 실패 — 기능 회귀 감지. 재배포.\n'); return f; };
+  const read = (f) => runner.failCause(runner.tailOf(f, 80), { limitHits: runner.limitHitsOf(f) });
+  const many = read(log(17)); assert.equal(many.kind, 'flaky'); assert.equal(many.retry, true); assert.match(many.title, /429/);
+  const few = read(log(2)); assert.equal(few.retry, false); assert.match(few.title, /회귀 테스트 실패/);
+});
