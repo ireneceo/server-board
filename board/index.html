@@ -3001,23 +3001,23 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function key(r) { return r.sessionId || r.id || r.name; }
 
-  function block(title, text, unavailableMsg) {
+  function block(title, text, unavailableMsg, tag) {
     var f = document.createDocumentFragment();
     f.appendChild(el('h3', null, title));
     if (text === null) f.appendChild(el('div', 'unavailable', unavailableMsg || K('표시 불가', 'Unavailable')));
-    else f.appendChild(el('pre', null, text || K('(없음)', '(none)')));
+    else { var b = el('pre', null, text || K('(없음)', '(none)')); f.appendChild(tag ? tag(b) : b); }
     return f;
   }
 
   // 시킨 글 원문 — 방 카드·찾기 결과·완료 목록 어디서나 같은 칸
   var askedOpen = {};
-  function askedBox(id, text, isOpen) {
+  function askedBox(id, text, isOpen, r) {   // r: 방이면 — 글이 미리보기일 수 있다
     text = String(text || '').trim(); if (!text) return null;
     var d = document.createElement('details'); d.className = 'asked-box';
     d.open = askedOpen[id] != null ? askedOpen[id] : !!isOpen;   // 화면을 다시 그려도 접고 편 것 그대로
     var s = el('summary', null, K('시킨 글 (원문)', 'Original request')); d.appendChild(s);
     s.addEventListener('click', function (ev) { ev.stopPropagation(); askedOpen[id] = !d.open; });
-    d.appendChild(el('div', 'srch-rep', text));
+    var t = el('div', 'srch-rep', text); d.appendChild(r ? roomTextTag(t, r, 'asked') : t);
     return d;
   }
 
@@ -4272,6 +4272,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var c = row.querySelector('.chat');
       if (open[key(r)]) { stick[r.id || r.sessionId] = true; delete chatTop[r.id || r.sessionId]; }
       if (open[key(r)] && c) loadChat(r, c);
+      if (open[key(r)]) needRoomFull(r);
 
       // 펼쳐도 화면은 움직이지 않는다 — 누른 줄 아래로 그대로 열린다
     });
@@ -4297,7 +4298,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (r.status.hint && !NEED[r.status.code] && r.status.code !== 'stopped') d.appendChild(el('div', 'rmeta', r.status.hint));
     if (r.sessionId) {
       if (open[key(r)]) needRoomFull(r);   // 원문 전체 — 첫 자료엔 앞 400자뿐
-      var ab0 = askedBox('r:' + key(r), askedOf(r.firstPrompt), false); if (ab0) d.appendChild(ab0);
+      var ab0 = askedBox('r:' + key(r), askedOf(r.firstPrompt), false, r); if (ab0) d.appendChild(ab0);
       var ch = el('div', 'row'); ch.style.cssText = 'justify-content:space-between;margin-top:12px;';
       ch.appendChild(el('h3', null, K('대화 (오른쪽 아래 모서리를 끌어 높이 조절)', 'Conversation (drag the bottom-right corner to resize)')));
       var ea = el('button', 'more', K('전체 대화 모두 펼치기', 'Expand whole conversation'));
@@ -4318,8 +4319,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       else if (r.status.code === 'working' || r.status.code === 'stuck') d.appendChild(el('div', 'typing', (r.doing ? K('지금: ', 'Now: ') + r.doing.text + (r.doing.at ? (EN ? ' — since ' + hm(r.doing.at) + ' (' + since(r.doing.at) + ')' : ' — ' + hm(r.doing.at) + '부터(' + since(r.doing.at) + ')') : '') + (r.doing.say && r.doing.say.text ? K(' · 마지막 말: «', ' · last said: «') + r.doing.say.text + '»' : '') : K('일하는 중…', 'Working…')) + K(' · 답이 오면 여기에 바로 뜹니다(3초마다 확인).', ' · the reply appears here (checked every 3 s).')));
     } else {
       needRoomFull(r);   // 미리보기면 전문을 받아 다시 그림
-      d.appendChild(block(K('맡긴 일 (처음 지시)', 'Task (first instruction)'), r.firstPrompt, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file')));
-      d.appendChild(block(K('마지막 보고', 'Last report'), r.lastReport, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file')));
+      d.appendChild(block(K('맡긴 일 (처음 지시)', 'Task (first instruction)'), r.firstPrompt, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file'), function (n) { return roomTextTag(n, r, 'fp'); }));
+      d.appendChild(block(K('마지막 보고', 'Last report'), r.lastReport, K('표시 불가 — 기록 파일을 읽지 못했습니다', 'Unavailable — could not read the transcript file'), function (n) { return roomTextTag(n, r, 'lr'); }));
     }
     if (r.links && r.links.length) {
       var lh = el('h3', null, K('확인할 곳 (누르면 새 창으로 열림)', 'Where to check (opens in a new tab)')); d.appendChild(lh);
@@ -6434,8 +6435,27 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var f = roomFull[k]; if (f && f.th === r.th && !(f.failAt && Date.now() - f.failAt > 5000)) return;
     f = roomFull[k] = { th: r.th };
     fetch('/api/board/room-text/' + encodeURIComponent(k), { cache: 'no-store' }).then(function (x) { return x.json(); })
-      .then(function (j) { if (j && j.ok && j.th === f.th) f.v = j; else f.failAt = Date.now(); }, function () { f.failAt = Date.now(); })
-      .then(function () { if (!f.v || !last) return; applyRoomFull(last); if (!typing()) renderAgain(); });
+      .then(function (j) { if (j && j.ok && j.th === f.th) f.v = j; else f.failAt = Date.now(); return j; }, function () { f.failAt = Date.now(); })
+      .then(function (j) {
+        if (f.v && last) applyRoomFull(last);
+        if (typing()) { if (j && j.ok) putRoomFull(k, j); }   // 쓰는 중엔 다시 안 그림 → 글만 바꿔 끼움 (그 사이 방이 바뀌어 지문이 달라도 새 글이 맞다)
+        else if (f.v && last) renderAgain();
+      });
+  }
+  // 미리보기 글이 든 칸 표시 — what: lr 마지막 보고 · fp 처음 지시 전체 · asked 시킨 글
+  function roomTextTag(n, r, what) {
+    if (n && r.cut) { n.setAttribute('data-rt', roomFullKey(r)); n.setAttribute('data-rt-what', what); }
+    return n;
+  }
+  function putRoomFull(k, j) {
+    var a = document.activeElement, top = a && (a.value || '').trim() ? a.getBoundingClientRect().top : null;
+    [].forEach.call(document.querySelectorAll('[data-rt]'), function (n) {
+      if (n.getAttribute('data-rt') !== k) return;
+      var w = n.getAttribute('data-rt-what'), t = w === 'lr' ? j.lastReport : w === 'fp' ? j.firstPrompt : askedOf(j.firstPrompt).trim();
+      if (t) n.textContent = simple(t);
+      n.removeAttribute('data-rt'); n.removeAttribute('data-rt-what');
+    });
+    if (top !== null) { var dy = a.getBoundingClientRect().top - top; if (Math.abs(dy) > 1) window.scrollBy(0, dy); }
   }
   // 커서가 있던 입력칸(data-draft)과 고르던 글자 위치 — 다시 그려 그 칸이 새것으로 바뀌었으면 새 칸에 커서를 되돌린다
   function focusKey() {
@@ -6947,8 +6967,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function srchRoomDetail(r, res, pk) {
     var d = el('div', 'srch-detail');
     needRoomFull(r);
-    var ab2 = askedBox('s:' + (r.id || r.sessionId), askedOf(r.firstPrompt), true); if (ab2) d.appendChild(ab2);
-    d.appendChild(el('div', 'srch-rep', r.lastReport || K('아직 보고 없음', 'No report yet')));
+    var ab2 = askedBox('s:' + (r.id || r.sessionId), askedOf(r.firstPrompt), true, r); if (ab2) d.appendChild(ab2);
+    d.appendChild(roomTextTag(el('div', 'srch-rep', r.lastReport || K('아직 보고 없음', 'No report yet')), r, 'lr'));
     if (r.id) {
       var busy = r.alive && !r.permission && r.status.code !== 'waiting' && (r.status.code === 'working' || r.status.code === 'stuck' || !!r.turnOpen);
       var ta = draftArea('srch-reply:' + r.id, busy ? K('이 방에 더 할 말 — 하던 일은 계속하고, 지금 차례가 끝나면 같은 방에 전달', 'More for this session — delivered when its current turn ends')

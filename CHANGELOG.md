@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.98] - 2026-12-27
+
+- **Finished sessions opened from «Find work» now show the whole report** — the report stopped after 200 characters («…») because opening a result puts the cursor in the reply box, and the board does not redraw while you type. The full report and original request now replace the preview in place; your text and cursor stay where they are. Opening a session row also loads the full original request right away instead of leaving it at 400 characters.
+
 ## [0.6.97] - 2026-12-26
 
 - **«In progress» at the top now counts only sessions that are working** — sessions waiting for another session of the same project to finish were included, so the number was much larger than «working sessions» below. The yellow line now reads «In progress: 4 · waiting their turn: 12», and opens as two separate lists.
