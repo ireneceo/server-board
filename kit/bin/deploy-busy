@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""deploy-busy — 지금 운영 배포가 도는가 · 이 명령이 «무거운 검사» 인가
+
+왜: 12-26 18:02 ShopApp 배포가 배포 전 검사(health-check)와 다른 방 health-check 가 16초 차이로 겹쳐 요청 한도를 다 써서 실패.
+
+  deploy-busy                    배포 중(준비 방 포함)이면 0 + «key<TAB>이름<TAB>run|prep<TAB>시작<TAB>준비 방» · 아니면 1
+  deploy-busy --run              배포 명령이 실제로 도는 것만
+  deploy-busy wait [초]          배포가 끝날 때까지 기다림(기본 2시간) — 끝나면 0 · 시간 넘으면 75
+  deploy-busy match <폴더>       표준 입력의 명령이 무거운 검사면 0 + 그 토막 · 아니면 1
+
+배포 안에서 부르면(조상이 배포 명령) 늘 «아님» — 배포 자신의 검사는 막지 않는다. 읽기 오류는 «아님»(작업을 세우지 않음).
+쓰는 곳: mem-slot-guard(실행 전 검사) · mem-slot(자리표) · 시험: bash bin/deploy-busy.test.sh
+"""
+import json, os, re, sys, time
+
+BOARD = os.environ.get("DEPLOY_BUSY_BOARD") or os.path.join(os.path.expanduser("~"), "dev-server", "board")
+PROJECTS = os.environ.get("DEPLOY_BUSY_PROJECTS") or os.path.join(os.path.dirname(BOARD), "projects.json")
+
+def jread(p):
+    try:
+        with open(p) as f: return json.load(f)
+    except Exception: return None
+
+def stat(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f: t = f.read()
+        return t[t.rindex(")") + 2:].split(" ")
+    except Exception: return None
+
+def ancestors():
+    out, pid = [], os.getpid()
+    while pid > 1 and len(out) < 60:
+        out.append(pid); s = stat(pid)
+        if not s: break
+        pid = int(s[1])
+    return out
+
+def projects():
+    p = jread(PROJECTS)
+    return [x for x in p if isinstance(x, dict) and x.get("key")] if isinstance(p, list) else []
+
+def name(key, ps): return next((p.get("name") or key for p in ps if p["key"] == key), key)
+
+def busy(run_only=False):
+    ps, mine = projects(), ancestors()
+    lk = jread(os.path.join(BOARD, "deploy.lock"))
+    if isinstance(lk, dict) and lk.get("key"):
+        pid = lk.get("pid")
+        if pid:
+            s = stat(pid)
+            if s and (not lk.get("procStart") or s[19] == str(lk["procStart"])):
+                return None if pid in mine else (lk["key"], name(lk["key"], ps), "run", lk.get("at") or "", "")
+        elif lk.get("starting"):
+            try: fresh = time.time() - os.path.getmtime(os.path.join(BOARD, "deploy.lock")) < 120
+            except OSError: fresh = False
+            if fresh: return (lk["key"], name(lk["key"], ps), "run", lk.get("at") or "", "")
+    # 상황판을 거치지 않은 배포(터미널에서 직접) — 상황판 runningDeployKeys 와 같은 판정
+    want = [(p["key"], s) for p in ps for s in (p.get("deployScripts") or [])]
+    hits = []
+    if want:
+        for d in os.listdir("/proc"):
+            if not d.isdigit(): continue
+            try:
+                with open(f"/proc/{d}/cmdline", "rb") as f: a = f.read().decode("utf8", "replace").split("\0")
+            except OSError: continue
+            if "--dry-run" in a: continue
+            for k, s in want:
+                if s in a[:3]: hits.append((int(d), k))
+        if any(d in mine for d, _ in hits): return None   # 배포가 부른 것
+        if hits: return (hits[0][1], name(hits[0][1], ps), "run", "", "")
+    if run_only: return None
+    st = jread(os.path.join(BOARD, "state.json")) or {}
+    for k, p in (st.get("paused") or {}).items():
+        if k != "all" and isinstance(p, dict) and p.get("gate") == "deploy":
+            return (k, name(k, ps), "prep", p.get("at") or "", p.get("gateRoom") or "")
+    return None
+
+def rules(cwd):
+    yes, no = [], []
+    try:
+        with open(os.path.join(BOARD, "heavy-checks.list")) as f: lines = f.read().split("\n")
+    except OSError: lines = []
+    for p in projects():
+        d = str(p.get("dir") or "").rstrip("/")
+        if d and (cwd == d or cwd.startswith(d + "/")): lines += [str(x) for x in (p.get("heavyChecks") or [])]
+    for ln in lines:
+        if not ln.strip() or ln.startswith("#"): continue
+        try: (no if ln.startswith("!") else yes).append(re.compile(ln[1:] if ln.startswith("!") else ln))
+        except re.error: continue
+    return yes, no
+
+def match(text, cwd):
+    """명령의 한 토막이라도 무거운 검사면 그 토막"""
+    yes, no = rules(cwd)
+    for seg in re.split(r"[;&|\n]+", text):
+        if any(r.search(seg) for r in yes) and not any(r.search(seg) for r in no): return seg.strip()[:160]
+    return None
+
+def main(a):
+    if a[:1] == ["match"]:
+        hit = match(sys.stdin.read(), a[1] if len(a) > 1 else os.getcwd())
+        if hit: print(hit)
+        return 0 if hit else 1
+    if a[:1] == ["wait"]:
+        end = time.time() + (int(a[1]) if len(a) > 1 and a[1].isdigit() else 7200)
+        def held():   # 실행 전 검사와 같은 범위 — 준비 중이면 그 솔루션 폴더에서만
+            b = busy()
+            if not b or b[2] == "run": return bool(b)
+            d = next((str(p.get("dir") or "").rstrip("/") for p in projects() if p["key"] == b[0]), "")
+            return not d or (os.getcwd() + "/").startswith(d + "/")
+        while held():
+            if time.time() > end: print("[deploy-busy] 배포가 아직 안 끝남 — 시작하지 않음", file=sys.stderr); return 75
+            time.sleep(10)
+        return 0
+    b = busy("--run" in a)
+    if not b: return 1
+    print("\t".join(b)); return 0
+
+if __name__ == "__main__":
+    try: sys.exit(main(sys.argv[1:]))
+    except SystemExit: raise
+    except Exception: sys.exit(1)

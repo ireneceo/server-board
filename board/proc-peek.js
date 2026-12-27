@@ -56,14 +56,16 @@ function sessionProcs() {
   const hz = 100, upSec = (() => { try { return parseFloat(fs.readFileSync('/proc/uptime', 'utf8')); } catch (_) { return 0; } })();
   for (const p of pids) {
     let env; try { env = fs.readFileSync('/proc/' + p + '/environ', 'latin1'); } catch (_) { continue; }
-    if (/(?:^|\0)(pm_id|PM2_HOME|PM2_USAGE)=/.test(env)) continue;   // PM2 가 돌리는 서버(솔루션 백엔드) — 방이 pm2 restart 하면 방 번호가 묻어 온다. 절대 건드리지 않음
     const m = env.match(/(?:^|\0)CLAUDE_CODE_SESSION_ID=([0-9a-f-]{36})(?:\0|$)/); if (!m) continue;
     let f; try { const t = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); f = t.slice(t.lastIndexOf(')') + 2).split(' '); } catch (_) { continue; }
     let cmd = ''; try { cmd = fs.readFileSync('/proc/' + p + '/cmdline', 'utf8').replace(/\0/g, ' ').trim(); } catch (_) { /* 없어짐 */ }
+    if (/^PM2 v/.test(cmd)) continue;   // PM2 자신
     if (/\/claude(\s|$)|\/versions\/[\d.]+(\s|$)/.test(cmd.split(' ')[0] || '')) continue;   // Claude 자신(방 프로세스·하위 claude)은 명령이 아님
-    const ev = cmd.match(/eval '([\s\S]*)'(?: < \/dev\/null)? && pwd -P/);   // Bash 도구가 감싼 셸 → 실제 명령만
+    let ev = cmd.match(/eval '([\s\S]*)'(?: < \/dev\/null)? && pwd -P/);   // Bash 도구가 감싼 셸 → 실제 명령만
+    const ct = !ev && /__CLAUDE_CC_COMMAND_TEXT/.test(cmd) && env.match(/(?:^|\0)__CLAUDE_CC_COMMAND_TEXT=([^\0]*)/);   // 감싼 셸의 다른 꼴 — 명령 글이 환경 변수에 있음
+    if (ct) ev = [null, Buffer.from(ct[1], 'latin1').toString('utf8')];
     const x = { pid: +p, ppid: +f[1], owner: +((env.match(/(?:^|\0)CLAUDE_PID=(\d+)/) || [])[1] || 0), ticks: (+f[11]) + (+f[12]),
-      ageMs: upSec ? Math.max(0, (upSec - (+f[19]) / hz) * 1000) : null, cmd: (ev ? ev[1] : cmd).replace(/\s+/g, ' ').slice(0, 300), wrap: !!ev };
+      ageMs: upSec ? Math.max(0, (upSec - (+f[19]) / hz) * 1000) : null, cmd: (ev ? ev[1] : cmd).replace(/[^\S\n]+/g, ' ').slice(0, 4000), wrap: !!ev };
     if (!out.has(m[1])) out.set(m[1], []);
     out.get(m[1]).push(x);
   }

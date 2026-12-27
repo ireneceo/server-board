@@ -84,6 +84,8 @@ When several sessions run builds, emulators or browser tests at once, memory and
 - Boxes need user systemd (`systemd-run --user`). Without it a job enters only when free memory covers its whole share.
 - Settings: `MEM_SLOT_RESERVE` (MB always kept free, default 2400) · `MEM_SLOT_SWAP_FREE_MIN` (swap MB that must stay free, default 1024) · `MEM_SLOT_PSI_MAX` (memory-stall ceiling %, default 10). On servers with 4 GB or less, set RESERVE around 1200.
 
+The same guard also blocks heavy checks (`board/heavy-checks.list`) while a deploy runs. Is a deploy running: `kit/bin/deploy-busy` · run after it ends: `kit/bin/deploy-busy wait && <command>`.
+
 ### 8-1. Repeat detection → Fable root-cause verdict (server-wide · optional)
 When the same problem comes back after two fixes, the working model gets one Fable root-cause verdict before patching a third time.
 1. Install the skill: `mkdir -p ~/.claude/skills && ln -sfn ~/dev-server/kit/skills/원인판정 ~/.claude/skills/원인판정`

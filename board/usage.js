@@ -17,6 +17,7 @@ const https = require('https');
 const SLOT_MS = 10 * 60e3;
 const KEEP_MS = 8 * 24 * 3600e3;
 const CHUNK = 4 * 1024 * 1024;
+const MARK = Buffer.from('"output_tokens"'), NONE = Buffer.alloc(0);
 
 function make(opts) {
   const root = opts.root;                         // ~/.claude/projects
@@ -63,19 +64,24 @@ function make(opts) {
   }
   const pause = () => new Promise((r) => setImmediate(r));
   async function readNew(f, st, info, cut) {
-    if (st.size < info.off) { info.off = 0; info.tail = ''; }   // 새로 써진 파일
+    if (st.size < info.off) { info.off = 0; info.tail = NONE; }   // 새로 써진 파일
     const fh = await fs.promises.open(f, 'r');
     try {
       while (info.off < st.size) {
         const len = Math.min(CHUNK, st.size - info.off);
-        const buf = Buffer.alloc(len);
+        const buf = Buffer.allocUnsafe(len);
         const { bytesRead } = await fh.read(buf, 0, len, info.off);
         if (!bytesRead) break;
         info.off += bytesRead;
-        const parts = (info.tail + buf.toString('utf8', 0, bytesRead)).split('\n');
-        info.tail = parts.pop();
-        if (info.tail.length > 64 * 1024 * 1024) info.tail = '';   // 끝없는 한 줄 — 버림
-        for (const l of parts) line(l, info.proj, cut);
+        const got = buf.subarray(0, bytesRead), all = info.tail.length ? Buffer.concat([info.tail, got]) : got;
+        for (let pos = 0; ;) {
+          const k = all.indexOf(MARK, pos); if (k < 0) break;
+          const e = all.indexOf(10, k); if (e < 0) break;   // 아직 덜 쓴 줄 — 다음에
+          line(all.toString('utf8', all.lastIndexOf(10, k) + 1, e), info.proj, cut);
+          pos = e + 1;
+        }
+        info.tail = Buffer.from(all.subarray(all.lastIndexOf(10) + 1));   // 떼어 복사 — 4MB 를 붙들고 있지 않게
+        if (info.tail.length > 64 * 1024 * 1024) info.tail = NONE;   // 끝없는 한 줄 — 버림
         await pause();
       }
     } finally { await fh.close(); }
@@ -91,8 +97,8 @@ function make(opts) {
         let st; try { st = fs.statSync(f); } catch (_) { continue; }
         let info = files.get(f);
         if (!info) {
-          if (st.mtimeMs < cut) { files.set(f, { off: st.size, size: st.size, mtime: st.mtimeMs, proj, tail: '' }); continue; }   // 8일 넘은 파일은 건너뜀(뒤에 붙으면 그 부분만)
-          info = { off: 0, size: 0, mtime: 0, proj, tail: '' }; files.set(f, info);
+          if (st.mtimeMs < cut) { files.set(f, { off: st.size, size: st.size, mtime: st.mtimeMs, proj, tail: NONE }); continue; }   // 8일 넘은 파일은 건너뜀(뒤에 붙으면 그 부분만)
+          info = { off: 0, size: 0, mtime: 0, proj, tail: NONE }; files.set(f, info);
         }
         if (st.size === info.off && st.mtimeMs === info.mtime) continue;
         try { await readNew(f, st, info, cut); } catch (_) { /* 읽다 실패 — 다음 차례에 */ }

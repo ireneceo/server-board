@@ -84,6 +84,8 @@
 - 상자를 쓰려면 사용자 systemd(`systemd-run --user`)가 있어야 합니다. 없으면 «남은 메모리가 몫 전부일 때만» 들어가는 방식으로 돕니다.
 - 설정: `MEM_SLOT_RESERVE`(늘 남겨 둘 MB, 기본 2400) · `MEM_SLOT_SWAP_FREE_MIN`(남아 있어야 할 스왑 MB, 기본 1024) · `MEM_SLOT_PSI_MAX`(메모리 멈칫거림 상한 %, 기본 10). 메모리 4GB 이하 서버는 RESERVE 를 1200 정도로.
 
+배포 중에는 무거운 검사(`board/heavy-checks.list`)도 같은 검사가 막습니다. 지금 배포 중인지: `kit/bin/deploy-busy` · 끝난 뒤 돌리기: `kit/bin/deploy-busy wait && <명령>`.
+
 ### 8-1. 재발 감지 → Fable 원인 판정 (서버 단위 · 선택)
 같은 문제를 두 번 고쳤는데 또 «안 돼요» 가 오면, 작업 모델이 세 번째 덧대기를 하기 전에 Fable 원인 판정을 받게 합니다.
 1. 스킬 넣기: `mkdir -p ~/.claude/skills && ln -sfn ~/dev-server/kit/skills/원인판정 ~/.claude/skills/원인판정`

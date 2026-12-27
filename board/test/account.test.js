@@ -94,7 +94,8 @@ test('통로로 실제 실행 — 같은 계정(지금 서버)', async () => {
 test('proc-peek — 명령 줄 인자 검사', () => {
   const pk = path.join(B, 'proc-peek.js');
   let r = cp.spawnSync(process.execPath, [pk, 'sock', '1'], { encoding: 'utf8' }); assert.strictEqual(r.status, 0); assert.match(r.stdout, /^(terminal|agent|tunnel)\n$/);
-  r = cp.spawnSync(process.execPath, [pk, 'kill', 'TERM', String(process.pid)], { encoding: 'utf8' }); assert.strictEqual(r.status, 0); assert.deepStrictEqual(JSON.parse(r.stdout), []);   // 방이 띄운 명령이 아니면 안 끔
+  const by = cp.spawn(process.execPath, ['-e', 'setTimeout(()=>{},20000)'], { env: { PATH: process.env.PATH }, stdio: 'ignore' });   // 방 번호가 없는 프로그램(시험 자신은 작업방이 돌리면 방 명령이라 못 씀)
+  r = cp.spawnSync(process.execPath, [pk, 'kill', 'TERM', String(by.pid)], { encoding: 'utf8' }); by.kill('SIGKILL'); assert.strictEqual(r.status, 0); assert.deepStrictEqual(JSON.parse(r.stdout), []);   // 방이 띄운 명령이 아니면 안 끔
   r = cp.spawnSync(process.execPath, [pk, 'kill', 'HUP', '1'], { encoding: 'utf8' }); assert.strictEqual(r.status, 2);
   r = cp.spawnSync(process.execPath, [pk, 'sock', 'x'], { encoding: 'utf8' }); assert.strictEqual(r.status, 2);
 });

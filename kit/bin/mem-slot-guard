@@ -7,7 +7,7 @@
 막을 때: 종료 2 + 그대로 쓸 명령을 알려 줌. 검사 자체가 오류면 통과(작업방을 세우지 않음).
 켜는 법: docs/OPERATIONS.md 8절 · 시험: bash kit/bin/mem-slot-guard.test.sh
 """
-import json, os, re, shlex, sys
+import json, os, re, shlex, subprocess, sys
 
 SLOT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "mem-slot")   # 같은 폴더의 mem-slot (공개판 kit/bin 에서도 그대로)
 
@@ -78,6 +78,38 @@ def mb_for(path, kind):
     if kind == "playwright": return 1000, "chrome"
     return 3000, "build"
 
+BUSY = os.path.join(os.path.dirname(os.path.realpath(__file__)), "deploy-busy")
+INNER = re.compile(r"\b(?:ba|z)?sh\s+(?:-\w+\s+)*-\w*c\b|\beval\b")
+
+def deploy_block(raw, cwd):
+    """배포 중에 무거운 검사를 새로 시작하려는가 — 막을 말 · 아니면 None (판정은 deploy-busy 하나 · 오류면 통과)"""
+    plain = strip_heredocs(raw)
+    cmd = strip_quotes(plain)
+    if INNER.search(cmd): cmd += "\n" + re.sub(r"['\"]", "\n", plain)   # bash -c '…' 안의 명령도 본다
+    if re.search(r"\bdeploy-busy\s+wait\b[^;|\n]*&&", cmd): return None   # 배포가 끝나길 기다렸다 도는 명령
+    run = lambda a, inp=None: subprocess.run([sys.executable, "-I", BUSY] + a, input=inp, capture_output=True, text=True, timeout=6)
+    m = run(["match", cwd], cmd)
+    if m.returncode != 0: return None
+    what = m.stdout.strip()
+    b = run([])
+    if b.returncode != 0: return None
+    key, name, phase, since, room = (b.stdout.rstrip("\n").split("\t") + [""] * 5)[:5]
+    me = os.path.basename((os.environ.get("CLAUDE_JOB_DIR") or "").rstrip("/"))
+    if phase == "prep":
+        if room and me == room: return None   # 배포 준비 방은 배포 전 검사를 돌리는 방
+        d = where(cmd, cwd, max(cmd.find(what), 0))
+        try:
+            with open(os.environ.get("DEPLOY_BUSY_PROJECTS") or os.path.expanduser("~/dev-server/projects.json")) as f:
+                pd = next((str(p.get("dir")).rstrip("/") for p in json.load(f) if p.get("key") == key), None)
+        except Exception: pd = None
+        if not pd or not (d == pd or d.startswith(pd + "/") or pd + "/" in cmd): return None   # 준비 중엔 그 솔루션만
+    return (f"[배포 중] 막음: «{what}» — 지금 {name} 운영 배포{' 준비' if phase == 'prep' else '가 도는'} 중이라 무거운 검사를 새로 시작하지 않습니다"
+            + (f" (시작 {since[11:16]} UTC)" if since else "") + ".\n"
+            f"왜: 겹치면 개발서버 요청 한도·DB 접속을 나눠 써서 배포 전 검사가 떨어집니다.\n"
+            f"이 검사에 막히지 않는 일을 먼저 하고, 검사는 배포가 끝난 뒤 돌게 뒤에서 거세요(우회 금지):\n"
+            f"  {BUSY} wait && <원래 명령>\n"
+            f"지금 상태: {BUSY}  (출력이 없으면 끝난 것)\n")
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -87,6 +119,11 @@ def main():
         return 0
     raw = (data.get("tool_input") or {}).get("command") or ""
     cwd = data.get("cwd") or os.getcwd()
+    try: stop = deploy_block(raw, cwd)
+    except Exception: stop = None
+    if stop:
+        sys.stderr.write(stop)
+        return 2
     if "mem-slot run" in raw or "mem-slot status" in raw:
         return 0
     cmd = strip_quotes(strip_heredocs(raw))

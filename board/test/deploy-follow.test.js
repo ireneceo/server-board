@@ -338,3 +338,34 @@ test('업데이트 뒤 첫 켜기 — 옛 판에서 카드를 닫아 취소한 �
   reset({ pending: { kind: 'verify', aid: 'gone', fixQid: 'q1' } }); board.deployBookMigrate();
   assert.ok(board.loadState().deployAuto.demo.pending, '새 판에서 카드를 확인한 예약은 그대로');
 });
+
+test('«이번 제외 <hid>» — 막음은 남고 이 커밋에서만 안 셈 · 다시 걸거나 커밋이 바뀌거나 다른 막음이 있으면 막음 (2026-12-27)', () => {
+  const at = new Date().toISOString(), H = Object.assign({ at }, HOLD_FABLE);
+  const go = (rep, holds) => { reset({ holdsAtPress: [H] }, holds || [H]); board.deployFollowPre(proj, 'button', { prepOk: true, room: prep(rep) }); };
+  const line = (c) => '✅ 배포 준비 끝\n이번 제외 r12cf1568 @' + c + ': qz.js 는 미커밋 — HEAD 에 없음\n', ok = line(git('rev-parse', 'HEAD').slice(0, 9));
+  go(line('0000000ab')); assert.equal(board.holdsSkipped(proj), false, '확인한 커밋이 지금 HEAD 가 아님');
+  go(ok); assert.equal(board.holdsSkipped(proj), true); assert.ok(board.loadState().deployHold.demo.r12cf1568, '막음은 그대로 남음');
+  go('✅ 배포 준비 끝\n'); assert.equal(board.holdsSkipped(proj), false, '근거 줄이 없으면 막음');
+  go(ok, [H, HOLD_OWNER]); assert.equal(board.holdsSkipped(proj), false, '주인 막음이 있으면 막음');
+  go(ok); { const st = board.loadState(); st.deployHold.demo.r12cf1568.at = '2030-01-01T00:00:00Z'; board.saveState(st); } assert.equal(board.holdsSkipped(proj), false, '다시 건 막음');
+  go(ok); git('commit', '-q', '--allow-empty', '-m', 'next'); assert.equal(board.holdsSkipped(proj), false, '커밋이 바뀜');
+  assert.match(board.deployPrepText(proj, [H]), /이번 제외 <hid> @<커밋>/);
+  assert.match(board.deployPrepText(proj, [H]), /들어가기 전에는 배포하지 말라/);
+});
+
+test('배포 확인 창 — 방 막음 + 지난 실패면 «다시 배포» 를 고를 수 있음(OK 만 있는 막다른 창 아님) · 진짜 막힘이면 알림', async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const a = html.indexOf('  function gateAct('), b = html.indexOf('  // 일시정지 — scope', a);
+  const run = async (blocked, checks) => {
+    const sent = [], seen = { alert: 0, choose: 0 }; let n = 0;
+    const post = async (u, body) => { sent.push(JSON.parse(JSON.stringify(body))); return n++ ? { ok: true, _status: 200, message: 'ok' } : { _status: 409, code: 'RUNNER_BLOCKED', message: 'm', checks, blocked, needAck: blocked.includes('last-run') }; };
+    const f = new Function('post', 'choose', 'window', 'K', 'EN', 'toast', 'load', 'fmt', 'needDialog', 'lastSig', html.slice(a, b) + '\nreturn gateAct;')(
+      post, async (t, m, o) => { seen.choose++; seen.text = m; return o.find((x) => x.v === 'ack').v; }, { alert: () => { seen.alert++; } }, (k) => k, false, () => {}, () => {}, String, null, '');
+    const r = await f('/x', { typed: 'demo' }, null); return { r, sent, seen };
+  };
+  const checks = [{ code: 'conf', ok: true, text: '명령' }, { code: 'hold', ok: false, text: '막음 표식' }, { code: 'last-run', ok: false, text: '지난 배포 fail' }];
+  const x = await run(['last-run'], checks);
+  assert.equal(x.seen.alert, 0); assert.equal(x.r.ok, true); assert.equal(x.sent[1].ack, true); assert.match(x.seen.text, /배포를 막지 않아요/);
+  const y = await run(['hold', 'last-run'], checks);
+  assert.equal(y.seen.alert, 1); assert.equal(y.sent.length, 1);
+});

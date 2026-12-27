@@ -1,0 +1,15 @@
+# 무거운 검사 목록 — 배포 중에는 새로 시작하지 않는 명령 (2026-12-27 16절)
+#   한 줄에 정규식 하나(명령 한 토막에 맞춤 — ; & | 줄바꿈으로 나눔) · «!» 로 시작하면 «이건 가벼움»(그 토막은 뺌)
+#   쓰는 곳: bin/deploy-busy(실행 전 검사 mem-slot-guard · 자리표 mem-slot) · board/heavy-check.js(상황판)
+#   솔루션마다 더할 것은 projects.json «heavyChecks»: ["정규식", …]
+\bnode\s+(-\S+\s+)*\S*health-check\.[cm]?js\b
+\bnode\s+(-\S+\s+)*\S*verify-all\.[cm]?js\b
+\bnode\s+(-\S+\s+)*\S*headless-[\w-]*sweep\.[cm]?js\b
+\bnode\s+(-\S+\s+)*\S*e2e/run\.[cm]?js\b
+\b(ba)?sh\s+\S*(nightly-patrol|full-sweep)\.sh\b
+^\s*\S*/(nightly-patrol|full-sweep)\.sh\b
+\bplaywright(/cli\.js)?\s+test\b
+\b(npm|pnpm|yarn)\s+(run\s+)?(test:)?e2e\b
+\b(npm|pnpm|yarn)\s+run\s+health(-check)?(\s|$)
+!\s--category[= ]
+!\s--(list|help|check)(\s|$)

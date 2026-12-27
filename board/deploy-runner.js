@@ -188,6 +188,29 @@ function tailOf(file, n) {
  *  retry = 고치지 않고 다시 눌러도 될 만한 것 */
 const LIMIT_HITS = 10;   // 한두 줄은 진짜 실패에 섞일 수 있어 무더기일 때만
 const limitHitsOf = (log) => (String(tailOf(log, 600) || '').match(/\b429\b/g) || []).length;
+/** 어디서 멈췄나 — 기록 전체에서 «[시각] 하는 일…» 마지막 줄(게이트 번호가 있으면 그대로)과 실제로 걸린 줄 하나
+ */
+function stopPoint(text) {
+  const ls = String(text || '').replace(/\x1b\[[0-9;]*m/g, '').split('\n');
+  let end = -1; for (let i = ls.length - 1; i >= 0; i--) if (/^\s*\[ERROR\]|^ERROR\b/.test(ls[i])) { end = i; break; }
+  const upto = end < 0 ? ls.length : end;
+  let si = -1; for (let i = upto - 1; i >= 0; i--) if (/^\[\d\d:\d\d(:\d\d)?\]\s+\S/.test(ls[i])) { si = i; break; }
+  if (si < 0) return { where: '', line: '' };
+  const step = ls[si].replace(/^\[[\d:]+\]\s+/, '').replace(/[.…\s]+$/, '');
+  const g = step.match(/\bgate\s*\(?\s*(\d+\w?\s*\/\s*\d+)\)?\s*:?\s*/i);
+  const D0 = (D && D.K) || ((a) => a);
+  const where = (g ? D0('게이트 ', 'Gate ') + g[1].replace(/\s/g, '') + ' — ' + step.slice(g.index + g[0].length) : step).slice(0, 140);
+  // 걸린 줄 — 그 단계 안의 ✗ 줄. 표·요약 머리(「1/1 게이트 실패」·「2 FAILED」·검사 이름만 있는 줄)는 뒤로
+  const bad = ls.slice(si + 1).map((l) => l.replace(/^[\s|]+/, '').trim()).filter((l) => /^(✗|✘|❌|FAIL\b|- \[)/.test(l) && !/^✗\s*\d+(\/\d+)?\s*(게이트|FAILED|failed)/.test(l));
+  const line = bad.find((l) => /→|expected|Timeout|누락/i.test(l)) || bad[0] || '';
+  return { where, line: line.replace(/^(✗|✘|❌|-)\s*/, '').slice(0, 220) + (bad.length > 1 ? D0(' 외 ', ' +') + (bad.length - 1) + D0('줄', '') : '') };
+}
+/** 끝 80줄로 원인 + 기록 전체로 멈춘 곳 */
+function causeOf(log, opts) {
+  const cz = failCause(tailOf(log, 80), Object.assign({ limitHits: limitHitsOf(log) }, opts || {}));
+  let all = ''; try { all = fs.readFileSync(log, 'utf8'); } catch (_) { /* 기록 없음 */ }
+  return Object.assign(cz, stopPoint(all), cz.items.length || cz.kind === 'flaky' ? { line: '' } : {});   // 번호 목록(깨진 항목)이 있으면 그게 걸린 것 · 요청 한도로 무더기면 줄 하나가 뜻이 없음
+}
 function failCause(text, opts) {
   opts = opts || {};
   const t = String(text || '').replace(/\x1b\[[0-9;]*m/g, '');
@@ -205,7 +228,7 @@ function failCause(text, opts) {
   }
   const harmless = (l) => /fatal: not a git repository/i.test(l);
   const errs = lines.filter((l) => /\[ERROR\]|^ERROR\b/.test(l) && !harmless(l));
-  const errLine = (errs.length ? errs[errs.length - 1] : (lines.find((l) => /✗ .*실패|FATAL/i.test(l) && !harmless(l)) || '')).replace(/^\s*\[ERROR\]\s*/, '').trim().slice(0, 200);
+  const errLine = (errs.length ? errs[errs.length - 1] : (lines.find((l) => /✗ .*실패|FATAL/i.test(l) && !harmless(l)) || '')).replace(/^\s*\[ERROR\]\s*/, '').replace(/\s*\((?:긴급 )?우회:[^)]*\)?/, '').trim().slice(0, 200);   // 카드에 검사 우회를 권하지 않음
   const mem = /heap out of memory|ENOMEM|Cannot allocate memory|^Killed\b|메모리 (부족|모자)/im.test(t);
   if (!items.length && (opts.limitHits || 0) >= LIMIT_HITS && /회귀 테스트|배포 전|health-check|게이트|regression test|pre-?deploy/i.test(errLine)) return { kind: 'flaky', retry: true, items: [],
     title: K('검사가 개발서버 요청 한도(429)를 넘김 — 코드 문제가 아닐 수 있음', 'The check hit the dev server rate limit (429) — may not be a code problem'),
@@ -245,7 +268,7 @@ async function finish(proj, c, run, code, sig, timedOut) {
   }
   if (timedOut) run.why = D.K(c.timeoutMin + '분 넘어 멈춤 — 운영이 반쯤 바뀌었을 수 있음', 'stopped after ' + c.timeoutMin + ' min — production may be half-changed');
   run.tail = tailOf(run.log, 25);
-  if (run.result === 'fail' || run.result === 'unknown' || run.result === 'dry-fail') run.cause = failCause(tailOf(run.log, 80), { timedOut, limitHits: limitHitsOf(run.log) });
+  if (run.result === 'fail' || run.result === 'unknown' || run.result === 'dry-fail') run.cause = causeOf(run.log, { timedOut });
   const st = D.loadState();
   if (run.result === 'ok') {
     st.deployScriptHash = st.deployScriptHash || {}; st.deployScriptHash[proj.key] = scriptsHash(c);
@@ -288,7 +311,7 @@ function recover() {
   }
   const run = Object.assign({}, r, { runId: lk.runId, key: lk.key, result: 'unknown', end: new Date().toISOString(), via: r.via || '?', command: r.command || '?', at: r.at || lk.at,
     why: D.K('상황판이 지켜보지 못한 사이 끝남(재시작 등) — 결과 모름', 'ended while the board was not watching (restart etc.) — result unknown'), tail: tailOf(lk.log, 25), log: lk.log });
-  run.cause = failCause(tailOf(lk.log, 80), { limitHits: limitHitsOf(lk.log) });
+  run.cause = causeOf(lk.log);
   saveRun(lk.key, run);
   D.writeLog({ action: 'deploy-run-recovered-unknown', project: lk.key, runId: lk.runId });
   if (D.onDone && proj) D.onDone(proj, run);
@@ -338,4 +361,4 @@ function summary(proj) {
     last: (st.deployRuns || {})[proj.key] || null, lastDry: (st.deployDry || {})[proj.key] || null,
     holds: Object.values((st.deployHold || {})[proj.key] || {}), scheduledReady: !!((st.deployScriptHash || {})[proj.key]) };
 }
-module.exports = { limitHitsOf, MEM_WAIT_MS, init, conf, confProblems, check, start, recover, ack, approve, hold, unhold, summary, scriptsHash, readLock, lockAlive, failCause, tailOf, ALLOWED_ARGS, _running: running };
+module.exports = { limitHitsOf, MEM_WAIT_MS, init, conf, confProblems, check, start, recover, ack, approve, hold, unhold, summary, scriptsHash, readLock, lockAlive, failCause, causeOf, stopPoint, tailOf, ALLOWED_ARGS, _running: running };
