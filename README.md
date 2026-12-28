@@ -18,7 +18,7 @@ When you come back, open the board and you'll see:
 |---|---|
 | Per project | Every agent ("room"): working / waiting for your answer / done / stopped, plus its last report and links to check |
 | In a room | The conversation in chat form. Reply from the browser and the agent continues in the same session |
-| Queue | One editing agent per project at a time. New tasks wait and start on their own when the previous one finishes |
+| Queue | One editing agent per project at a time — or several at once for tasks that touch different files («In parallel» on the project card). New tasks wait and start on their own |
 | Auto-resume | If an agent is cut off without reporting, the board tells it to continue (max 2 times) |
 | Scheduled checks | At times you set, tick what runs together in one room: dev-done, deploy, inquiries, dev-start. With "deploy" ticked the room deploys right away when nothing blocks it (untick to turn off) |
 | Terminal menu | `ssh` into the server and a short summary + room list appears (`dev`) |

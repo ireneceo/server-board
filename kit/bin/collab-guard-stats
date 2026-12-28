@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""collab-guard-stats — 협업 검사 «기록만» 숫자: 날마다 장부가 잡은 파일 ÷ 실제 커밋된 파일(작업기록·생성 파일 빼고) · «멈췄을 것»·오류 수.
+Fable 완료 검증(12-23): 장부 ÷ 커밋 ≥ 80% 이고 잘못 멈춤 0 이면 mode=on (재검증 없이). 장부는 3일만 남으므로 최근 3일만 비교된다.
+쓰는 법: python3 -I bin/collab-guard-stats [일수=3]"""
+import json, os, re, subprocess, sys, time, collections
+BASE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+D = os.path.join(BASE, 'board', 'log', 'collab')
+SKIP = re.compile(r'(^|/)(session-state\.md|MEMORY\.md|CHANGELOG\.md)$|/\.claude/|/node_modules/|/(dist|build|coverage|\.next|out)/|/log/|/logs/|\.(lock|log|map|min\.js|min\.css)$|(^|/)package-lock\.json$')
+days = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+repos = [BASE] + [p['dir'] for p in json.load(open(os.path.join(BASE, 'projects.json'))) if p.get('dir') and os.path.isdir(os.path.join(p['dir'], '.git'))]
+led = json.load(open(os.path.join(D, 'ledger.json')))
+L = collections.defaultdict(set)
+for f, es in led.items():
+    for e in es:
+        L[time.strftime('%Y-%m-%d', time.gmtime(e['at']))].add(f)
+C = collections.defaultdict(set)
+for r in repos:
+    out = subprocess.run(['git', '-C', r, 'log', '--since=%d.days' % days, '--name-only', '--format=@%ct'], capture_output=True, text=True).stdout
+    day = None
+    for l in out.split('\n'):
+        if l.startswith('@'):
+            day = time.strftime('%Y-%m-%d', time.gmtime(int(l[1:])))
+        elif l.strip() and day:
+            p = os.path.realpath(os.path.join(r, l.strip()))
+            if not SKIP.search(p):
+                C[day].add(p)
+ev = []
+try:
+    ev = [json.loads(l) for l in open(os.path.join(D, 'events.jsonl'))]
+except Exception:
+    pass
+print('날짜        장부  커밋  커밋 중 장부에 있음')
+for d in sorted(set(C) | set(L))[-days:]:
+    hit = len(C[d] & set().union(*[L[x] for x in L if x <= d])) if C[d] else 0
+    print('%s  %4d  %4d  %4d (%s)' % (d, len(L[d]), len(C[d]), hit, ('%d%%' % (100 * hit // len(C[d]))) if C[d] else '-'))
+print('멈췄을 것 %d · 훅 오류 %d' % (sum(1 for e in ev if e.get('hits')), sum(1 for e in ev if e.get('error'))))

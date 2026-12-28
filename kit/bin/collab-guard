@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+"""collab-guard — 모든 작업방 공용 «고치기 전 검사»(PreToolUse · Edit/Write/MultiEdit/NotebookEdit): 협업 «이랬다저랬다» 막기.
+
+__OWNER__ 2026-12-16 «협업 이랬다저랬다 막기 — 상황판 작업방의 요청자·권한을 기준으로» → Fable 설계 판정(COLLAB_GUARD_PLAN.md).
+멈추는 조건 두 가지(셋째 «결정 뒤집기» 는 docs/DECISIONS.md 로 — 이 훅이 아님):
+  가. 동시 작업 — 살아 있는 다른 방이 고쳐 놓고 아직 커밋 안 한 파일(이 훅이 적는 장부로 앎). 그 방이 커밋하면 풀림.
+  나. 사람 — 지금 요청자보다 권한이 높은 사람의 14일 안 줄(커밋 꼬리표 «Board-Request: 이름 · 방번호»). 주인 방은 검사 안 함.
+요청자: 방은 예비 프로세스에서 돌아 상황판 환경값이 안 닿음 → session_id 앞 8자(방 번호)로 상황판 board/log/room-cards.json 을 읽음.
+통과: 같은 방·사본 방 · 기록 없는 방 · git 밖·새 파일 · 작업기록·생성 파일 · 꼬리표 없는 줄 · 14일 넘은 줄.
+모드(~/dev-server/collab-guard.json {"mode": "log"|"on"|"off", "days": 14, "nar": false}):
+  log(기본) = 멈추지 않고 «멈췄을 것» 만 board/log/collab/events.jsonl 에 적음(7일 숫자 본 뒤 켬) · on = 종료 2 + 까닭.
+  nar(«나» 조건)는 따로 켬 — 팀원 방이 실제로 생기면.
+허락 창(ask)은 쓰지 않음(뒤에서 도는 방이 무기한 섬). 검사 자체가 오류·5초 넘음이면 통과 + 기록 1줄(공용 훅 고장으로 모든 방이 서지 않게).
+보안 장치가 아니라 예절 장치 — Bash 로 고치면 못 잡는다.
+시험: bash bin/collab-guard.test.sh
+"""
+import fcntl, json, os, re, shlex, subprocess, sys, time
+
+HOME = os.path.expanduser('~')
+BASE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))          # ~/dev-server
+if os.path.basename(BASE) == 'kit':
+    BASE = os.path.dirname(BASE)                                             # 공개판은 kit/bin 에 있음 — 상황판 폴더는 한 칸 위
+PORT = os.environ.get('CG_PORT') or '8800'
+CONF = os.environ.get('CG_CONF') or os.path.join(BASE, 'collab-guard.json')
+CARDS = os.environ.get('CG_CARDS') or os.path.join(BASE, 'board', 'log', 'room-cards.json')
+LIVE = os.environ.get('CG_LIVE') or os.path.join(BASE, 'board', 'log', 'live-rooms.json')   # 상황판이 쓰는 살아 있는 방 목록
+DIR = os.environ.get('CG_DIR') or os.path.join(BASE, 'board', 'log', 'collab')
+TRAILER = 'Board-Request'
+SKIP = re.compile(r'(^|/)(session-state\.md|MEMORY\.md|CHANGELOG\.md)$|/\.claude/|/node_modules/|/(dist|build|coverage|\.next|out)/'
+                  r'|/log/|/logs/|\.(lock|log|map|min\.js|min\.css)$|(^|/)package-lock\.json$|^/tmp/|/\.claude/jobs/')
+if os.environ.get('CG_ALLOW_TMP'):                                           # 상황판 자체 점검(임시 폴더)만
+    SKIP = re.compile(SKIP.pattern.replace('|^/tmp/', ''))
+T0 = time.time()
+
+
+def conf():
+    c = {'mode': 'log', 'days': 14, 'nar': False}
+    try:
+        c.update(json.load(open(CONF)))
+    except Exception:
+        pass
+    if os.environ.get('CG_MODE') in ('on', 'log', 'off') and not os.path.exists(CONF):
+        c['mode'] = os.environ['CG_MODE']                                    # 상황판이 방마다 붙일 때(설정 파일 없는 서버)
+    return c
+
+
+def git(repo, *args, timeout=2.5):
+    r = subprocess.run(['git', '-C', repo] + list(args), capture_output=True, text=True, timeout=timeout)
+    return r.returncode, r.stdout
+
+
+def alive(pid):
+    try:
+        return bool(pid) and os.path.exists('/proc/%d' % int(pid))
+    except Exception:
+        return False
+
+
+def my_pid():
+    """이 방 claude 프로세스 — CLAUDE_PID 또는 조상 중 claude 실행 파일."""
+    if os.environ.get('CG_PID'):
+        return int(os.environ['CG_PID'])
+    if os.environ.get('CLAUDE_PID', '').isdigit():
+        return int(os.environ['CLAUDE_PID'])
+    p = os.getppid()
+    for _ in range(12):
+        try:
+            if '/claude/' in os.readlink('/proc/%d/exe' % p):
+                return p
+            p = int(open('/proc/%d/stat' % p).read().rsplit(')', 1)[1].split()[1])
+        except Exception:
+            break
+    return 0
+
+
+def live_rooms():
+    """상황판이 쓰는 살아 있는 방 번호들 — 10분 넘게 낡았거나 없으면 None."""
+    try:
+        d = json.load(open(LIVE))
+        if time.time() * 1000 - d.get('at', 0) > 600000:
+            return None
+        return {k: (v or {}).get('status') for k, v in d.get('rooms', {}).items()}
+    except Exception:
+        return None
+
+
+def root_of(rid, forks):
+    seen = set()
+    while rid in forks and rid not in seen:
+        seen.add(rid)
+        rid = forks[rid]
+    return rid
+
+
+def log_event(o):
+    try:
+        os.makedirs(DIR, exist_ok=True)
+        o['at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        o['ms'] = int((time.time() - T0) * 1000)
+        with open(os.path.join(DIR, 'events.jsonl'), 'a') as f:
+            f.write(json.dumps(o, ensure_ascii=False) + '\n')
+    except Exception:
+        pass
+
+
+def ledger(path, root, entry=None):
+    """장부 — 파일마다 고친 방들(3일 지난 것 지움). entry 가 있으면 적고, 다른 방 기록을 돌려준다.
+    막힌 시도는 적지 않는다(적으면 원래 방이 거꾸로 막힘 — 대조군 P2 가 잡음)."""
+    os.makedirs(DIR, exist_ok=True)
+    lf = os.path.join(DIR, 'ledger.json')
+    with open(lf + '.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            led = json.load(open(lf))
+        except Exception:
+            led = {}
+        others = [e for e in led.get(path, []) if e.get('root') != root]
+        mine_prev = max([e.get('at', 0) for e in led.get(path, []) if e.get('root') == root] or [0])
+        if entry is None:
+            return others, mine_prev
+        now = time.time()
+        led[path] = others + [entry]
+        for k in list(led):
+            led[k] = [e for e in led[k] if now - e.get('at', 0) < 3 * 86400]
+            if not led[k]:
+                del led[k]
+        tmp = lf + '.tmp'
+        json.dump(led, open(tmp, 'w'))
+        os.replace(tmp, lf)
+    return others, mine_prev
+
+
+def edit_lines(path, ti, tool):
+    """고칠 줄 범위(1부터) — Edit 는 old_string 자리, 그 밖(Write·Notebook)은 파일 전체(None)."""
+    if tool == 'Edit':
+        olds = [ti.get('old_string') or '']
+    elif tool == 'MultiEdit':
+        olds = [e.get('old_string') or '' for e in (ti.get('edits') or [])]
+    else:
+        return None
+    try:
+        text = open(path, encoding='utf-8', errors='replace').read()
+    except Exception:
+        return []
+    out = []
+    for o in olds:
+        if not o:
+            continue
+        i = text.find(o)
+        if i < 0:
+            continue
+        a = text.count('\n', 0, i) + 1
+        out.append((a, a + o.count('\n')))
+    return out
+
+
+def name_rank(name, cards):
+    if name and name == cards.get('owner'):
+        return 4
+    return 0
+
+
+def nar_hits(repo, rel, ranges, me_rank, my_root, cards, days):
+    """«나» — 고칠 줄의 마지막 커밋 중 14일 안 · 꼬리표 요청자 권한이 나보다 높음."""
+    args = ['blame', '--porcelain']
+    for a, b in (ranges or []):
+        args += ['-L', '%d,%d' % (a, b)]
+    if ranges == []:
+        return []
+    rc, out = git(repo, *(args + ['--', rel]))
+    if rc != 0:
+        return []
+    shas = {l.split()[0] for l in out.split('\n') if re.match(r'^[0-9a-f]{40} ', l)}
+    shas.discard('0' * 40)
+    hits, limit = [], time.time() - days * 86400
+    for sha in list(shas)[:40]:
+        rc, o = git(repo, 'log', '-1', '--format=%ct%x1f%s%x1f%(trailers:key=' + TRAILER + ',valueonly,separator=%x1e)', sha)
+        if rc != 0:
+            continue
+        ct, subj, tr = (o.rstrip('\n').split('\x1f') + ['', '', ''])[:3]
+        if not tr or int(ct or 0) < limit:
+            continue
+        val = tr.split('\x1e')[-1].strip()
+        m = re.match(r'^(.*?)\s*·\s*([0-9a-f]{8})\s*$', val)
+        nm, rid = (m.group(1), m.group(2)) if m else (val, '')
+        if rid and root_of(rid, cards.get('forks', {})) == my_root:
+            continue
+        card = cards.get('rooms', {}).get(root_of(rid, cards.get('forks', {}))) if rid else None
+        rank = (card or {}).get('rank') or name_rank(nm, cards)
+        if rank > me_rank:
+            hits.append({'kind': 'nar', 'name': nm, 'room': rid, 'commit': sha[:9], 'subject': subj[:80],
+                         'date': time.strftime('%m-%d %H:%M', time.gmtime(int(ct)))})
+    return hits
+
+
+def message(hits, room):
+    ask = ("curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: http://localhost:" + PORT + "' --data-binary @- "
+           "http://127.0.0.1:" + PORT + "/api/asks <<EOF\n{\"room\":\"" + room + "\",\"title\":\"…\",\"question\":\"…\",\"recommend\":\"…\"}\nEOF")
+    lines = ['협업 검사(collab-guard): 이 파일은 지금 고치지 않습니다 — 우회(Bash 로 고치기 등)하지 마세요.']
+    for h in hits:
+        if h['kind'] == 'ga':
+            lines.append('· 동시 작업: 다른 작업방 %s(요청 %s)이 %s 에 이 파일을 고쳐 놓고 아직 커밋하지 않았습니다. 그 방이 커밋하면 저절로 풀립니다 — '
+                         '이 파일에 막히지 않는 일을 먼저 하고 나중에 다시 시도하세요. 끝까지 안 풀리면 보고를 ⏸ 로.'
+                         % (h['room'], h.get('name') or '모름', h['date'])
+                         + (' 그 방은 쉬는 중이라 저절로 안 풀립니다 — ⏸ 질문에 그 방 번호를 적어 그 방이 커밋하게 해 달라고 하세요.' if h.get('idle') else ''))
+        else:
+            lines.append('· 더 높은 권한의 최근 결정: %s 가 %s 에 정한 줄입니다(커밋 %s «%s» · 방 %s). 바꿔야 하면 그 사람에게 묻습니다 — '
+                         '상황판 맨 위에 질문을 올리고(누가·언제·무엇 + 이 커밋·작업기록 원문 인용) 보고를 ⏸ 로: %s'
+                         % (h['name'], h['date'], h['commit'], h['subject'], h['room'] or '모름', ask))
+    return '\n'.join(lines)
+
+
+def ga_hits(repo, rel, others, mine_prev, forks, cards):
+    """가. 동시 작업 — 장부의 다른 방이 살아 있고, 그 방이 고친 뒤 이 파일이 커밋되지 않았고, 지금 커밋 안 한 변경이 있음.
+    내 기록이 그 방 기록보다 나중이면 건너뜀(그 방 고치기가 실패·되돌려진 뒤 내가 이미 고침 — Fable 완료 검증 3)."""
+    lv = live_rooms()
+
+    def status_of(e):
+        ids = {e.get('room'), e.get('root')} | {c for c, f in forks.items() if root_of(c, forks) == e.get('root')}
+        if lv is not None:
+            for i in ids:
+                if i and i in lv:
+                    return lv[i] or 'live'                         # 쉬었다 이어진 방(새 프로세스 번호)도 같은 방
+        return 'live' if alive(e.get('pid')) else None             # 목록에 없거나 낡음 — 프로세스 번호로(터미널 창 세션 포함)
+    cand = [(e, status_of(e)) for e in others if e.get('at', 0) > mine_prev]
+    cand = [(e, st) for e, st in cand if st]
+    if not cand:
+        return []
+    _, st = git(repo, 'status', '--porcelain', '--', rel)
+    if not st.strip():
+        return []
+    _, ct = git(repo, 'log', '-1', '--format=%ct', '--', rel)
+    last = int(ct.strip() or 0)
+    for e, stt in cand:
+        if e.get('at', 0) > last:
+            card = cards.get('rooms', {}).get(e.get('root')) or {}
+            return [{'kind': 'ga', 'room': e.get('room'), 'name': card.get('name'), 'idle': stt == 'idle',
+                     'date': time.strftime('%m-%d %H:%M', time.gmtime(e['at']))}]
+    return []
+
+
+def repos_for(cmd, cwd):
+    """이 Bash 명령이 건드렸을 저장소 — 지금 폴더의 저장소 + 명령에 경로가 나오는 알려진 저장소."""
+    out = set()
+    rc, top = git(cwd or os.getcwd(), 'rev-parse', '--show-toplevel', timeout=1.5)
+    if rc == 0:
+        out.add(top.strip())
+    known = [BASE]
+    try:
+        known += [p.get('dir') for p in json.load(open(os.path.join(BASE, 'projects.json'))) if p.get('dir')]
+    except Exception:
+        pass
+    for k in known:
+        if k and (k in cmd) and os.path.isdir(os.path.join(k, '.git')):
+            out.add(os.path.realpath(k))
+    return out
+
+
+def bash_mark_path(room):
+    return os.path.join(DIR, 'bash-' + room + '.json')
+
+
+def bash_post(inp, c, room, cards, forks, my_root, pid):
+    """Bash 뒤 — 시작 표시 뒤 바뀐 파일을 이 방 이름으로 장부에 적고, 살아 있는 다른 방의 미커밋 기록이 있으면 사후 경고.
+    Bash 는 미리 막을 수 없어 «적기 + 사후 경고» 까지 (Fable 완료 검증 1)."""
+    try:
+        mk = json.load(open(bash_mark_path(room)))
+        os.remove(bash_mark_path(room))
+    except Exception:
+        return 0
+    t0 = mk.get('t', 0) - 1
+    cmd = str((inp.get('tool_input') or {}).get('command') or '')
+    long_run = time.time() - mk.get('t', 0) > 60
+    # 다른 방의 Bash 가 같은 때 돌고 있었으면 바뀐 파일이 누구 것인지 모름 — 명령에 나온 파일만 내 것으로
+    #   (12-23~25 기록만: 커밋 한 번 없는 읽기 방 3곳이 남의 Bash 고침을 제 이름으로 적어 «멈췄을 것» 3건이 잘못 잡힘)
+    lvb = live_rooms()
+    busy_other = False
+    try:
+        for fn in os.listdir(DIR):
+            m = re.match(r'^bash-([0-9a-f]{8})\.json$', fn)
+            if not m or m.group(1) == room:
+                continue
+            try:
+                t = json.load(open(os.path.join(DIR, fn))).get('t', 0)
+            except Exception:
+                continue
+            if t <= time.time() and time.time() - t < 600 and (lvb is None or m.group(1) in lvb or root_of(m.group(1), forks) in lvb):
+                busy_other = True
+                break
+    except OSError:
+        pass
+    named_only = long_run or busy_other
+    hits, n = [], 0
+    for repo in repos_for(cmd, inp.get('cwd')):
+        if time.time() - T0 > 3.5:
+            break                                                  # 5초 제한 안에 — 나머지는 통과
+        rc, st = git(repo, 'status', '--porcelain', '-z', timeout=2)
+        if rc != 0:
+            continue
+        for ent in st.split('\0'):
+            if len(ent) < 4:
+                continue
+            rel = ent[3:]
+            path = os.path.realpath(os.path.join(repo, rel))
+            if SKIP.search(path) or os.path.isdir(path):
+                continue
+            try:
+                if os.path.getmtime(path) < t0:
+                    continue
+            except OSError:
+                continue
+            others, mine_prev = ledger(path, my_root)
+            if any(e.get('at', 0) >= t0 for e in others):
+                continue                                           # 내 명령 도는 동안 다른 방도 고침 — 누구 것인지 모름, 내 이름으로 안 적음
+            if named_only and rel not in cmd and os.path.basename(rel) not in cmd:
+                continue                                           # 60초 넘게 돈 명령·다른 방 Bash 와 겹침 — 명령에 나온 파일만 내 것으로
+            hits += [dict(h, file=path) for h in ga_hits(repo, rel, others, mine_prev, forks, cards)]
+            ledger(path, my_root, {'room': room, 'root': my_root, 'pid': pid, 'at': time.time(), 'via': 'bash'})
+            n += 1
+    if n:
+        log_event({'room': room, 'bash_files': n}) if os.environ.get('CG_DEBUG') else None
+    if not hits:
+        return 0
+    log_event({'room': room, 'tool': 'Bash', 'mode': c.get('mode'), 'hits': hits})
+    if c.get('mode') == 'on':
+        lines = ['협업 검사(collab-guard) 사후 경고: 방금 명령이 고친 파일에 다른 작업방이 아직 커밋하지 않은 줄이 있습니다.']
+        for h in hits:
+            lines.append('· %s — 작업방 %s(요청 %s, %s%s). 그 방의 줄은 커밋하지 마세요: git add 는 내 줄만(경로·git add -p), 섞였으면 그 방 줄을 되돌리지 말고 보고를 ⏸ 로.'
+                         % (h['file'], h['room'], h.get('name') or '모름', h['date'], ' · 쉬는 중이라 저절로 안 풀림' if h.get('idle') else ''))
+        sys.stderr.write('\n'.join(lines) + '\n')
+        return 2
+    return 0
+
+
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w-]*)\1.*?^\s*\2\s*$", re.S | re.M)
+LEAD = {'sudo', 'then', 'do', 'else', 'env', 'time', 'command', 'exec', '!', '{'}
+ARG_OPTS = {'commit': {'-m', '-F', '-C', '-c', '-t', '--message', '--file', '--author', '--date', '--template', '--fixup', '--squash', '--reuse-message', '--trailer'},
+            'restore': {'-s', '--source'}, 'stash': {'-m', '--message'}, 'clean': {'-e', '--exclude'}}
+
+
+def segments(cmd):
+    """명령을 ; && | 줄바꿈으로 나눈 낱말들 — 따옴표 안은 한 낱말. 못 나누면 []."""
+    lex = shlex.shlex(HEREDOC.sub(' ', cmd).replace('\\\n', ' '), posix=True, punctuation_chars=';&|()\n')
+    lex.whitespace, lex.commenters, lex.whitespace_split = ' \t\r', '', True
+    out = [[]]
+    try:
+        for t in lex:
+            if t and set(t) <= set(';&|()\n'):
+                out.append([])
+            else:
+                out[-1].append(t)
+    except ValueError:
+        return []
+    return [x for x in out if x]
+
+
+def git_reach(sub, a):
+    """이 git 명령이 닿는 곳 — ('paths', [경로]) · ('all', None) · ('index', None) · None(남의 것과 상관없음)."""
+    flags, pos, after, i = [], [], None, 0
+    while i < len(a):
+        t = a[i]
+        if after is not None:
+            after.append(t)
+        elif t == '--':
+            after = []
+        elif t.startswith('-') and t != '-':
+            flags.append(t)
+            takes = ARG_OPTS.get(sub, set())
+            if t in takes or (sub == 'commit' and re.match(r'^-[a-zA-Z]*[mFCct]$', t)):
+                i += 1
+        else:
+            pos.append(t)
+        i += 1
+    short = ''.join(f[1:] for f in flags if not f.startswith('--'))
+    paths = pos + (after or [])
+    if sub == 'add':
+        if 'n' in short or '--dry-run' in flags:
+            return None
+        return ('paths', paths) if paths else ('all', None) if 'A' in short or 'u' in short or {'--all', '--update'} & set(flags) else None
+    if sub == 'commit':
+        if '--dry-run' in flags:
+            return None
+        first = ''.join(re.sub(r'[mFCct].*$', '', f[1:]) for f in flags if not f.startswith('--'))
+        return ('all', None) if 'a' in first or '--all' in flags else ('paths', paths) if paths else ('index', None)
+    if sub == 'stash':
+        if pos and pos[0] not in ('push', 'save'):
+            return None
+        return ('paths', after) if after else ('all', None)
+    if sub == 'reset':
+        return ('all', None) if '--hard' in flags else None
+    if sub == 'checkout':
+        p = after if after else [x for x in pos if x in ('.', ':/') or x.endswith('/') or '*' in x]
+        return ('paths', p) if p else ('all', None) if 'f' in short or '--force' in flags else None
+    if sub == 'restore':
+        return None if ('S' in short or '--staged' in flags) and not ('W' in short or '--worktree' in flags) else ('paths', paths) if paths else None
+    if sub == 'clean':
+        return None if 'n' in short or not ('f' in short or '--force' in flags) else ('paths', paths) if paths else ('all', None)
+    return None
+
+
+def sweep_check(inp, c, room, cards):
+    """같은 폴더에서 지금 일하는 다른 방의 미커밋 파일까지 건드리는 git 명령 — 실행 전 거절 (여러 방 같이 고치기 · D25).
+    쉬는 방은 안 셈 — /개발완료 가 쉬는 방이 남긴 것을 모아 커밋하는 것은 정상."""
+    cmd = str((inp.get('tool_input') or {}).get('command') or '')
+    if 'git' not in cmd:
+        return 0
+    forks = cards.get('forks', {})
+    busy = {root_of(r, forks) for r, st in (live_rooms() or {}).items() if st == 'busy'} - {root_of(room, forks)}
+    if not busy:
+        return 0
+    here, theirs, what, led = inp.get('cwd') or os.getcwd(), [], '', None
+    for seg in segments(cmd):
+        while seg and (seg[0] in LEAD or re.match(r'^\w+=', seg[0])):
+            seg = seg[1:]
+        if not seg:
+            continue
+        if seg[0] == 'cd' and len(seg) > 1:
+            here = os.path.join(here, os.path.expanduser(seg[1]))
+            continue
+        if os.path.basename(seg[0]) != 'git':
+            continue
+        a, d = seg[1:], here
+        while a and a[0].startswith('-'):
+            if a[0] in ('-C', '-c') and len(a) > 1:
+                d = os.path.join(d, os.path.expanduser(a[1])) if a[0] == '-C' else d
+                a = a[2:]
+            else:
+                a = a[1:]
+        reach = git_reach(a[0], a[1:]) if a else None
+        if not reach or not os.path.isdir(d):
+            continue
+        rc, top = git(d, 'rev-parse', '--show-toplevel', timeout=1.5)
+        if rc != 0:
+            continue
+        repo = top.strip()
+        if reach[0] == 'index':
+            _, out = git(d, 'diff', '--cached', '--name-only', '-z', timeout=2)
+            files = [f for f in out.split('\0') if f]
+        else:
+            _, out = git(d, 'status', '--porcelain', '-z', '-uall', *(['--'] + reach[1] if reach[1] else []), timeout=2)
+            files = [e[3:] for e in out.split('\0') if len(e) > 3]
+        if led is None:
+            try:
+                led = json.load(open(os.path.join(DIR, 'ledger.json')))
+            except Exception:
+                return 0
+        for rel in files:
+            es = led.get(os.path.realpath(os.path.join(repo, rel)), [])
+            last = max(es, key=lambda e: e.get('at', 0)) if es else None
+            if not last or root_of(last.get('root') or last.get('room'), forks) not in busy:
+                continue
+            _, ct = git(repo, 'log', '-1', '--format=%ct', '--', rel, timeout=1.5)
+            if last.get('at', 0) > int(ct.strip() or 0) and (rel, last.get('room')) not in theirs:
+                theirs.append((rel, last.get('room')))
+                what = what or 'git ' + ' '.join(a)[:60]
+            if len(theirs) >= 8 or time.time() - T0 > 3.5:
+                break
+    if not theirs:
+        return 0
+    log_event({'room': room, 'tool': 'Bash', 'mode': c.get('mode'), 'sweep': what, 'files': [t[0] for t in theirs]})
+    if c.get('mode') != 'on':
+        return 0
+    sys.stderr.write('협업 검사(collab-guard): «%s» 는 지금 못 씁니다 — 같은 폴더에서 일하는 다른 방이 아직 커밋하지 않은 파일까지 건드립니다.\n%s\n'
+                     '내 파일만 적어서 하세요: git add <내 파일> 뒤 git commit -m "…" -- <내 파일>. 다른 방 파일은 되돌리지도 커밋하지도 않습니다.\n'
+                     % (what, '\n'.join('· %s — 작업방 %s' % t for t in theirs)))
+    return 2
+
+
+def main():
+    try:
+        inp = json.load(sys.stdin)
+    except Exception:
+        return 0
+    c = conf()
+    if c.get('mode') == 'off':
+        return 0
+    tool = str(inp.get('tool_name') or '')
+    ev = str(inp.get('hook_event_name') or 'PreToolUse')
+    ti = inp.get('tool_input') or {}
+    sid = str(inp.get('session_id') or os.environ.get('CLAUDE_CODE_SESSION_ID') or '')
+    room = sid[:8]
+    if not re.match(r'^[0-9a-f]{8}$', room):
+        return 0
+    if tool == 'Bash' and ev == 'PreToolUse':                      # Bash 시작 표시 — 뒤(PostToolUse)에서 바뀐 파일을 셈
+        os.makedirs(DIR, exist_ok=True)
+        json.dump({'t': time.time()}, open(bash_mark_path(room), 'w'))
+        try:
+            pre_cards = json.load(open(CARDS))
+        except Exception:
+            pre_cards = {}
+        return sweep_check(inp, c, room, pre_cards)
+    try:
+        cards = json.load(open(CARDS))
+    except Exception:
+        cards = {}
+    forks = cards.get('forks', {})
+    my_root = root_of(room, forks)
+    me = cards.get('rooms', {}).get(my_root) or cards.get('rooms', {}).get(room)
+    pid = my_pid()
+    if tool == 'Bash':
+        return bash_post(inp, c, room, cards, forks, my_root, pid)
+    fp = ti.get('file_path') or ti.get('notebook_path') or ''
+    if not fp:
+        return 0
+    path = os.path.realpath(fp if os.path.isabs(fp) else os.path.join(inp.get('cwd') or os.getcwd(), fp))
+    if SKIP.search(path):
+        return 0
+    mine = {'room': room, 'root': my_root, 'pid': pid, 'at': time.time()}
+    others, mine_prev = ledger(path, my_root)
+    if not os.path.exists(path):
+        ledger(path, my_root, mine)
+        return 0                                                   # 새 파일 — 장부에만
+    rc, top = git(os.path.dirname(path), 'rev-parse', '--show-toplevel')
+    if rc != 0:
+        ledger(path, my_root, mine)
+        return 0                                                   # git 밖
+    repo = top.strip()
+    rel = os.path.relpath(path, repo)
+    hits = ga_hits(repo, rel, others, mine_prev, forks, cards)
+    # 나. 사람 — 주인 방·기록 없는 방은 줄 이력 검사 안 함
+    if c.get('nar') and me and (me.get('rank') or 4) < 4:
+        hits += nar_hits(repo, rel, edit_lines(path, ti, tool), me.get('rank') or 1, my_root, cards, int(c.get('days') or 14))
+    if not hits or c.get('mode') != 'on':
+        ledger(path, my_root, mine)                                # 고치기가 진행되는 경우만 장부에
+    if not hits:
+        return 0
+    log_event({'room': room, 'file': path, 'tool': tool, 'mode': c.get('mode'), 'me': (me or {}).get('name'), 'hits': hits})
+    if c.get('mode') == 'on':
+        sys.stderr.write(message(hits, room) + '\n')
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception as e:                                         # 검사 고장 — 통과 + 기록
+        log_event({'error': str(e)[:200]})
+        sys.exit(0)

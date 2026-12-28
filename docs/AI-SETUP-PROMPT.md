@@ -196,7 +196,7 @@ node -e 'const fs=require("fs"),p=require("path"),f=p.join(require("os").homedir
 ```
 
 - `defaultMode: auto` lets Claude Code decide which actions run without asking (see Claude Code's permission docs). Without it background rooms stop at every prompt.
-- `bgIsolation: none`: rooms edit project folders directly (the board keeps it to one editing room per project).
+- `bgIsolation: none`: rooms edit project folders directly (the board runs one editing room per project, or more when «In parallel» is raised and the tasks touch different files).
 - Trust each project folder once: `cd <folder> && claude` → trust → `/exit`.
 - `pm2 startup` → paste the `sudo …` line it prints.
 - **If Claude Code is not logged in** (step 1): `claude auth login` (Claude subscription Pro/Max/Team) or `claude auth login --console` (API key, pay per use — set a spend limit). It prints a link → open it in any browser → sign in → paste the code back. Explain the two choices in one line each (docs/INSTALL.md step 4b). You cannot finish the test room without it.

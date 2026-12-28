@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.102] - 2026-12-28
+
+- **Several sessions at once in one project** — until now each project ran one editing session at a time, whatever the tasks were. Set «In parallel» on the project card (2–4) and tasks that change different files run together. Before each task the pre-check estimates which files it will change; a task that touches the same file waits. The board also attaches a guard to every session so it cannot edit, commit, stash or reset files another working session has not committed yet, and builds still run one at a time. Deploys, verification and DB schema work always run alone, and no extra session opens when memory or CPU is short — the line above the queue says why. Default is still one at a time; needs python3 and git.
+
 ## [0.6.101] - 2026-12-28
 
 - **Chat with AI: send a task in one press** — when the chat writes a task for you, the box now has «▶ Give to <project>» (and «Edit first»), so there is nothing to copy and paste. It can go to another project's queue, and pressing twice queues it once. When a Fable verdict is needed, the chat now hands you a task box for it, because the read-only chat cannot call other models itself.

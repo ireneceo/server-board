@@ -8,8 +8,8 @@ const { board, sb } = loadBoard({});
 test.after(() => sb.cleanup());
 
 test('원본 서버만 쓰는 도구는 안 세고, 공개판에 들어가는 파일은 셈', () => {
-  for (const f of ['bin/collab-guard', 'bin/collab-guard.test.sh', 'bin/room-phases', 'kit/RELEASE.md', 'kit/export-public.sh', 'kit/share/MESSAGE.md', 'session-state.md']) assert.equal(board.pubPathMatch(f), false, f);
-  for (const f of ['board/server.js', 'board/account.js', 'board/runner/dev-chrome.sh', 'board/test/rooms.test.js', 'bin/mem-slot', 'bin/browse', 'kit/verify.sh', 'public/README.md', 'morning-check.sh']) assert.equal(board.pubPathMatch(f), true, f);
+  for (const f of ['bin/collab-guard.test.sh', 'bin/room-phases', 'kit/RELEASE.md', 'kit/export-public.sh', 'kit/share/MESSAGE.md', 'session-state.md']) assert.equal(board.pubPathMatch(f), false, f);
+  for (const f of ['board/server.js', 'board/account.js', 'board/runner/dev-chrome.sh', 'board/test/rooms.test.js', 'bin/mem-slot', 'bin/collab-guard', 'bin/browse', 'kit/verify.sh', 'public/README.md', 'morning-check.sh']) assert.equal(board.pubPathMatch(f), true, f);
 });
 
 test('묶기 도구가 복사하는 파일을 모두 셈(원본 저장소에서만)', (t) => {

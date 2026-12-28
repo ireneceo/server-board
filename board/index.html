@@ -8970,6 +8970,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         }
         if (sv) sumRow(K('서비스', 'Services'), [], sv);
         if (p.verify && (OWN_NOW || p.verify.ready || p.verify.on || p.verify.draining)) verifyRow(p, sumRow(K('검증', 'Verify'), []));
+        // 👥 같이 고치는 방 수 — 파일이 안 겹치는 일은 같이 (D25)
+        if (OWN_NOW && p.parallel) {
+          var pr = sumRow(K('동시 작업', 'In parallel'), []); pr.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
+          var ps = document.createElement('select'); ps.setAttribute('aria-label', K('같이 일하는 방 수', 'Sessions at the same time'));
+          for (var pn = 1; pn <= p.parallel.max; pn++) { var po = document.createElement('option'); po.value = String(pn); po.textContent = pn === 1 ? K('한 번에 하나씩', 'One at a time') : K('파일이 안 겹치면 ' + pn + '개까지', 'Up to ' + pn + ' if files differ'); if (pn === p.parallel.n) po.selected = true; ps.appendChild(po); }
+          ps.addEventListener('change', function () { act('/api/parallel', { project: p.key, n: Number(ps.value) }, ps); });
+          ps.title = K('서로 다른 파일을 고치는 일은 같이 돌려요. 같은 파일이면 앞 방이 끝난 뒤에 · 배포·검증·DB 구조 일은 늘 혼자 · 메모리가 모자라면 기다려요', 'Tasks that change different files run together. Same file: after the first one · deploy, verification and DB schema work always runs alone · waits when memory is short');
+          pr.appendChild(ps);
+        }
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
         else if (OWN_NOW && data.browseSetup) { var aiS = sumRow(K('AI 테스트', 'AI test'), []); aiS.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;'; var aiT = el('span', 'muted', '⚪ ' + data.browseSetup.text); aiS.appendChild(aiT); aiS.appendChild(copyBtn(K('명령 복사', 'Copy command'), data.browseSetup.cmd)); aiS.title = K('서버 창(터미널)에 붙여 넣기 — 끝나면 1분 안에 «앞으로 끝나는 일 저절로 AI 테스트»·«다 통과하면 완료 처리까지» 체크가 나와요\n', 'Paste in a server terminal — within a minute the «auto AI test» and «mark done when all pass» checkboxes appear\n') + data.browseSetup.cmd; }

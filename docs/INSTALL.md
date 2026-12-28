@@ -213,7 +213,7 @@ node -e 'const fs=require("fs"),p=require("path"),f=p.join(require("os").homedir
 ```
 
 - `defaultMode: auto` lets Claude Code decide which actions run without asking (see Claude Code's permission docs for exactly what it allows). Without it, background agents stop at every permission prompt and wait for you.
-- `bgIsolation: none` — background agents edit the project folder directly. The board makes sure only **one** editing agent runs per project. Left unset, each session works on its own branch under `.claude/worktrees/…`, cannot see uncommitted files in the folder (and redoes work), and its result must be merged by hand — the board then warns when you queue a task while the folder has uncommitted changes.
+- `bgIsolation: none` — background agents edit the project folder directly. The board runs **one** editing agent per project, or up to 4 when you set «In parallel» on the project card (only for tasks that touch different files). Left unset, each session works on its own branch under `.claude/worktrees/…`, cannot see uncommitted files in the folder (and redoes work), and its result must be merged by hand — the board then warns when you queue a task while the folder has uncommitted changes.
 
 And once per project folder: `cd /path/to/project && claude` → answer "Yes, I trust this folder" → `/exit`.
 
