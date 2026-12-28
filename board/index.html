@@ -1586,7 +1586,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>대기 업무</b> = 새로 넣고 아직 시작 안 한 일 → 카드의 «대기 중» 목록. 먼저 하려면 <b>«우선 실행»</b>.</li>
       <li><b>대기열이 안 움직일 때:</b> «대기 중» 바로 아래 <b>↳ 줄</b>에 이유가 나옵니다 — 같은 솔루션에서 일하는 중이면 기다립니다(한 폴더는 한 방만 고침). 일하던 중 질문·허락 창에서 멈춘 방은 90초 넘게 답이 없으면 질문을 맨 위로 올리고 비켜 세운 뒤 다음 일을 시작합니다(묻던 명령은 실행하지 않음 · 배포·개발완료 방은 제외). «답 필요» 를 남기고 쉬는 방은 대기열을 막지 않고, 그 방에 보낸 답은 대기열 맨 앞에 섭니다.</li>
       <li>최근 이틀 안에 시작한 방이 보고 없이 끊기면 상황판이 1분 안에 알아서 이어서 시킵니다(방마다 2번까지).</li>
-      <li>버튼 색: <b>주황 = 지금 바로 답·조치</b>(답하기·권고대로·터미널에서 «예»·👀 봤어요) · <b>초록 = 확인·완료</b>(✓ 확인 완료) · <b>보라 = 다음 단계</b>(대기열에 넣기·재개) · 연회색 = 선택·«확인할 곳» 링크. 맨 위 칸 바탕은 답·조치할 것이 있을 때만 빨강(«끝났어요 — 보세요» 만 있으면 바탕 없음). 진한 남색 탭 = 지금 보고 있는 솔루션 · 파란 글자 = 링크·펼치기.</li>
+      <li>버튼 색: <b>주황 = 지금 바로 답·조치</b>(답하기·권고대로·터미널에서 «예»·👀 봤어요) · <b>초록 = 확인·완료</b>(✓ 확인 완료) · <b>«권고대로»</b> 는 정하기만 하면 되는 카드에만 나오고, 직접 할 것(붙여 넣을 명령·화면에서 할 일)이 있으면 <b>«✓ 했어요»</b> 가 나와요(정할 것도 같이 있으면 «✓ 했어요 · 나머지는 권고대로») · <b>보라 = 다음 단계</b>(대기열에 넣기·재개) · 연회색 = 선택·«확인할 곳» 링크. 맨 위 칸 바탕은 답·조치할 것이 있을 때만 빨강(«끝났어요 — 보세요» 만 있으면 바탕 없음). 진한 남색 탭 = 지금 보고 있는 솔루션 · 파란 글자 = 링크·펼치기.</li>
       <li><b>대기 중:</b> 카드의 «대기 중» 목록은 아직 시작 전인 일입니다. 순서를 앞당기려면 그 일의 <b>«우선 실행»</b>, 빼려면 ✕.</li>
       <li><b>일하는 방 실시간 보기·말 걸기:</b> 일하는 방을 펼치면 대화 아래 <b>초록 점 칸</b>에 «지금: 명령 실행 …·파일 고치기 …» 가 몇 초 안에 바뀌어 보입니다(명령·파일·글·차례 끝 하나하나). 말을 적어 <b>«보내기 — 차례 끝나면 전달»</b> 을 누르면 하던 일을 끊지 않고 지금 차례가 끝나는 순간 같은 방에 전달돼요(칸에 «↩ 보낸 말 — 이 차례가 끝나면 전달»). 당장 바로잡아야 하면 <b>«⚡ 지금 끼어들기 (하던 명령 중단)»</b> — 돌던 명령을 멈추고 같은 대화로 바로 전달합니다(새 방 안 만듦 · 빌드·배포 중이면 그 명령이 끊김). 기본을 터미널처럼 «바로 끼어들기» 로 바꾸려면 버튼 아래 «보내기 방식 · 바꾸기».</li>
       <li><b>✓ 끝난 방 한 번에 완료 처리:</b> 맨 위 제목 옆 버튼은 모든 솔루션, 카드 아래 버튼은 그 솔루션의 «끝남»·«지난 방» 을 한꺼번에 완료 목록으로 옮겨요. 일하는 중·답을 기다리는 방은 그대로 두고, 누르기 전에 옮길 방 이름을 보여 줍니다. 지우는 게 아니라 «완료 목록» 에서 다시 꺼낼 수 있어요.</li>
@@ -1631,7 +1631,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>⚡ Run first:</b> a session started with «Run now» shows «⚡ Run first» and, after you answer its question, continues right away instead of going back in the queue. Any session can be made to continue now with <b>«⚡ Run first»</b> on its row or <b>«⚡ Send & run first»</b> in the reply box (it does not wait for another session in the same folder). Turn it off with «⚡ Run first · turn off»; marking it done clears it.</li>
       <li><b>Queue not moving?</b> The <b>↳ line</b> under «Queued» says why — if a session is working in the same project, it waits (one session edits a folder at a time). A session that stops mid-task at a question or permission prompt for more than 90 seconds gets its question moved to the top and is set aside so the next task can start (the command it asked about is not run · deploy and dev-done sessions excepted). A session that ended with «Needs answer» does not block the queue, and your reply to it goes to the front of the queue.</li>
       <li>If a session started in the last two days stops without a report, the board tells it to continue within a minute (at most twice per session).</li>
-      <li>Button colours: <b>yellow = answer / act now</b> (Reply · «Yes» in the terminal) · <b>green = confirm / done</b> (✓ Confirm done) · <b>orange = review</b> (👀 Seen) · <b>purple = next step</b> (Add to queue · Resume) · light grey = optional. Dark navy tab = the project you are viewing · blue text = links and expanders.</li>
+      <li>Button colours: <b>yellow = answer / act now</b> (Reply · «Yes» in the terminal) · <b>green = confirm / done</b> (✓ Confirm done) · <b>orange = review</b> (👀 Seen) · <b>purple = next step</b> (Add to queue · Resume) · <b>«As recommended»</b> appears only when a decision is all that is needed; if there is something for you to do (commands to paste, a screen to open) you get <b>«✓ Done»</b> (or «✓ Done · rest as recommended» when both) · light grey = optional. Dark navy tab = the project you are viewing · blue text = links and expanders.</li>
       <li><b>Scheduled checks (◷):</b> in a card's «Scheduled checks» box, set a time (__TZ_NAME__) and weekdays and tick what to do — dev done · deploy · inquiries · dev start; only the ticked steps run, in one session, in that order. Any time of day. «Deploy» deploys committed work by itself when nothing blocks it (untick it to turn automatic deploy off). «Inquiries» reads new production inquiries/feedback and queues each item that needs development with its inquiry number (never the same number twice; decisions come to the top as a question). A time with only «Inquiries» ticked does not pause — it starts when that project's working session finishes.</li>
       <li><b>Deploy button · scheduled check:</b> no choices, always the same order — the project pauses → working sessions stop (the Deploy button stops them right away; a scheduled check lets them note a resume point first, forced after 10 min) → the deploy (check) session deploys only committed work (in-progress work is left out) → when it finishes, the pause lifts and stopped sessions continue. One deploy at a time on the whole server. After you press it the button shows «● Deploy preparing · n min» → «● Deploy running · n min» (click to open the deploy session); when it finishes it shows «✓ done HH:MM» for 12 hours («✗ blocked» in yellow if it got stuck).</li>
       <li><b>Dev-done button:</b> if a session is working in the same project you are asked «When?» — right after it finishes (recommended) · after it saves and stops · right now (risk of overlap).</li>
@@ -3119,6 +3119,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var w = el('div', 'ask-perm', s.code
       ? K('⚠ ' + where + '에서 ' + hm + ' 에 실행됐지만 오류로 끝났어요(종료 코드 ' + s.code + ') — 화면의 오류를 보고 다시 쳐 주세요(오류 없이 끝나면 저절로 넘어가요). 모르겠으면 마지막 몇 줄을 «말로 답하기» 로 보내 주세요.',
           '⚠ Ran in ' + where + ' at ' + hm + ' but ended with an error (exit code ' + s.code + ') — check the error and run it again (it moves on by itself once it ends without error). If unsure, send the last few lines with «Answer in words».')
+      : s.decide ? K('✓ ' + where + '에서 ' + hm + ' 에 오류 없이 실행된 것을 봤어요 — 정할 것이 같이 있어 저절로 넘기지 않았어요. 권고대로면 «✓ 했어요 · 나머지는 권고대로», 다르면 «말로 답하기».', '✓ Seen running without error in ' + where + ' at ' + hm + ' — there is also something to decide, so it was not passed on automatically. Press «✓ Done · rest as recommended», or answer in words.')
       : s.unsent ? K('✓ ' + where + '에서 ' + hm + ' 에 오류 없이 실행된 것을 봤어요 — 이어 줄 방이 없어 상황판이 대신 넘기지 못했어요. 결과를 «✓ 했어요»·답하기로 보내 주세요.', '✓ Seen running without error in ' + where + ' at ' + hm + ' — no session to pass it to, so send the result with «✓ Done» or a reply.')
       : K('✓ ' + where + '에서 ' + hm + ' 에 실행된 것을 봤어요 — 상황판이 방에 넘겼어요(곧 목록에서 빠짐).', '✓ Seen running in ' + where + ' at ' + hm + ' — the board passed it to the session (leaves the list shortly).'));
     if (s.code) { w.style.color = 'var(--red)'; }
@@ -3665,7 +3666,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var fx = bi.fix;
     if (fx) {
       var FS = { queued: K('🔧 고치기 대기', '🔧 fix queued'), working: K('🔧 고치는 중', '🔧 fixing') + (fx.room ? K(' (방 ', ' (session ') + fx.room + ')' : ''), rerun: K('🔁 고친 뒤 AI 테스트 다시', '🔁 re-testing after the fix'),
-        done: fx.again ? K('👤 고친 뒤에도 문제 — 사람 확인 필요(재시험은 1번만)', '👤 still a problem after the fix — needs a person (one re-test only)') : K('✅ 고친 뒤 AI 테스트 다시 봄', '✅ re-tested after the fix'), stopped: K('🔧 고치기 멈춤 — 그 방 보고를 보세요', '🔧 fix stopped — see that session\'s report'), gone: K('🔧 고치기가 대기열에서 빠졌어요', '🔧 fix removed from the queue') };
+        done: fx.again ? K('👤 고친 뒤에도 문제 — 사람 확인 필요(재시험은 1번만)', '👤 still a problem after the fix — needs a person (one re-test only)') : K('✅ 고친 뒤 AI 테스트 다시 봄', '✅ re-tested after the fix'), stopped: K('🔧 고치기 멈춤 — 그 방 보고를 보세요', '🔧 fix stopped — see that session\'s report'), gone: K('🔧 고치기가 대기열에서 빠졌어요', '🔧 fix removed from the queue'),
+        already: K('☑ 이미 고친 문제예요', '☑ already fixed') + (fx.done && fx.done.what ? ' — ' + fx.done.what : '') + (fx.done && fx.done.commit ? K(' (커밋 ', ' (commit ') + fx.done.commit + ')' : '') };
       var fl = el('span', null, FS[fx.state] || ''); fl.style.cssText = 'flex:1 1 100%;'; w.appendChild(fl);
     }
     var fixBusy = fx && (fx.state === 'queued' || fx.state === 'working' || fx.state === 'rerun');
@@ -3737,9 +3739,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (OWN_NOW && !pk) w.appendChild(browseAutoDoneChk());   // 솔루션 카드에선 머리 «AI 테스트» 줄에 있음
     return w;
   }
-  // 🤖 AI 자동 테스트 아침 요약 — «무엇인지 · 할 일이 있는지» 를 먼저 말함
-  //   일마다 한 칸에만 셈(❌ 문제 > 👤 직접 볼 것 > ✅ 문제없음 — 합이 전체 건수) · 문제 줄은 «AI 가 본 문제» 문장을 고름(첫 문장이 통과한 내용일 때가 많음)
-  //   «닫기» 를 누른 뒤(보는 사람마다) 또는 지난 24시간 안에 셈한 자동 테스트만
+  function whereShort(s) {
+    var t = String(s || '').split(' — ')[0].replace(/^(post|pre)-build gate:\s*/i, '').replace(/\s*\([^)]*\)?/g, '').replace(/[.\s]+$/, '');
+    if (t.length <= 32) return t;
+    var cut = t.slice(0, 32), sp = cut.lastIndexOf(' ');
+    return (sp > 12 ? cut.slice(0, sp) : cut) + '…';
+  }
   function browseProbLine(what) {
     var ss = String(what || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?。])\s+|(?<=다\.)\s*/).filter(Boolean);
     var bad = /그런데|하지만|다만|않|안 |없|못 |다름|다릅|틀|잘못|남아|남은|빈칸|깨|잘림|겹|오류|에러|not exist|404|500|error|fail/i;
@@ -3754,7 +3759,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var r = (data.rooms || []).filter(function (x) { return x.sessionId === sid; })[0] || (Array.isArray(data.completed) ? data.completed : []).filter(function (x) { return x.sessionId === sid; })[0];
       return r ? (r.name || r.id) : sid.slice(0, 8);
     };
-    var items = [], c = { n: 0, pass: 0, prob: 0, human: 0, cut: 0 }, humanNames = [];
+    var items = [], c = { n: 0, pass: 0, prob: 0, human: 0, cut: 0, ask: 0, fixing: 0, past: 0, moved: 0 }, humanNames = [];
     Object.keys(data.browse).forEach(function (k) {
       var b = data.browse[k]; if (!b || !b.autoRun) return;
       if (b.cut && !b.settledAt && Date.parse(b.at) > since) { c.cut++; return; }   // 45분에 멈춰 결과 없음
@@ -3762,7 +3767,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       c.n++; var t = b.tally || {};
       var hu = (b.human || []).length || (t.unseen || 0);
       if (t.problem) c.prob++; else if (hu) { c.human++; humanNames.push(nameOf(k)); } else c.pass++;   // 한 일은 한 칸에만 — 숫자 합 = 전체
-      items.push({ k: k, b: b, hu: hu });
+      // 문제 줄은 지금 상태로 나눔 — 이미 고침·고치는 중은 «정할 것» 이 아님
+      var fs = t.problem && b.fix && b.fix.state, how = !t.problem ? '' : fs === 'already' ? 'past' : fs === 'queued' || fs === 'working' || fs === 'rerun' ? 'fixing' : b.moved ? 'moved' : 'ask';
+      if (how) c[how]++;
+      items.push({ k: k, b: b, hu: hu, how: how });
     });
     if (!c.n && !c.cut) return null;
     var w = el('div', 'browse-morning'); w.setAttribute('role', 'status');
@@ -3776,14 +3784,20 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     ok.addEventListener('click', function () { act('/api/browse-summary-seen', {}, ok).then(function () { if (lastData) lastData.browseSeenAt = new Date().toISOString(); w.remove(); }); });
     head.appendChild(ok); w.appendChild(head);
     // 결론 한 줄 — 할 일이 있는지 먼저
-    var todo = c.prob ? K('👉 할 일: 아래 ❌ ' + c.prob + '개를 고치게 맡길지 정하기', '👉 To do: decide whether to queue fixes for the ' + c.prob + ' ❌ below')
+    var todo = c.ask ? K('👉 할 일: 아래 ❌ ' + c.ask + '개를 고치게 맡길지 정하기', '👉 To do: decide whether to queue fixes for the ' + c.ask + ' ❌ below')
+      : c.moved ? K('👉 급한 일 없음 — 테스트 뒤에 일을 더 한 것이 있어요. 확실히 하려면 «AI 테스트 다시»', '👉 Nothing urgent — some tasks moved on after the test. Press «Re-test» to be sure')
+      : c.fixing ? K('👉 할 일 없음 — 나온 문제는 고치는 중이에요', '👉 Nothing to do — the problems are being fixed')
       : c.human ? K('👉 급한 일 없음 — AI 가 화면만으로 판단 못 한 것만 남았어요', '👉 Nothing urgent — only things AI could not judge from the screen')
+      : c.past ? K('👉 할 일 없음 — 나온 문제는 이미 고쳤어요', '👉 Nothing to do — the problems found are already fixed')
       : K('👉 할 일 없음 — 모두 보고대로 됐어요', '👉 Nothing to do — all matched their reports');
     var vt = el('div', null, todo); vt.style.fontWeight = '600'; w.appendChild(vt);
     var rows = [];
     if (c.pass) rows.push(K('✅ 문제없음 ' + c.pass + '개 — 할 일 없어요', '✅ OK ' + c.pass + ' — nothing to do'));
     if (c.human) rows.push(K('👤 직접 볼 것이 남은 일 ' + c.human + '개 — 끝난 일 목록 그 일 카드의 «👤 사람이 볼 것» 줄(실기기·로그인·실제 저장처럼 AI 가 못 한 것) · 시간 날 때', '👤 ' + c.human + ' with things for a person — «👤 For a person» lines on that task card (real device, login, real save) · when you have time'));
-    if (c.prob) rows.push(K('❌ 보고와 다른 곳이 있는 일 ' + c.prob + '개 — 아래', '❌ ' + c.prob + ' differ from the report — below'));
+    if (c.ask) rows.push(K('❌ 보고와 다른 곳이 있는 일 ' + c.ask + '개 — 아래', '❌ ' + c.ask + ' differ from the report — below'));
+    if (c.fixing) rows.push(K('🔧 문제를 고치는 중인 일 ' + c.fixing + '개 — 기다리면 돼요', '🔧 ' + c.fixing + ' being fixed — just wait'));
+    if (c.moved) rows.push(K('🔁 테스트 뒤에 일을 더 한 일 ' + c.moved + '개 — 아래 결과는 그 전 모습', '🔁 ' + c.moved + ' moved on after the test — the result below is from before'));
+    if (c.past) rows.push(K('☑ 문제가 나왔지만 이미 고친 일 ' + c.past + '개 — 할 일 없어요', '☑ ' + c.past + ' had a problem that is already fixed — nothing to do'));
     if (c.cut) rows.push(K('⏱ 45분 넘어 멈춘 테스트 ' + c.cut + '개 — 결과 없음', '⏱ ' + c.cut + ' stopped after 45 min — no result'));
     rows.forEach(function (x) {
       var d = el('div', null, x); d.style.cssText = 'overflow-wrap:anywhere;'; w.appendChild(d);
@@ -3792,11 +3806,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var canFix = function (pk) { return OWN_NOW || ((lastData && lastData.browseCan || {}).projects || []).indexOf(pk) >= 0; };
     items.forEach(function (it) {
       var b = it.b, t = b.tally || {};
+      if (it.how === 'past') {   // 이미 고침 — 이름과 근거 한 줄만(단추 없음 · 다시 맡기기는 그 일 카드의 «🔧 고치기»)
+        var dn = b.fix.done || {}, pr = el('div', 'rmeta', '☑ ' + nameOf(it.k) + ' — ' + (dn.need ? K('이제 필요 없음', 'no longer needed') : K('이미 고침', 'already fixed')) + (dn.what ? ': ' + dn.what : '') + (dn.commit ? K(' (커밋 ', ' (commit ') + dn.commit + ')' : ''));
+        pr.style.cssText = 'overflow-wrap:anywhere;padding-left:1.4em;'; w.appendChild(pr); return;
+      }
       if (!t.problem) return;   // 👤 줄은 요약에 늘어놓지 않음 — 그 일 카드에만
       var row = el('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;overflow-wrap:anywhere;padding:5px 0 0 1.4em;border-top:1px dashed var(--line);';
       var p0 = (b.probs || [])[0];
       var txt = el('div'); txt.style.cssText = 'min-width:0;flex:1 1 240px;';
-      txt.appendChild(el('b', null, '❌ ' + nameOf(it.k)));
+      txt.appendChild(el('b', null, (it.how === 'fixing' ? '🔧 ' : it.how === 'moved' ? '🔁 ' : '❌ ') + nameOf(it.k)));
       var pl = el('div', null, K('AI 가 본 문제: ', 'What AI found: ') + (p0 ? browseProbLine(p0.what) : K('보고와 다른 곳 ' + t.problem + '개', t.problem + ' mismatch(es)')) + (t.problem > 1 ? K(' (외 ' + (t.problem - 1) + '개)', ' (+' + (t.problem - 1) + ' more)') : ''));
       if (p0) pl.title = p0.what;
       txt.appendChild(pl); row.appendChild(txt);
@@ -3807,6 +3825,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var fb = el('button', 'btn', K('🔧 고치게 맡기기', '🔧 Queue a fix')); fb.type = 'button'; fb.style.cssText = 'font-size:12px;padding:3px 9px;';
         fb.title = K('그 솔루션 작업방이 고치고, 다 고치면 AI 테스트가 한 번 더 돌아요. 괜찮다고 보면 누르지 않아도 돼요', 'A session of that project fixes it, then the AI test re-runs once. Skip it if you think it is fine');
         fb.addEventListener('click', function () { if (window.confirm(K('이 문제를 고치는 일을 그 솔루션 대기열에 넣을까요? 다 고치면 AI 테스트가 저절로 한 번 더 돌아요.', 'Queue a fix in that project? When done the AI test re-runs once.'))) act('/api/browse-fix', { sessionId: it.k }, fb); });
+        if (it.how === 'moved') {   // 테스트 뒤에 일을 더 함 — 고치기보다 다시 테스트를 먼저
+          var tb = el('button', 'btn', K('🤖 AI 테스트 다시', '🤖 Re-test')); tb.type = 'button'; tb.style.cssText = fb.style.cssText;
+          tb.title = K('그 방의 새 보고를 기준으로 한 번 더 열어 봐요', 'Opens it once more against the session\'s new report');
+          tb.addEventListener('click', function () { act('/api/browse-check', { sessionId: it.k }, tb); });
+          row.appendChild(tb);
+        }
         row.appendChild(fb);
       }
       w.appendChild(row);
@@ -4075,9 +4099,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (tc && tc.kind === 'ask' && !r.permission) {
       var a = tc.a, k = tc.k, sp = askSpec(a, r);
       if (sp.term) { var shO = a.terminal && a.terminal.length && a.terminal.every(isShellCmd); tip(mk('▸ ' + (shO ? K('서버 창에서 하기', 'Do it in the server window') : K('터미널에서 하기', 'Do it in the terminal')), 'urgent', function () { jumpAsk(r, k, a.terminal && a.terminal.length ? { look: true } : { term: true }); })); }
-      if (sp.done) mk(K('✓ 했어요', '✓ Done'), a.recommend ? '' : 'urgent', function (b) { sendDone(a, r, k, b); });
-      if (a.act && !sp.perm) tip(mk(K('✗ 안 됐어요·막혔어요', '✗ Did not work / stuck'), '', function () { jumpAsk(r, k, { draft: NOTDONE_DRAFT() }); }));
-      if (sp.rec) mk(K('권고대로', 'As recommended'), sp.term ? 'primary' : 'urgent', function (b) { sendRec(a, r, k, b); }).title = K('권고: ', 'Recommendation: ') + a.recommend;
+      if (sp.done) mk(sp.doneLabel, 'urgent', function (b) { sendDone(a, r, k, b); });
+      if (sp.work) tip(mk(K('✗ 안 됐어요·막혔어요', '✗ Did not work / stuck'), '', function () { jumpAsk(r, k, { draft: NOTDONE_DRAFT() }); }));
+      if (sp.rec) mk(sp.recLabel, sp.recHot ? 'urgent' : '', function (b) { sendRec(a, r, k, b); }).title = K('권고: ', 'Recommendation: ') + a.recommend;
       tip(mk(sp.abLabel + nTag, sp.abHot ? 'urgent' : '', function () { jumpAsk(r, k); }));
       var dfb = { target: a.aid ? 'ask' : 'state', aid: a.aid || undefined, project: a.project, text: a.aid ? undefined : (a.stateText || a.question) };
       mk(K('🕓 나중에', '🕓 Later'), '', function (b) { deferIt(dfb, b); });
@@ -5565,21 +5589,22 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (mm && (mm.index > 0 || body !== String(a.title || '').trim())) { q = mm[2].trim(); body = body.slice(0, mm.index + mm[1].length).trim(); }
     }
     var steps = (a.steps || []).join('\n');
-    var reply = !!a.act && !/했어요|«\s*✓|\bdone\b/i.test(q) &&
+    var reply = (!!a.act || (!!(a.terminal && a.terminal.length) && !a.recommend)) && !/했어요|«\s*✓|\bdone\b/i.test(q) &&
       (/(알려|적어|보내|붙여|문구|결과|값을|숫자|번호|무엇|뭐|어느|어떤|tell me|what|which|send)/i.test(q) || /답하기에\s*적|답하기로\s*(보내|적)|reply with/i.test(steps));
     return { body: body, q: q, reply: reply };
   }
-  // 카드 맨 아래 한 칸 — 권고가 있으면 «권고 → 권고대로», 없으면 굵은 질문 → 답하기 / 했어요
-  function askEndBox(a, ae) {
+  // 카드 맨 아래 한 칸 — 굵은 질문·할 것 → 권고. 권고 줄 이름은 실제로 나오는 단추(askSpec)를 따라감
+  function askEndBox(a, r) {
+    var sp = askSpec(a, r), ae = sp.ae;
     if (!a.recommend && !ae.q) return null;
     var box = el('div', 'todo-do ask-end');
     if (ae.q) {
-      box.appendChild(el('span', 'lab', a.recommend ? K('질문', 'Question') : ae.reply ? K('답할 것 — «답하기» 로 보내 주세요', 'Answer — send it with «Reply»') : a.act ? K('할 것 — 다 하면 «✓ 했어요»', 'To do — then «✓ Done»') : K('질문 — «답하기» 로 답해 주세요', 'Question — answer with «Reply»')));
+      box.appendChild(el('span', 'lab', ae.reply ? K('답할 것 — «답하기» 로 보내 주세요', 'Answer — send it with «Reply»') : sp.done ? K('할 것 — 다 하면 «' + sp.doneLabel + '»', 'To do — then «' + sp.doneLabel + '»') : a.recommend ? K('질문', 'Question') : K('질문 — «답하기» 로 답해 주세요', 'Question — answer with «Reply»')));
       box.appendChild(el('div', '', ae.q));
     }
     if (a.recommend) {
       var rl = el('div', ae.q ? 'ask-end-rec' : '');
-      rl.appendChild(el('span', 'lab', K('권고 — 그대로면 «권고대로»', 'Recommendation — if fine, «As recommended»')));
+      rl.appendChild(el('span', 'lab', sp.rec ? K('권고 — 그대로면 «' + sp.recLabel + '»', 'Recommendation — if fine, «' + sp.recLabel + '»') : K('권고', 'Recommendation')));
       rl.appendChild(el('div', '', a.recommend));
       box.appendChild(rl);
     }
@@ -5639,7 +5664,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (a.recommend && special) it.appendChild(el('div', 'ask-rec', K('권고: ', 'Recommendation: ') + a.recommend));
       var asr = askAssignRow(a); if (asr) it.appendChild(asr);
       if (a.act && a.steps && a.steps.length) { var sl = el('ol', 'ask-q'); a.steps.forEach(function (x) { sl.appendChild(richText('li', '', x)); }); it.appendChild(sl); }
-      if (!special) { var endBox = askEndBox(a, ae); if (endBox) it.appendChild(endBox); }
+      if (!special) { var endBox = askEndBox(a, r); if (endBox) it.appendChild(endBox); }
       if (a.act && r) it.appendChild(el('div', 'ask-src', ae.reply
         ? (EN ? 'Send the result with «Reply» — «' + r.name + '» continues in the same conversation' : '결과를 «답하기» 로 보내면 «' + r.name + '» 방이 같은 대화로 이어서 마무리해요')
         : (EN ? 'When done, press «✓ Done» — «' + r.name + '» checks it and finishes in the same conversation' : '다 하면 «✓ 했어요» — «' + r.name + '» 방이 됐는지 보고 같은 대화로 마무리해요')));
@@ -5768,11 +5793,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         bar.appendChild(tb);
       }
       // 터미널에서 명령을 실행해야 하는 일 — 맨 위에 «터미널에서 하기» 를 노랑으로, 답하기는 말로 답할 때만(연회색)
-      var term = !perm && !!((a.terminal && a.terminal.length) || a.terminalHint);
+      var asp = askSpec(a, r), term = asp.term;
       if (term) {
         var shellOnly = a.terminal && a.terminal.length && a.terminal.every(isShellCmd);
-        it.appendChild(el('div', 'ask-perm', shellOnly ? (r ? K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 방 안(«!»)에서는 실행되지 않습니다. 아래 순서대로 서버 명령 줄에 붙여 넣고, 끝나면 ' + (a.act ? '«✓ 했어요»' : '결과를 «말로 답하기» 로') + ' 보내 주세요.', 'Server window task — the command asks for a password, so it cannot run inside the session («!»). Paste it at the server command line as below, then ' + (a.act ? 'press «✓ Done».' : 'send the result with «Answer in words».')) + autoDoneHint()
-                                                         : K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 __OWNER__ 님이 서버 명령 줄에서 직접 해요(작업방 필요 없음). 아래 순서대로 붙여 넣고, 끝나면 ' + (a.act ? '«✓ 했어요» — 이 솔루션 방이 새로 열려 됐는지 확인하고 마무리해요.' : '결과를 «답하기» 로 보내 주세요 — 이 솔루션 방이 새로 열려 이어받아요.'), 'Server window task — the command asks for a password, so you run it at the server command line yourself (no session needed). Paste as below, then ' + (a.act ? 'press «✓ Done» — a new session checks and finishes.' : 'send the result with «Reply» — a new session picks it up.')))
+        it.appendChild(el('div', 'ask-perm', shellOnly ? (r ? K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 방 안(«!»)에서는 실행되지 않습니다. 아래 순서대로 서버 명령 줄에 붙여 넣고, 끝나면 ' + (asp.done ? '«' + asp.doneLabel + '» 를 눌러 주세요.' : '결과를 «말로 답하기» 로 보내 주세요.'), 'Server window task — the command asks for a password, so it cannot run inside the session («!»). Paste it at the server command line as below, then ' + (asp.done ? 'press «' + asp.doneLabel + '».' : 'send the result with «Answer in words».')) + (asp.doneRec ? '' : autoDoneHint())
+                                                         : K('서버 창에서 할 일 — 비밀번호를 묻는 명령이라 __OWNER__ 님이 서버 명령 줄에서 직접 해요(작업방 필요 없음). 아래 순서대로 붙여 넣고, 끝나면 ' + (asp.done ? '«' + asp.doneLabel + '» — 이 솔루션 방이 새로 열려 됐는지 확인하고 마무리해요.' : '결과를 «답하기» 로 보내 주세요 — 이 솔루션 방이 새로 열려 이어받아요.'), 'Server window task — the command asks for a password, so you run it at the server command line yourself (no session needed). Paste as below, then ' + (asp.done ? 'press «' + asp.doneLabel + '» — a new session checks and finishes.' : 'send the result with «Reply» — a new session picks it up.')))
                                              : r ? K('터미널에서 할 일 — 붙일 곳: ' + projName(a.project) + ' «' + r.name + '» 작업방(방 번호 ' + r.id + ')을 맥 터미널에서 열어 그 입력칸에. 상황판 «답하기» 칸에 붙이면 실행되지 않고 글로만 전달돼요.', 'Terminal task — paste into the ' + projName(a.project) + ' «' + r.name + '» session (id ' + r.id + ') opened in your Mac terminal. Pasting into the board reply box does not run it.')
                                              : K('터미널에서 할 일 — 연결된 방이 없어 이 솔루션 방을 새로 열어야 합니다. 답하기로 «터미널 명령 다시 알려 줘» 라고 보내면 새 방이 이어받아요.', 'Terminal task — no linked session, so a new one is needed. Reply «tell me the terminal command again» and a new session picks it up.')));
         // 명령이 있으면 접지 않고 카드에 바로 — 줄마다 «어느 서버 · 어느 창(어느 작업방 입력칸)» + 복사
@@ -5786,13 +5811,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           bar.appendChild(tb2);
         }
       }
-      if (a.act && !perm) {
+      if (asp.work) {
         // 열 화면이 여럿이면 다 «열 화면» 이라 무엇이 무엇인지 몰랐음 — 주소를 이름으로
         (a.links || []).forEach(function (u) { var lk = el('a', 'btn', '↗ ' + u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40)); lk.href = u; lk.target = '_blank'; lk.rel = 'noopener'; lk.title = u; bar.appendChild(lk); });
         // 값·문구를 받아야 하는 일이면 «했어요» 대신 «답하기» 가 주 단추(아래) — 했어요만 누르면 방이 기다리는 값이 안 감
-        if (!ae.reply) {
-          var db = el('button', 'btn' + (a.recommend ? '' : ' urgent'), K('✓ 했어요', '✓ Done'));
-          db.title = K('이 방에 «했어요» 를 보냅니다 — 방이 됐는지 확인하고 이어서 마무리합니다', 'Sends «done» to this session — it checks and finishes the task');
+        if (asp.done) {
+          var db = el('button', 'btn' + (a.deferred ? ' primary' : ' urgent'), asp.doneLabel);
+          db.title = asp.doneRec ? K('«명령을 다 했고, 나머지 정할 것은 권고대로» 를 보냅니다 — 권고: ', 'Sends «commands done, rest as recommended» — ') + a.recommend : K('이 방에 «했어요» 를 보냅니다 — 방이 됐는지 확인하고 이어서 마무리합니다', 'Sends «done» to this session — it checks and finishes the task');
           db.addEventListener('click', function () { sendDone(a, r, ak, db); });
           bar.appendChild(db);
         }
@@ -5802,15 +5827,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         bar.appendChild(nb2);
       }
       // 권고가 있으면 «권고대로» 한 번에 — 글을 안 써도 된다
-      //   허락 창(예/아니오)은 «예» 가 터미널에서만 되므로 빼고, 터미널 일은 답하기와 같이 말로 «권고대로» 를 보낸다
-      var rec = !perm && a.recommend;
-      if (rec) {
-        var rb = el('button', 'btn' + (a.deferred || (term && r) ? ' primary' : ' urgent'), K('권고대로', 'As recommended'));
+      //   직접 할 것(명령·act)이 있는 카드에는 안 나옴 — askSpec
+      if (asp.rec) {
+        var rb = el('button', 'btn' + (!asp.recHot ? '' : a.deferred ? ' primary' : ' urgent'), asp.recLabel);
         rb.title = K('권고: ', 'Recommendation: ') + a.recommend;
         rb.addEventListener('click', function () { sendRec(a, r, ak, rb); });
         bar.appendChild(rb);
       }
-      var asp = askSpec(a, r);
       var ab = el('button', 'btn' + (asp.abHot ? ' urgent' : ''), asp.abLabel);
       ab.setAttribute('aria-expanded', askOpen[ak] ? 'true' : 'false');
       ab.addEventListener('click', function () { askOpen[ak] = !askOpen[ak]; renderAgain(); if (askOpen[ak]) focusAsk(ak); });
@@ -5862,17 +5885,26 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function hideSentRoom(r) { var s = sentRoom[r.id]; return !!s && Date.now() - s.t < SENT_HIDE_MS && s.rep === (r.lastReportAt || null); }
   function askKey(a) { return a.aid || ('s:' + a.project + ':' + (a.stateText || a.title || '').slice(0, 80)); }
-  // ── 맨 위 카드 ↔ 작업방 줄 같은 버튼
-  //   설계 BUTTON_UNIFY_PLAN.md · Fable 설계 검토 PASS-with-changes. 답 단추 이름·색·보내는 길(sendAnswer → answerAsk)은 아래 하나로
+  //
+  function recSkips(t) {
+    t = String(t || '').replace(/^\s*[^:：]{0,12}(의견|권고|advice|opinion|recommendation)\s*[:：]\s*/i, '');
+    return /^[\s«"'*]*(안 봐도|안 해도|안 함|안 하|하지 않|하지 말|건너뛰|skip|no need|not needed|do not|don't)/i.test(t);
+  }
   function askSpec(a, r) {
-    var perm = !!(r && r.permission), term = !perm && !!((a.terminal && a.terminal.length) || a.terminalHint);
-    var ae = askEnd(a), rec = !perm && !!a.recommend;
-    return { perm: perm, term: term, ae: ae, rec: rec, done: !!a.act && !perm && !ae.reply,
-      abHot: !perm && !a.deferred && !rec && (ae.reply || (!(term && r) && !a.act)),
+    var perm = !!(r && r.permission), cmds = !perm && !!(a.terminal && a.terminal.length), term = cmds || (!perm && !!a.terminalHint);
+    var ae = askEnd(a), work = !perm && (!!a.act || cmds), hasRec = !perm && !!a.recommend, skip = hasRec && work && recSkips(a.recommend);
+    var done = work && !ae.reply, doneRec = done && !a.act && hasRec && !skip, rec = hasRec && (!work || skip);
+    return { perm: perm, term: term, ae: ae, work: work, done: done, doneRec: doneRec, rec: rec, recHot: rec && !work,
+      doneLabel: doneRec ? K('✓ 했어요 · 나머지는 권고대로', '✓ Done · rest as recommended') : K('✓ 했어요', '✓ Done'),
+      recLabel: skip ? K('권고대로 — 안 하고 넘어가기', 'As recommended — skip it') : K('권고대로', 'As recommended'),
+      abHot: !perm && !a.deferred && (ae.reply || (!rec && !work && !(term && r))),
       abLabel: perm ? K('아니오 · 다른 지시', 'No + other instruction') : ae.reply ? K('답하기 — 결과 적기', 'Reply — write the result') : term && r ? K('말로 답하기', 'Answer in words') : K('답하기', 'Reply') };
   }
   function NOTDONE_DRAFT() { return K('안 됐어요 — ', 'Did not work — '); }
-  function sendDone(a, r, k, b) { sendAnswer(a, r, k, b, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»')); }
+  function sendDone(a, r, k, b) {
+    if (askSpec(a, r).doneRec) return sendAnswer(a, r, k, b, K('했어요 — 안내한 명령을 다 실행했어. 됐는지 먼저 확인하고, 나머지 정할 것은 권고대로 진행해 줘. (권고: ', 'Done — I ran the commands. Check they took effect first, then go ahead with the rest as recommended. (Recommendation: ') + a.recommend + ')', false, false, K('✓ 했어요 · 권고대로 보냄', '✓ Sent «done, rest as recommended»'));
+    sendAnswer(a, r, k, b, K('했어요 — 됐는지 확인하고 이어서 마무리해 줘.', 'Done — check it took effect and finish the task.'), false, false, K('✓ 했어요 보냄', '✓ Sent «done»'));
+  }
   function sendRec(a, r, k, b) {
     if (!r && /^\s*(할 것 없음|Nothing to do)/.test(a.recommend || '')) {
       sentAsk[k] = { t: Date.now(), a: a, pos: 0, label: K('✓ 확인함', '✓ Noted') }; askOpen[k] = false; renderAgain(); setTimeout(renderAgain, SENT_SHOW_MS + 50);
@@ -8988,7 +9020,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             : ds.pending && ds.chk ? K('운영 배포 · 도는 검사 끝나기 기다림 · ' + dsMin + '분째', 'Deploy · waiting for a running check · ' + dsMin + ' min')
             : ds.pending ? K('운영 배포 · 시작 직전 · ' + dsMin + '분째', 'Deploy · about to start · ' + dsMin + ' min')
             : ds.runner && ds.phase === 'run' ? K('배포 중(상황판 실행) · ' + dsMin + '분째', 'Deploying (board) · ' + dsMin + ' min')
-            : ds.runner && ds.phase === 'fail' ? K('운영 배포 · ✗ ', 'Deploy to production · ✗ ') + (ds.result === 'unknown' ? K('결과 모름 ', 'unknown ') : K('실패 ', 'failed ')) + hm(ds.at) + (ds.cause && ds.cause.where ? ' · ' + ds.cause.where.split(' — ')[0].slice(0, 24) : '') + (ds.fix && ds.fix.auto ? (ds.fix.auto.noticeAt ? K(' → 5분 예고 · 자동 다시 배포', ' → auto redeploy in 5 min') : ds.fix.auto.kind === 'retry' ? K(' → 잠깐 뒤 자동 다시 배포', ' → auto redeploy shortly') : ds.fix.state === 'working' ? K(' → 고치는 중 · 고치면 자동 다시 배포', ' → fixing · then auto redeploy') : K(' → 고치면 자동 다시 배포', ' → auto redeploy after the fix')) + ' ' + ds.fix.auto.n + '/' + ds.fix.auto.max
+            : ds.runner && ds.phase === 'fail' ? K('운영 배포 · ✗ ', 'Deploy to production · ✗ ') + (ds.result === 'unknown' ? K('결과 모름 ', 'unknown ') : K('실패 ', 'failed ')) + hm(ds.at) + (ds.cause && ds.cause.where ? ' · ' + whereShort(ds.cause.where) : '') + (ds.fix && ds.fix.auto ? (ds.fix.auto.noticeAt ? K(' → 5분 예고 · 자동 다시 배포', ' → auto redeploy in 5 min') : ds.fix.auto.kind === 'retry' ? K(' → 잠깐 뒤 자동 다시 배포', ' → auto redeploy shortly') : ds.fix.state === 'working' ? K(' → 고치는 중 · 고치면 자동 다시 배포', ' → fixing · then auto redeploy') : K(' → 고치면 자동 다시 배포', ' → auto redeploy after the fix')) + ' ' + ds.fix.auto.n + '/' + ds.fix.auto.max
               : ds.fixed ? K(' → 원인 고침 · 다시 배포', ' → cause fixed · deploy again') : ds.fix && ds.fix.state === 'working' ? K(' → 고치는 중', ' → fixing') : ds.fix && ds.fix.state === 'queued' ? K(' → 고치기 대기', ' → fix queued') : ds.fix && ds.fix.state === 'ask' ? K(' → 고치는 방 답 기다림', ' → fix waits for you') : '')
             : dsB && dsB.why === 'deployElsewhere' ? dsWhat + K(' · ' + (dsB.other ? dsB.other + ' 배포' : '다른 솔루션 배포') + ' 끝나면 저절로 시작 · ' + dsMin + '분째', ' · starts when the ' + (dsB.other || 'other') + ' deploy finishes · ' + dsMin + ' min')
             : dsB ? '✗ ' + dsWhat + K(' 못 시작 — ', ' not started — ') + (BLOCK_WORD[dsB.why] || dsB.why) + K(' · ' + dsMin + '분째', ' · ' + dsMin + ' min')

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.100] - 2026-12-28
+
+- **Cards with commands to paste now have «✓ Done»** — any card with a recommendation showed «As recommended», even when you first had to run commands, so it was unclear what the button meant. «As recommended» now appears only on cards that just need a decision. If there is something for you to do, the main button is «✓ Done»; when a card has both commands and a decision it is «✓ Done · rest as recommended». A recommendation to skip gets «As recommended — skip it». A card that also needs a decision is no longer closed automatically when the board sees the commands run.
+- **AI test summary no longer asks you to fix what is already fixed** — when the pre-check dropped a queued fix because the problem was already solved, the summary offered «Queue a fix» again. It now shows «☑ already fixed» with the commit. Problems being fixed are listed separately and no longer count as your to-do, and a task whose session reported new work after the test is marked «🔁 moved on after the test» with a «Re-test» button. If you queue an «already fixed» problem again anyway, the pre-check is skipped so it really runs.
+- **Deploy button shows a readable failure place** — the name of the step where a deploy stopped is no longer cut in the middle of a word.
+
 ## [0.6.99] - 2026-12-27
 
 - **Deploy button no longer dead-ends** — when a session hold and an unconfirmed failed deploy were both present, the button showed a list with only «OK» and could never start; it now offers «I checked the last deploy — deploy again».

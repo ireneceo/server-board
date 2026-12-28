@@ -57,9 +57,11 @@ test('shellTick — 서버 창에서 오류 없이 → 할 일 «다 했어요»
     ask2: { aid: 'ask2', project: 'demo', room: 'ffff0002', title: '오류 난 것', question: 'q', terminal: ['sudo systemctl reload nginx'], options: [], createdAt: ago(10) },
     ask3: { aid: 'ask3', project: 'demo', room: null, title: '방 없는 것', question: 'q', terminal: ['sudo mysql -e "CREATE DATABASE x"'], options: [], createdAt: ago(10) },
     ask4: { aid: 'ask4', project: 'demo', room: ROOM, title: '아직 안 친 것', question: 'q', terminal: ['sudo reboot now please'], options: [], createdAt: ago(10) },
+    ask5: { aid: 'ask5', project: 'demo', room: ROOM, sessionId: SID, title: '명령 + 정할 것', question: 'q', recommend: '① 가', terminal: ['sudo docker exec app cleanup --apply'], options: [], createdAt: ago(10) },
   };
   st.queue = []; board.saveState(st);
   writeLog([
+    { at: Date.now() - 20e3, code: 0, cmd: 'sudo docker exec app cleanup --apply' },
     { at: Date.now() - 60e3, code: 0, cmd: 'sudo /opt/x/set-key.sh' },
     { at: Date.now() - 50e3, code: 0, cmd: 'sudo sysctl -w net.ipv4.tcp_congestion_control=bbr' },
     { at: Date.now() - 40e3, code: 1, cmd: 'sudo systemctl reload nginx' },
@@ -78,6 +80,7 @@ test('shellTick — 서버 창에서 오류 없이 → 할 일 «다 했어요»
     assert.equal(s2.ask2.shellRun.code, 1, '오류 표시');
     assert.equal(s2.ask3.shellRun.code, 0, '방 없는 질문은 표시만'); assert.equal(s2.ask3.shellRun.unsent, true);
     assert.equal(s2.ask4.shellRun, undefined);
+    assert.equal(s2.ask5.shellRun.decide, true, '정할 것이 같이 있으면 대신 보내지 않고 표시만');
     // 다시 돌려도 같은 실행은 또 보내지 않음(기록 파일 그대로 · 30초 안)
     calls.length = 0; await board.shellTick(); assert.equal(calls.length, 0);
     writeLog([{ at: Date.now() - 40e3, code: 1, cmd: 'sudo systemctl reload nginx' }, { at: Date.now(), code: 0, cmd: 'sudo systemctl reload nginx' }]);
