@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.101] - 2026-12-28
+
+- **Chat with AI: send a task in one press** — when the chat writes a task for you, the box now has «▶ Give to <project>» (and «Edit first»), so there is nothing to copy and paste. It can go to another project's queue, and pressing twice queues it once. When a Fable verdict is needed, the chat now hands you a task box for it, because the read-only chat cannot call other models itself.
+- **A booked deploy now goes first** — after you press «Deploy» and it is waiting for verification (or for a hold being fixed), no other new work of that project starts until the deploy is done; use «Run first» if something is urgent. The queue says so. If that verification or fix session is itself waiting for your answer or a usage limit, other work continues. Sessions whose reply is only waiting in the queue no longer count as «working», which could keep a verified deploy from continuing. When there are no unverified commits, the deploy no longer waits for working sessions — they are paused and the deploy starts. While it does wait, the button shows how many running sessions are left.
+
 ## [0.6.100] - 2026-12-28
 
 - **Cards with commands to paste now have «✓ Done»** — any card with a recommendation showed «As recommended», even when you first had to run commands, so it was unclear what the button meant. «As recommended» now appears only on cards that just need a decision. If there is something for you to do, the main button is «✓ Done»; when a card has both commands and a decision it is «✓ Done · rest as recommended». A recommendation to skip gets «As recommended — skip it». A card that also needs a decision is no longer closed automatically when the board sees the commands run.

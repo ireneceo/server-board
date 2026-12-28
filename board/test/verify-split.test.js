@@ -357,3 +357,54 @@ test('검증 방 — 이어 하다 끝나면 정상 통과 · 새 방으로 넘�
   await tick([r], clock + VSP.STALL_MS + 60e3); assert.equal(V().batch, undefined); assert.equal(V().last.raised, false);
   edit((s) => { s.userStopped = {}; }); reset();
 });
+
+test('눌러 둔 배포가 먼저 — 대기열에 선 방은 안 기다림 · 검증 전 커밋을 만드는 방만 기다림 · 새 일은 멈춤 (2026-12-28)', async () => {
+  const M = 60e3, edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); };
+  const pass = () => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD');
+  const hold = (rooms) => board.bookHold(board.loadState(), rooms || [], 'demo', Date.now());
+  // 답이 대기열에 선 방(⏸ 뒤 답 받음) — 예전 장부에 «일하는 중» 으로 남아 있어도 2분 뒤 빠지고, 다시 안 들어감
+  reset(); edit((s) => { s.deployRuns = {}; s.prodSeen = {}; }); begin('abcd0001');
+  const w = room('abcd0001', '⏸ 답 필요', { pendingReply: { qid: 'r1' } });
+  edit((s) => { Object.assign(s.verifySplit.demo.rooms.abcd0001, { seenAt: w.lastReportAt, at: new Date(clock - 20 * M).toISOString() }); });
+  commit('src/bk1.js'); await tick([w]); assert.equal(V().rooms.abcd0001.state, 'work'); await tick([w], clock + 3 * M);
+  assert.equal(V().rooms.abcd0001.state, 'none'); assert.equal(await blocked(), true, '그 사이 커밋은 여전히 검증 전');
+  await tick([w], clock + 6 * M); assert.equal(V().rooms.abcd0001.state, 'none', '대기열에 답이 있을 뿐이면 일하는 중 아님');
+  // 배포 누름 → 검증 방·우선 실행·gate 만 통과
+  await board.verifyDeployStart(proj, { by: '__OWNER__' }); const qid = V().batch.qid;
+  let h = hold(); assert.ok(h);
+  for (const [q, ok] of [[{ qid: 'n1' }, false], [{ qid: 'r1', resumeSessionId: w.sessionId }, false], [{ qid }, true], [{ qid: 'p', priority: true }, true], [{ qid: 'g', gate: 'deploy' }, true], [{ qid: 'f', deployFix: true }, true]]) assert.equal(board.bookPass(h, q), ok, JSON.stringify(q));
+  await openBatch('abcd0002');
+  const vr = (o) => room('abcd0002', '', Object.assign({ alive: true, turnOpen: true }, o));
+  h = hold([vr()]); assert.equal(board.bookPass(h, { qid: 'x', resumeSessionId: 's-abcd0002' }), true, '검증 방 이어서 하기는 통과'); assert.equal(board.bookPass(h, { qid: 'n1' }), false);
+  assert.equal(hold([vr({ turnOpen: false, status: { code: 'waiting' } })]), null, '검증 방이 답을 기다리면 다른 일을 안 막음');
+  assert.equal(hold([vr({ turnOpen: false, lastReport: '🕓 나중에', status: { code: 'later', limit: {} } })]), null, '한도로 멈췄으면 안 막음');
+  // 검증 통과 뒤 다른 방이 일하는 중 — 검증 전 커밋이 없으면 그 방을 안 기다리고 배포
+  begin('abcd0003'); const busy = room('abcd0003', '', { alive: true, turnOpen: true, lastReportAt: 0 });
+  await tick([w, busy, room('abcd0002', pass())]); assert.equal(V().last.raised, true); assert.equal(V().rooms.abcd0003.state, 'work');
+  assert.equal(board.deployState(board.loadState(), [busy], 'demo', Date.now()).step, 'soon');
+  let did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, ['demo:verify-continue']);
+  assert.equal(hold([busy]), null, '배포가 시작되면 일시정지가 대신 막음');
+  // 막힘 고치는 방 — 일하는 동안 막고, 🕓 로 쉬면 풂 · 끈 솔루션에서 못 보고 지나간 차례의 커밋도 셈
+  reset(); edit((s) => { s.deployAuto.demo = { pressedAt: new Date().toISOString(), pending: { kind: 'unblock', fixQid: 'fx9' } }; s.qStarted.fx9 = { id: 'abcd0009', at: new Date().toISOString() }; });
+  assert.ok(hold([room('abcd0009', '', { alive: true, turnOpen: true })])); assert.equal(hold([room('abcd0009', '🕓 나중에 — 할 일', { alive: true, status: { code: 'later' } })]), null);
+  reset(); begin('abcd0010'); await tick([room('abcd0010', '⏸ 답 필요')]); edit((s) => { Object.assign(s.verifySplit.demo, { on: false, until: git('rev-parse', 'HEAD') }); });
+  commit('src/bk9.js'); await tick([room('abcd0010', '✅ 완료')]); assert.equal(await blocked(), true, '못 본 차례');
+  // 일하는 방이 새 커밋을 만듦 → 그 차례만 기다림 (끈 솔루션도)
+  for (const on of [true, false]) {
+    reset(); commit('src/bk2.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' }); await openBatch('abcd0004'); begin('abcd0005');
+    const b5 = room('abcd0005', '', { alive: true, turnOpen: true, lastReportAt: 0 });
+    if (!on) edit((s) => { Object.assign(s.verifySplit.demo, { on: false, until: git('rev-parse', 'HEAD') }); });
+    await tick([b5, room('abcd0004', pass())]); assert.equal(V().last.raised, true); commit('src/bk3.js'); await tick([b5]);
+    assert.equal(await blocked(), true, 'on=' + on);
+    const d = board.deployState(board.loadState(), [b5], 'demo', Date.now()); assert.deepEqual([d.step, d.n, d.names[0]], ['work', 1, '일 abcd0005']);
+    await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, []); assert.equal(V().batch, undefined, '일하는 중엔 묶음도 안 넣음');
+    await tick([room('abcd0005', '✅ 완료')]); await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, []); assert.ok(V().batch, '끝나면 새 검증');
+  }
+  // 끈 솔루션 — 기록이 다 비어도 눌러 둔 배포가 결과를 읽기 전엔 안 지움(커밋했으면 «한 번 더»)
+  reset(); commit('src/bk4.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' }); await openBatch('abcd0006'); commit('src/bk5.js');
+  edit((s) => { Object.assign(s.verifySplit.demo, { on: false, until: git('rev-parse', 'HEAD') }); });
+  const p6 = room('abcd0006', pass()); await tick([p6]); await tick([p6]); assert.ok(V(), '안 지움');
+  await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, ['demo:verify-stop']);
+  await tick([p6]); assert.equal(V(), undefined, '읽은 뒤엔 지움');
+  reset();
+});

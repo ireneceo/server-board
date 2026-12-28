@@ -42,3 +42,14 @@ test('queueTick — 다른 방이 일하는 중이어도 배포 실패 고치기
   assert.ok(q.includes('p2'), '보통 일은 기다림');
   void fs; void path;
 });
+
+test('queueTick — «배포» 를 눌러 둔 동안 보통 일은 시작 안 하고 그 검증 일만 시작 (2026-12-28)', async () => {
+  const st = board.loadState();
+  st.queue = [Object.assign({}, plain, { qid: 'p3', priority: undefined }), Object.assign({}, plain, { qid: 'vq', title: '막힘 풀기' })]; st.paused = {}; st.parked = {};
+  st.deployAuto = { demo: { pressedAt: new Date().toISOString(), pending: { kind: 'unblock', fixQid: 'vq' } } };
+  st.preChecks = {}; for (const q of st.queue) q.check = { verdict: 'needed', at: new Date().toISOString() };
+  board.saveState(st); board.setJustWoke('demo', null);
+  for (let i = 0; i < 40 && board.loadState().queue.some((q) => q.qid === 'vq'); i++) { await board.queueTick(); await new Promise((r) => setTimeout(r, 100)); }
+  const q = board.loadState().queue.map((x) => x.qid);
+  assert.ok(!q.includes('vq'), '검증·고치기 일은 시작: ' + q.join(',')); assert.ok(q.includes('p3'), '보통 일은 기다림');
+});

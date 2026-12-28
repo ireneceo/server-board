@@ -4,6 +4,7 @@ const path = require('path');
 
 const MAX_ITEMS = 8, MANY = 5, QUIET_MS = 15 * 60e3, STALL_MS = 60 * 60e3, DAY_MAX = 4;
 const WAKE_AFTER_MS = 5 * 60e3, WAKE_AGAIN_MS = 30 * 60e3, WAKE_MAX = 2;   // 🕓 로 꺼진 묶음 방 — 5분 조용하면 깨움 · 두 번까지 · 그래도면 새 검증
+const IDLE_MS = 2 * 60e3;   // 보고 없이 쉬는 방을 «일하는 중» 에서 빼기까지
 const DEF_FILE = 'scripts/verify-split.json';
 const HASH = /^[0-9a-f]{7,40}$/;
 
@@ -65,6 +66,13 @@ async function pending(git, dir, c, v) {
   const head = await git(dir, ['rev-parse', 'HEAD']); if (!head) return { ok: false };
   const upto = v.on ? head : (v.until || head);
   const all = await commits(git, dir, c, v.mark.commit, upto); if (!all) return { ok: false };
+  if (!v.on) {
+    const after = await commits(git, dir, c, v.mark.commit, head); if (!after) return { ok: false };
+    for (const r of Object.values(v.rooms || {})) if (r.state === 'work') {
+      const x = await commits(git, dir, c, r.from, head); if (!x) return { ok: false };
+      for (const h of x) if (after.includes(h) && !all.includes(h)) all.push(h);
+    }
+  }
   if (!all.length) return { ok: true, n: 0, outside: 0, wait, list: [], head, upto };
   const good = new Set(), bad = new Set(), known = new Set();
   for (const r of Object.values(v.rooms || {})) {
@@ -90,11 +98,19 @@ async function settleRoom(git, dir, c, v, id, r, head, now) {
   if (!r) { if (e.state === 'work' && now - Date.parse(e.at) > 10 * 60e3) { e.state = 'none'; e.segs = (e.segs || []).concat([[e.from, head]]); return true; } return false; }
   e.sid = r.sessionId || e.sid; if (r.name) e.name = String(r.name).slice(0, 80);
   if (r.turnOpen) {
+    delete e.idleAt;
     if (e.state === 'work') return false;
     e.from = head; e.state = 'work'; return true;   // 다시 일함 — 앞 구간은 segs(검증 전)·ok(검증함)에 남아 있고 사이에 낀 남의 커밋은 안 셈
   }
   const at = r.lastReportAt || 0;
-  if (!at || at <= (e.seenAt || 0) || at < Date.parse(e.at)) return false;
+  if (!at || at <= (e.seenAt || 0) || at < Date.parse(e.at)) {
+    if (e.state !== 'work' || now - Date.parse(e.at) < 10 * 60e3) return false;
+    if (!e.idleAt) { e.idleAt = now; return false; }
+    if (now - e.idleAt < IDLE_MS) return false;
+    delete e.idleAt; if (e.from !== head) e.segs = (e.segs || []).concat([[e.from, head]]).slice(-20);
+    e.state = 'none'; return true;
+  }
+  delete e.idleAt;
   if (e.state !== 'work') e.from = head;   // 일하는 중을 못 보고 지나간 짧은 차례 — 그 사이 커밋은 «방 밖» 으로 셈(막는 쪽)
   e.seenAt = at;
   if (e.from !== head) e.segs = (e.segs || []).concat([[e.from, head]]).slice(-20);
@@ -163,4 +179,4 @@ function reason(v, p, o) {
   return o.quiet && !o.queued ? 'quiet' : null;
 }
 
-module.exports = { DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, WAKE_AFTER_MS, WAKE_AGAIN_MS, WAKE_MAX, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };
+module.exports = { IDLE_MS, DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, WAKE_AFTER_MS, WAKE_AGAIN_MS, WAKE_MAX, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };

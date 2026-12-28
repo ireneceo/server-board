@@ -922,6 +922,8 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .consultbox .cs-cprow { display: flex; justify-content: flex-end; margin-top: 4px; }
   .consultbox .cs-cprow .ask-copy, .consultbox .cs-code .ask-copy { user-select: none; -webkit-user-select: none; }
   .consultbox .cs-cprow .ask-copy { position: static; }
+  .consultbox .cs-give { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; user-select: none; -webkit-user-select: none; }
+  .consultbox .cs-give .btn { font-size: 13px; padding: 5px 10px; }
   .consultbox .cs-t { align-self: flex-start; font-size: 12px; color: var(--muted); }
   .consultbox .cs-in { display: flex; gap: 6px; margin-top: 8px; align-items: flex-end; }
   .consultbox .cs-in textarea, .consultbox .cs-taskbox textarea { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); resize: vertical; width: 100%; box-sizing: border-box; }
@@ -1138,7 +1140,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
       <textarea id="cs-sum" rows="5"></textarea>
       <div class="cs-act"><button type="button" class="btn primary" id="cs-sum-go"><!--ko-->대기열에 넣기<!--/ko--><!--en-->Add to queue<!--/en--></button><button type="button" class="btn" id="cs-sum-last"><!--ko-->마지막 답 가져오기<!--/ko--><!--en-->Use last answer<!--/en--></button><button type="button" class="btn" id="cs-sum-x"><!--ko-->취소<!--/ko--><!--en-->Cancel<!--/en--></button></div>
     </div>
-    <small class="cs-note"><!--ko-->읽기만 하는 상의 창이에요 — 코드·작업기록을 읽고 바로 답하지만 고치거나 명령을 실행하지 않아요(비밀 파일도 안 읽음). 고칠 일은 «이 상의로 일 시키기». 📎 로 사진·파일을 붙일 수 있어요(캡처는 입력칸에 붙여 넣기) — 일로 넘기면 첨부도 같이 가고, 임시 보관이라 7일 뒤 저절로 지워져요. 사람마다·솔루션마다 따로 대화가 이어져요 — 여럿이 동시에 물어도 섞이지 않아요. 다른 사람 대화는 위 «보기» 에서 골라 읽기만 할 수 있어요. 켜 두는 창은 메모리 때문에 3개까지라, 더 열면 가장 오래 말 없던 창이 저절로 쉬어요(다시 고르면 이어서). 20분 말이 없어도 쉬고, 다시 열면 이어서 대화합니다. 터미널에서는 메뉴 «c».<!--/ko--><!--en-->A read-only chat — it reads code and notes and answers right away, but never edits or runs commands (no secret files either). For changes use «Give this as a task». Attach photos or files with 📎 (paste screenshots into the box) — they go along with a task and are deleted automatically after 7 days. Each person keeps their own conversation per project — several people can ask at once without mixing. Pick someone else's chat in «View» to read it (read-only). Only 3 stay running (memory), so opening more rests the longest-idle one (pick it again to continue). It also rests after 20 idle minutes and continues when reopened. In the terminal: menu «c».<!--/en--></small>
+    <small class="cs-note"><!--ko-->읽기만 하는 상의 창이에요 — 코드·작업기록을 읽고 바로 답하지만 고치거나 명령을 실행하지 않아요(비밀 파일도 안 읽음). 고칠 일은 AI 가 정리해 준 상자 밑 «▶ 일 시키기» 를 누르면 바로 대기열로 가요(직접 쓰려면 «이 상의로 일 시키기»). Fable 은 여기서 못 부르고, 일로 보내면 작업방이 불러요. 📎 로 사진·파일을 붙일 수 있어요(캡처는 입력칸에 붙여 넣기) — 일로 넘기면 첨부도 같이 가고, 임시 보관이라 7일 뒤 저절로 지워져요. 사람마다·솔루션마다 따로 대화가 이어져요 — 여럿이 동시에 물어도 섞이지 않아요. 다른 사람 대화는 위 «보기» 에서 골라 읽기만 할 수 있어요. 켜 두는 창은 메모리 때문에 3개까지라, 더 열면 가장 오래 말 없던 창이 저절로 쉬어요(다시 고르면 이어서). 20분 말이 없어도 쉬고, 다시 열면 이어서 대화합니다. 터미널에서는 메뉴 «c».<!--/ko--><!--en-->A read-only chat — it reads code and notes and answers right away, but never edits or runs commands (no secret files either). For changes press «▶ Give to …» under the box the AI writes (or write your own with «Give this as a task»). Fable can't be called here; a task session can call it. Attach photos or files with 📎 (paste screenshots into the box) — they go along with a task and are deleted automatically after 7 days. Each person keeps their own conversation per project — several people can ask at once without mixing. Pick someone else's chat in «View» to read it (read-only). Only 3 stay running (memory), so opening more rests the longest-idle one (pick it again to continue). It also rests after 20 idle minutes and continues when reopened. In the terminal: menu «c».<!--/en--></small>
   </div>
   <!-- ⚙ 팀·권한 — 서버 계정별 역할·최종 컨펌자 승인·배포 확인 -->
   <div class="langbox teambox" id="teambox" hidden>
@@ -1576,7 +1578,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       <li><b>개발 진행(📊):</b> 솔루션 카드에 ① 진행 중인 📐 계획(단계 막대 · 승인·다음 단계·멈춤·끝내기 — 손볼 때는 저절로 펼침) ② <b>같은 맥락의 일 묶음</b> — 시킨 일이 대기열에 들어오면 상황판이 같은 기능·같은 문제끼리 저절로 묶어(가벼운 AI 1회) 묶음마다 «끝남/전체» 막대 · 완료 처리 몇 개 · 하는 중·대기를 보여 줍니다(2개부터). 다 완료 처리되면 저절로 닫히고 3일 «✓» 로 보였다 사라짐 · 14일 조용하면 닫힘 · 끝난 방은 «✓ 끝난 n개 완료 처리»(목록을 보고 직접 누름 — 상황판이 대신 완료 처리하지 않음) · 잘못 묶인 일은 ✕ 로 빼기(다시 안 묶음) ③ 맨 아래 접힌 «큰 계획 — 작업방이 적음»(/개발완료 때 .claude/progress.json).</li>
       <li><b>계획 세워 단계별로 개발(📐):</b> «새 일 시키기» 칸에 큰 일을 적고(설계 문서 첨부도 됨) <b>«📐 계획 세워 단계별로» 체크</b> 뒤 평소처럼 «대기열에 넣기» 또는 «우선 실행»(계획 방을 맨 앞에) → ① 계획 방이 적은 글을 설계로 읽고 단계표만 씀(코드 안 고침 · 글이 비면 첫 md·txt·pdf 첨부가 설계) → ② 맨 위 «개발 계획 승인» 카드 한 번 → ③ 단계마다 새 방이 이어서 개발. 설계를 시킨 작업방·솔루션 문서·파일에서 고르려면 체크했을 때 나오는 «다른 설계 고르기 ▾». 상황판은 보고·커밋·고친 파일 범위만 읽어 통과를 가르고, 컨펌 지점·실패(고치기 1번 뒤)·질문에서만 멈춥니다. 반쯤 된 구간은 그 솔루션 운영 배포를 막아 둡니다. 하루 방 수 한도(기본 4) · 단계 사이엔 기다리던 유지보수 일 먼저. 진행은 📊 개발 진행에서.</li>
       <li><b>일 시키기:</b> 카드 위쪽(버튼·정기 점검 아래) «＋ 새 일 시키기» 칸에 할 일을 적고 <b>«대기열에 넣기»</b>(Enter). 일하는 방이 없으면 곧바로 시작하고, 있으면 끝난 뒤 순서대로 시작합니다. 먼저 해야 하면 <b>«우선 실행»</b> — 다른 방이 일하는 중이어도, 일시정지·Claude 한도 중이어도 바로 시작합니다(손으로 누른 것이 가장 먼저 · 배포 버튼만 그보다 앞). «우선 실행» 이 없으면 들어온 고객 문의 일(📮)을 먼저, 그다음 금방 끝나는 일(⚡)부터 시작하고, 오래 기다린 일은 하루마다 한 칸씩 앞으로 와서 큰 일도 밀리지 않습니다. 제목은 자동.</li>
-      <li><b>바로 상의(실시간 대화):</b> 맨 위 <b>«💬 AI 와 상의»</b> → 솔루션 고르기 → 물어보기. 글자가 바로 흘러나오고(첫 글자 약 2초), 코드·작업기록을 읽고 답합니다. 읽기만 하는 창이라 고치지 않고 비밀 파일도 안 읽어요 — 고칠 일은 «이 상의로 일 시키기»(고친 요약이 대기열 일이 됨). 한 번에 2개 · 20분 말이 없으면 쉬고 다시 열면 이어서. 휴대폰에서도 됩니다. <b>터미널</b>에서는 접속 → 메뉴 «c) AI 와 바로 대화» → 솔루션 번호. 그 솔루션 폴더에서 읽기만 하는 «계획 모드» 창이 열려 코드·작업기록을 읽고 바로 답합니다. 고치게 하려면 Shift+Tab, 정한 일은 «상황판 일로 넣어줘» 하면 그 창이 대기열에 넣습니다. 나가기 /exit.</li>
+      <li><b>바로 상의(실시간 대화):</b> 맨 위 <b>«💬 AI 와 상의»</b> → 솔루션 고르기 → 물어보기. 글자가 바로 흘러나오고(첫 글자 약 2초), 코드·작업기록을 읽고 답합니다. 읽기만 하는 창이라 고치지 않고 비밀 파일도 안 읽어요 — 고칠 일은 AI 가 정리해 준 상자 밑 «▶ 일 시키기»(바로 대기열로) · 직접 쓰려면 «이 상의로 일 시키기». 한 번에 3개 · 20분 말이 없으면 쉬고 다시 열면 이어서. 휴대폰에서도 됩니다. <b>터미널</b>에서는 접속 → 메뉴 «c) AI 와 바로 대화» → 솔루션 번호. 그 솔루션 폴더에서 읽기만 하는 «계획 모드» 창이 열려 코드·작업기록을 읽고 바로 답합니다. 고치게 하려면 Shift+Tab, 정한 일은 «상황판 일로 넣어줘» 하면 그 창이 대기열에 넣습니다. 나가기 /exit.</li>
       <li><b>대화하기:</b> 방을 누르면 지금까지 대화가 채팅처럼 보입니다. 맨 아래 칸에 터미널에서 말하듯 적고 <b>«보내기»</b>(Enter). 방이 답을 마치면 대화에 뜹니다. <b>일하는 중인 방</b>에 보내도 새 방은 생기지 않습니다 — «하던 일 끝나면 이 방에 바로 전달»(권장 · 멈추지 않음) 또는 «지금 잠깐 멈추고 바로 전달»(지금 하는 일에 문제가 될 때)을 고릅니다. 끝나기 전에 더 보내면 한 번에 묶여 전달됩니다.</li>
       <li>«예/아니오» 허락 창에 멈춘 방: <b>«예»</b> 는 터미널에서만 됩니다(«터미널에서 «예» 하기» 의 명령 복사). <b>«아니오 · 다른 지시»</b> 는 상황판에서 보낼 수 있습니다.</li>
       <li><b>운영 배포:</b> 카드의 «배포» 버튼(솔루션 이름 입력) → 배포 방이 안전 검사·백업·점검을 거쳐 진행하고, 확인 질문은 그 방에서 답합니다.</li>
@@ -9007,7 +9009,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             reply: K('🧪 답 받음 — 검증 차례 기다림', '🧪 answered — verification waiting its turn'),
             stuck: K('⚠ 검증 방이 멈춤 — 다시 깨우는 중', '⚠ verification stopped — waking it'),
             paused: K('작업 일시정지라 못 이어감', 'held — work is paused'),
-            work: K('일하는 방 끝나기 기다림', 'waiting for working sessions'),
+            work: K('하던 방 ' + (ds.n || 1) + '개만 마치면 검증(새 일은 멈춤)', (ds.n || 1) + ' running session(s) to finish, then verify (new work held)'),
             soon: K('곧 배포 시작', 'starting soon') }[ds.step] || '' : '';
           // 아직 안 눌렀는데 검증 전인 일이 있음 — 누르면 무엇이 먼저인지
           var vfP = p.verify && p.verify.pend, vfN = vfP && !vfP.err ? (vfP.wait || vfP.n || 0) : 0, vfErr = !!(p.verify && (p.verify.on || p.verify.draining) && ((vfP && vfP.err) || !p.verify.ready));
@@ -9032,7 +9034,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             : ds.phase === 'limit' ? dsWhat + K(' — 한도로 멈춤 · ' + hm(ds.at) + ' 에 이어서', ' — paused by limit · resumes ' + hm(ds.at))
             : K('운영 배포 · ', 'Deploy to production · ') + (ds.phase === 'fail' ? K('✗ 막힘 ', '✗ blocked ') : K('✓ 끝남 ', '✓ done ')) + hm(ds.at);
           var dsTip = !ds ? '' : ds.phase === 'booked' ? hm(ds.since) + K(' 에 «배포» 를 눌러 둔 상태예요. ', ' — «Deploy» was pressed. ')
-              + (ds.step === 'paused' ? K('작업 일시정지를 풀면 이어서 배포해요. ', 'It continues when the pause is lifted. ') : ds.step === 'work' ? K('일하는 방이 끝나면 새로 생긴 검증 전 일이 있는지 보고 이어서 배포해요. ', 'When working sessions end it rechecks for unverified work, then deploys. ')
+              + (ds.step === 'paused' ? K('작업 일시정지를 풀면 이어서 배포해요. ', 'It continues when the pause is lifted. ') : ds.step === 'work' ? K('지금 일하는 방' + ((ds.names || []).length ? '(' + ds.names.map(function (x) { return '«' + x + '»'; }).join(', ') + ')' : '') + '의 차례가 끝나면, 새로 생긴 검증 전 커밋을 검증하고 배포해요. 그동안 다른 새 일은 시작하지 않아요. ', 'There are new unverified commits; when the running session ends its turn they are verified, then deployed. No other new work starts meanwhile. ')
                 : bkV ? K('검증 전인 일을 «🧪 묶음 검증» 방이 확인하고, 통과하면 상황판이 이어서 배포해요. 검증하다 코드를 고치면 자동으로 나가지 않고 «한 번 더 누르면 배포» 로 바뀌어요. ', 'A «🧪 batch verification» session checks the unverified work; if it passes, the board deploys. If it has to change code, this turns into «press once more». ')
                 : K('배포를 막던 것을 작업방이 고치고, 고쳐지면 상황판이 이어서 배포해요. ', 'A session clears what held the deploy, then the board deploys. '))
               + ((ds.step === 'queue' || ds.step === 'parked' || ds.step === 'reply') && bkHold ? K('아직 못 여는 까닭: ', 'Not opening yet: ') + bkHold + ' ' : '')
@@ -9552,9 +9554,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function csFmt(t) {   // 글 → 안전한 HTML (굵게·코드·``` 묶음만)
     var h = String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     var blocks = [];   // ``` 묶음은 따로 상자(복사 버튼은 csCopies 가 붙임)
-    h = h.replace(/\n?```[^\n`]*\n?([\s\S]*?)```\n?/g, function (_, code) { blocks.push(code.replace(/\n$/, '')); return '\u0000' + (blocks.length - 1) + '\u0000'; });
+    h = h.replace(/\n?```([^\n`]*)\n?([\s\S]*?)```\n?/g, function (_, tag, code) { blocks.push([code.replace(/\n$/, ''), tag.trim().replace(/"/g, '')]); return '\u0000' + (blocks.length - 1) + '\u0000'; });
     h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    return h.replace(/\u0000(\d+)\u0000/g, function (_, i) { return '<div class="cs-code"><pre>' + blocks[+i] + '</pre></div>'; });
+    return h.replace(/\u0000(\d+)\u0000/g, function (_, i) { return '<div class="cs-code" data-tag="' + blocks[+i][1] + '"><pre>' + blocks[+i][0] + '</pre></div>'; });
   }
   // 복사 버튼 — AI 답 전체 · ``` 묶음마다
   function csCopyBtn(get, tip) {
@@ -9569,10 +9571,53 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
     return cp;
   }
+  // ▶ 일 시키기 — 상의 창이 정리해 준 일 상자 밑 버튼
+  //   상자 머리 «일 <솔루션 키>» = 받을 곳(서버 consultPrompt). 옛 대화의 표 없는 상자는 답에 «일 시키기» 라는 말이 있을 때만. 다른 사람 대화 «보기» 엔 없음
+  function csGiveTo(tag, raw) {   // 받을 솔루션 키 · 일 상자가 아니면 null
+    var m = String(tag || '').match(/^(?:일|task)(?:\s+(\S+))?$/i);
+    if (!m && (tag || !/일 ?시키기|give (?:this )?as (?:a )?task/i.test(raw || ''))) return null;
+    var has = m && m[1] && ((last && last.projects) || []).some(function (p) { return p.key === m[1]; });
+    return m && m[1] ? (has ? m[1] : null) : cs.project;
+  }
+  function csName(key) { var p = ((last && last.projects) || []).filter(function (x) { return x.key === key; })[0]; return p ? p.name : key; }
+  function csKey(text, to) {   // 같은 글·같은 곳이면 같은 번호 — 두 번 눌러도 서버가 한 번만 받음
+    var a = 5381, b = 52711, t = to + '\n' + text;
+    for (var i = 0; i < t.length; i++) { a = (a * 33 ^ t.charCodeAt(i)) >>> 0; b = (b * 31 + t.charCodeAt(i)) >>> 0; }
+    return 'cs' + ('000000' + a.toString(36)).slice(-7) + ('000000' + b.toString(36)).slice(-7);
+  }
+  function csSent(k, add) {
+    var l = []; try { l = JSON.parse(localStorage.getItem('board.consultSent')) || []; } catch (_) {}
+    if (add && l.indexOf(k) < 0) { l.push(k); try { localStorage.setItem('board.consultSent', JSON.stringify(l.slice(-100))); } catch (_) {} }
+    return l.indexOf(k) >= 0;
+  }
+  function csGive(text, to, key) {   // 창이 켜져 있으면 대화 기록 경로까지, 쉬는 중이면 글만 바로 대기열로
+    var plain = function () { return post('/api/rooms', { project: to, task: text, queue: true, cid: key }); };
+    if (!cs.cid) return plain();
+    return post('/api/consult/' + cs.cid + '/task', { summary: text, project: to, cid: key }).then(function (j) { return j._status === 404 ? plain() : j; });
+  }
+  function csSumTo(to) { cs.sumTo = to; csEl('cs-sum-go').textContent = K(csName(to) + ' 대기열에 넣기', 'Add to ' + csName(to) + ' queue'); }
+  function csGiveRow(c, text, to) {
+    var row = el('div', 'cs-give'), key = csKey(text, to), name = csName(to);
+    var go = el('button', 'btn primary', K('▶ ' + name + '에 일 시키기', '▶ Give to ' + name)); go.type = 'button';
+    var ed = el('button', 'btn', K('고쳐서 보내기', 'Edit first')); ed.type = 'button';
+    var done = function () { go.disabled = true; go.textContent = K('✓ ' + name + '에 보냄', '✓ Sent to ' + name); };
+    if (csSent(key)) done();
+    go.addEventListener('click', function () {
+      go.disabled = true;
+      csGive(text, to, key).then(function (j) {
+        if (j.ok) { csSent(key, true); done(); } else go.disabled = false;
+        toast(j.message || (j.ok ? '' : K('보내지 못했어요', 'Could not send')), 6000);
+      }).catch(function () { go.disabled = false; toast(K('연결이 안 돼요', 'No connection')); });
+    });
+    ed.addEventListener('click', function () { csSumTo(to); csEl('cs-sum').value = text; csEl('cs-taskbox').hidden = false; csEl('cs-sum').focus(); });
+    row.appendChild(go); row.appendChild(ed); c.appendChild(row);
+  }
   function csCopies(d) {
     [].forEach.call(d.querySelectorAll('.cs-code'), function (c) {
       var pre = c.querySelector('pre');
       c.appendChild(csCopyBtn(function () { return pre.textContent; }, K('이 상자 글만 복사', 'Copy just this box')));
+      var to = cs.peek ? null : csGiveTo(c.getAttribute('data-tag'), d._t), text = pre.textContent.trim();
+      if (to && text.length >= 5) csGiveRow(c, text, to);
     });
     var row = el('div', 'cs-cprow'), raw = d._t;
     row.appendChild(csCopyBtn(function () { return raw; }, K('이 답 전체 복사', 'Copy this whole answer')));
@@ -9702,7 +9747,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         cs.project = p.key; try { localStorage.setItem('board.consultProject', p.key); } catch (_) {}
         attClear('cs');   // 첨부는 솔루션마다 따로 올라감
         if (cs.es) { cs.es.close(); cs.es = null; } cs.cid = null; csPeekEnd();
-        csPickRender(); csEl('cs-log').innerHTML = ''; csEl('cs-find').value = ''; csFind(''); csOpen(false);
+        csEl('cs-taskbox').hidden = true; csPickRender(); csEl('cs-log').innerHTML = ''; csEl('cs-find').value = ''; csFind(''); csOpen(false);
       });
       box.appendChild(b);
     });
@@ -9786,8 +9831,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
     csEl('cs-close').addEventListener('click', function () { if (cs.cid) post('/api/consult/' + cs.cid + '/close', {}); csDrop(); });
     csEl('cs-task').addEventListener('click', function () {
-      if (!cs.cid) return toast(K('상의 창이 꺼져 있어요 — 먼저 대화를 이어 주세요', 'The chat is off — continue the chat first'));
-      var tb = csEl('cs-taskbox'); tb.hidden = !tb.hidden; if (!tb.hidden) csEl('cs-sum').focus();
+      if (!cs.project) return toast(K('솔루션을 먼저 골라 주세요', 'Pick a project first'));
+      var tb = csEl('cs-taskbox'); tb.hidden = !tb.hidden; if (!tb.hidden) csSumTo(cs.project); if (!tb.hidden) csEl('cs-sum').focus();
     });
     csEl('cs-sum-last').addEventListener('click', function () { if (cs.lastAi) csEl('cs-sum').value = cs.lastAi; });
     csEl('cs-sum-x').addEventListener('click', function () { csEl('cs-taskbox').hidden = true; });
@@ -9795,7 +9840,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var b = csEl('cs-sum-go'), v = (csEl('cs-sum').value || '').trim();
       if (v.length < 5) return toast(K('맡길 일을 적어 주세요', 'Write the task'));
       b.disabled = true;
-      post('/api/consult/' + cs.cid + '/task', { summary: v, cid: 'cs' + Date.now().toString(36) }).then(function (j) {
+      csGive(v, cs.sumTo || cs.project, 'cs' + Date.now().toString(36)).then(function (j) {
         b.disabled = false; toast(j.message || '', 6000);
         if (j.ok) { csEl('cs-sum').value = ''; csEl('cs-taskbox').hidden = true; }
       }, function () { b.disabled = false; toast(K('연결이 안 돼요', 'No connection')); });
