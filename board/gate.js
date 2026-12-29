@@ -97,6 +97,16 @@ function cleanPath(uri) {
   return norm === dec ? norm : null;
 }
 
+/** 이 주소의 관문이 꺼져 있나 — 아는 개발 사이트이고 설정이 «켬» 이 아닐 때만 참 · 모르는 주소는 거짓.
+ *  답을 기억해 두지 않는다 — 켜면 전과 같이 2초 안에 적용 */
+function isOff(host) {
+  try {
+    const proj = projectOfHost(host); if (!proj) return false;
+    const s = settings()[proj.key];
+    return !s || !s.on;
+  } catch (_) { return false; }   // 설정이 깨졌으면 빠른 길을 쓰지 않고 전 길로
+}
+
 /**
  * 판정 — 순수 함수(시험이 따로 부름). 돌려줌 { ok, why }
  *   why: off(관문 끔) · always · except · bot · test · user:<아이디> · login(로그인 필요) · scope(맡은 솔루션 아님) · unknown-host
@@ -212,4 +222,4 @@ function nginxSnippet(port) {
 }
 
 function init(h) { H = h; try { key(); testToken(); } catch (_) {} }   // 켜질 때 열쇠·시험 표식 파일을 만들어 둔다(솔루션 시험이 읽음)
-module.exports = { init, isNginx, handle, decide, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };
+module.exports = { init, isNginx, projectOfHost, handle, decide, isOff, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };

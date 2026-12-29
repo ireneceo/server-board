@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-29
+
+- **Dev sites with sign-in turned off are no longer slowed down** — when the nginx sign-in check is installed but switched off for a site, every request to that site still made the board look up who was connecting, which could add several milliseconds or more each time on a busy server. The board now answers right away. Sites with sign-in turned on work exactly as before.
+
 ## [0.7.3] - 2026-12-29
 
 - **«Waiting for bundle» also clears when the command was run directly on the server** — if nobody answered the card but the session reports that the numbered bundle is applied, the board now counts it as in.

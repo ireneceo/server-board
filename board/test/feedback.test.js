@@ -18,7 +18,7 @@ function side(opt) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-test-')); roots.push(root);
   const s = { root, at: Date.now(), log: [], notices: [], tasks: [], calls: 0, people: ['owner', 'kim', 'park'], cfg: opt.cfg || {}, down: false };
   fs.writeFileSync(path.join(root, 'support.json'), JSON.stringify({ feedback: { v: 1, url: opt.url || '' } }));
-  s.fb = FB.create({ boardDir: root, secretsDir: path.join(root, 'secrets'), K: (ko) => ko, allowHttp: true, ownerId: 'owner', origin: () => !!opt.origin, now: () => s.at,
+  s.fb = FB.create({ isSite: opt.isSite, boardDir: root, secretsDir: path.join(root, 'secrets'), K: (ko) => ko, allowHttp: true, ownerId: 'owner', origin: () => !!opt.origin, now: () => s.at,
     cfg: () => s.cfg, saveCfg: (o) => { s.cfg = o; }, isNginx: (k) => k && k.kind === 'other' && k.user === 'www-data', serverLabel: () => '별칭서버', version: () => '1.2.3', lang: () => 'ko', latestSupport: async () => opt.latest || '',
     writeLog: (e) => s.log.push(e), notifyOwner: (t) => s.notices.push(t), queueTask: (w, title, task) => { s.tasks.push({ title, task }); return { qid: 'q1' }; }, personOf: (id) => (s.people.includes(id) ? { user: id } : null), knownPerson: (id) => s.people.includes(id),
     send: (res, code, obj) => { res.code = code; res.j = obj; }, fetch: (u, o) => { s.calls++; if (s.down) return Promise.reject(new Error('down')); return fetch(u, o); } });
@@ -167,6 +167,7 @@ test('잠든 상태·설정 — 주소가 비면 아무에게도 안 보임 · �
   assert.deepEqual(maker().fb.boardInfo({ role: 'owner', view: true, via: 'agent', user: 'owner' }).feedbackInbox.waiting, 0, '보기 전용은 숫자만'); assert.equal((await maker().get('inbox', { role: 'owner', view: true, via: 'agent', user: 'owner' })).code, 403);
   const o = maker({}); const f = await o.up('a.txt', Buffer.from('메모')); assert.equal((await o.post('send', { subject: 's', text: 't', files: [f.j.att.id] })).j.sent, true); assert.equal(o.calls, 0);
   assert.equal((await o.get('inbox', 'owner')).j.items[0].i, 'self'); assert.equal(o.board('owner').feedback, undefined);
+  const z2 = side({ origin: true, isSite: (h) => h === 'dev.example.com' }); assert.equal((await z2.post('inbox/settings', { on: true, host: 'dev.example.com' }, 'owner')).code, 400, '솔루션 도메인 거절'); assert.equal((await z2.post('inbox/settings', { on: true, host: HOST }, 'owner')).code, 200);
   assert.equal((await o.post('inbox/settings', { on: true, host: '' }, 'owner')).code, 400); assert.equal((await o.post('inbox/settings', { on: true, host: 'a b' }, 'owner')).code, 400);
 });
 
@@ -186,6 +187,7 @@ test('상황판 길 — 작업방·보기 전용은 전부 거절 · 받기 설�
     assert.equal((await call('GET', '/api/feedback/mine', 'terminal')).j.alias || '', '', '호스트 이름을 미리 채우지 않음');
     const b = await call('GET', '/api/board', 'terminal'); assert.equal(b.j.feedbackInbox.waiting, 1); assert.ok(!JSON.stringify(b.j).includes('제목'), '3초 자료에 글 없음');
     assert.equal((await call('GET', '/api/board', 'agent')).j.feedbackInbox, undefined);
+    { const g = require('../gate'); assert.equal(typeof g.projectOfHost, 'function'); }
     assert.equal((await call('POST', '/__gate/fb/v1/sync', 'terminal', {}, { 'x-gate-host': HOST })).code, 404); assert.equal((await call('POST', '/__gate/fb/v1/sync', 'other:www-data', {}, { 'x-gate-host': HOST })).code, 401);
     assert.equal((await call('POST', '/api/feedback/inbox/to-room', 'terminal', { i: 'self', t: t.tid })).code, 200); assert.equal(board.loadState().queue.filter((x) => x.project === 'server').length, 1);
   } finally { board.server.close(); }

@@ -12825,7 +12825,7 @@ const feedback = require('./feedback').create({
   serverLabel: () => cleanName(CONFIG.serverName) || '',   // 직접 정한 이름만 — 호스트 이름·주소는 미리 채우지도 않음
  
   origin: () => (TEST_SOCK && CONFIG.feedback && CONFIG.feedback.testOrigin !== undefined ? !!CONFIG.feedback.testOrigin : FB_ORIGIN), allowHttp: TEST_SOCK,
-  cfg: () => CONFIG.feedback, isNginx: (sock) => gate.isNginx(sock),
+  cfg: () => CONFIG.feedback, isNginx: (sock) => gate.isNginx(sock), isSite: (h) => !!gate.projectOfHost(h),   // 솔루션 사이트 도메인은 문의 받을 주소로 못 적음
   knownPerson: (id) => id === OWNER_ID || TEAM.members.some((m) => loginIdOf(m) === id),
   version: () => { const v = updater.currentVersion(UPD_DIR); return v ? updater.fmtVer(v) : 'source'; }, lang: () => LANG,
   saveCfg: (o) => { const cf = path.join(__dirname, 'config.json'); let c = {}; try { c = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; } c.feedback = o; fs.writeFileSync(cf + '.tmp', JSON.stringify(c, null, 2) + '\n', { mode: 0o600 }); fs.renameSync(cf + '.tmp', cf); CONFIG.feedback = o; },
@@ -12857,6 +12857,7 @@ const server = http.createServer(async (req, res) => {
   if (tsHost && hh === tsHost && tsl !== tsLogin && !(tsl && TEAM.members.some((m) => m.tailscale === tsl))) {
     res.writeHead(403); return res.end('this tailscale account is not the owner of this server');
   }
+  if (req.method === 'GET' && req.url === '/__gate/check' && gate.isOff(req.headers['x-gate-host'])) { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }
   if (!TEST_SOCK && !req.socket._sock && req.socket._peer === undefined) {   // 새 접속 — 상대 소켓 찾기를 본체 밖에서(개발 사이트 화면 하나가 접속 수십 개를 만든다)
     const sk = req.socket, ps = await PEER.peerSockAsync(sk.remotePort, sk.localPort);
     if (sk.destroyed) return;   // 기다리는 사이 끊김
