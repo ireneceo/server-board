@@ -3,14 +3,31 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const MAX = 4;
-const DEFAULT = 1;                 // 솔루션이 따로 정하지 않았을 때 (D25)
-const ROOM_MB = 500;
+const MAX = 4;                     // 한 솔루션 안전 상한 — 실제로 몇 개인지는 자리(seats)·지금 여유가 정함 (D26)
+const ROOM_MB = 500, SEAT_MB = 600, SEAT_MAX = 12;
+const SKIP_MAX = 3, WAIT_MAX_MS = 30 * 60e3;   // 자리가 모자란 큰 일 — 이만큼 밀리면 새 방을 그만 열고 자리를 비움
 
-/** 이 솔루션에서 같이 고칠 수 있는 방 수 — 화면에서 고른 값 > projects.json «parallel» > 기본 */
-function cap(proj, st) {
-  const v = [((st && st.parallel) || {})[proj.key], proj.parallel, DEFAULT].find((x) => Number(x) >= 1);
-  return Math.max(1, Math.min(MAX, Math.floor(Number(v))));
+/** 이 솔루션이 어떻게 도나 — 'auto'(서버 여유·일 크기대로 · 기본) | 'one'(한 번에 하나씩) · 옛 값(개수): 1 → one, 2~4 → auto */
+function mode(proj, st) {
+  const v = [((st && st.parallel) || {})[proj.key], proj.parallel].find((x) => x === 'one' || x === 'auto' || (x !== null && x !== '' && typeof x !== 'boolean' && Number.isFinite(Number(x))));
+  return v === 'one' || (v !== undefined && v !== 'auto' && Number(v) <= 1) ? 'one' : 'auto';
+}
+const auto = (proj, st) => mode(proj, st) === 'auto';
+/** 서버 자리 — 가벼운 일 1 · 보통 2 · 큰 일 3 을 몇까지 같이 받나 · 코어와 메모리(빌드 자리를 뺀 나머지)로 · config.json «laneSeats» 로 바꿈 */
+function seats(cfg, totalMb, cpus) {
+  const n = cfg && cfg.laneSeats; if (Number.isInteger(n) && n >= 0) return n;
+  const t = totalMb || os.totalmem() / 1048576;
+  return Math.max(0, Math.min((cpus || os.cpus().length) * 2, Math.floor((t - floorMb(cfg, t)) / SEAT_MB), SEAT_MAX));
+}
+/** mem-slot 이 보통 빌드(몫 3000MB)를 돌릴 수 있는 크기인가 — 늘 남기는 2400MB 를 빼고도 들어가야. 모자라면 빌드 상자가 작아져 빌드가 죽는다 · laneSeats 를 직접 정한 서버는 주인 뜻대로 */
+const SLOT_RESERVE_MB = 2400, BUILD_MB = 3000;
+function buildFits(cfg, totalMb) { return Number.isInteger(cfg && cfg.laneSeats) || (totalMb || os.totalmem() / 1048576) - SLOT_RESERVE_MB >= BUILD_MB; }
+/** 검증 통과 표시가 저장소 전체에 하나인 솔루션인가 — 한 방의 통과가 옆 방 변경까지 덮는다. projects.json «sharedGate» 가 먼저, 없으면 표시 파일·멈춤 훅으로 알아냄(잘못 짚어도 한 방씩 쪽) */
+function sharedGate(proj) {
+  if (typeof proj.sharedGate === 'boolean') return proj.sharedGate;
+  const d = path.join(proj.dir, '.claude');
+  try { if (fs.readdirSync(d).some((f) => f.startsWith('.fable-gate'))) return true; } catch (_) { return false; }
+  return ['settings.json', 'settings.local.json'].some((f) => { try { return /gate/i.test(JSON.stringify((JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')).hooks || {}).Stop || '')); } catch (_) { return false; } });
 }
 /** 빌드가 설 자리로 남겨 두는 메모리 — 전체의 40% (1.5~3.9GB) · config.json «parallelFloorMb» 로 바꿈 */
 function floorMb(cfg, totalMb) {
@@ -55,26 +72,34 @@ function soloItem(q) {
 /**
  * 지금 도는 방 옆에서 시작할 일 고르기
  *  items: 시작할 순서대로 [{ q, solo, busy, touch }] · running: [{ touch:{paths,sure}|null }] (혼자 일이 도는 중이면 부르기 전에 막음)
- *  돌려줌 { q, touch } 또는 { why }
+ *  돌려줌 { q, touch, size, skipped } 또는 { why, skipped } · skipped = 자리가 모자라 미룬 일
  *  · 혼자 받아야 할 일이 차례면 새 방을 더 열지 않는다 — 안 그러면 그 일이 영영 못 시작한다
  *  · 파일이 겹쳐 미룬 일의 파일은 뒤의 일도 못 가져간다(먼저 온 일이 계속 밀리지 않게)
+ *  · 자리(free)보다 큰 일은 뒤의 가벼운 일이 앞질러도 됨 — 단 starved(여러 번·오래 밀림)면 새 방을 그만 열어 자리를 비움
  *  · 어느 파일인지 모르는 일은 둘째 방까지만 — 셋째부터는 모두 아는 것끼리
  */
-function pick(items, running) {
+function pick(items, running, free) {
+  const room = free === undefined ? Infinity : free, skipped = [];
   const taken = running.flatMap((r) => (r.touch && r.touch.paths) || []);
   const blindRun = running.some((r) => !r.touch || !r.touch.sure);
   let why = null;
   for (const it of items) {
     if (it.busy) continue;                       // 그 방 자신이 일하는 중 — 끝나야 이어서
-    if (it.solo) return { why: why || { kind: 'solo', q: it.q } };
+    if (it.solo) return { why: why || { kind: 'solo', q: it.q }, skipped };
     const t = it.touch || { paths: [], sure: false };
     const hit = overlap(t.paths, taken);
     if (hit) { why = why || { kind: 'same', q: it.q, file: hit }; taken.push(...t.paths); continue; }
     if (running.length >= 2 && (blindRun || !t.sure)) { why = why || { kind: 'blind', q: it.q }; taken.push(...t.paths); continue; }
-    return { q: it.q, touch: t };
+    if ((it.size || 2) > room) {
+      skipped.push(it.q.qid);
+      if (it.starved) return { why: { kind: 'starve', q: it.q }, skipped };
+      why = why || { kind: 'seat', q: it.q, size: it.size || 2 }; taken.push(...t.paths); continue;
+    }
+    return { q: it.q, touch: t, size: it.size || 2, skipped };
   }
-  return { why };
+  return { why, skipped };
 }
+const starved = (q, now) => (q.laneSkips || 0) >= SKIP_MAX || (!!q.laneWaitAt && now - Date.parse(q.laneWaitAt) > WAIT_MAX_MS);
 /** 묶음으로 붙일 일이 이 자리에도 맞나 */
 const fits = (t, running) => !!t && t.sure && !overlap(t.paths, running.flatMap((r) => (r.touch && r.touch.paths) || []));
 
@@ -125,12 +150,13 @@ function script(root, name) { return [path.join(root, 'bin', name), path.join(ro
 /** 전역 설정에 이미 걸린 것은 빼고(두 번 돌지 않게) 붙일 --settings — 없으면 [] */
 function guardArgs(root, home, port) {
   let g = ''; try { g = JSON.stringify(JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).hooks || {}); } catch (_) { /* 없음 */ }
+  let on = false; try { on = JSON.parse(fs.readFileSync(path.join(root, 'collab-guard.json'), 'utf8')).mode === 'on'; } catch (_) { /* 없음 */ }   // 전역에 걸렸어도 «기록만» 이면 안 막음 — 이 방엔 막는 것을 붙인다
   const h = { PreToolUse: [], PostToolUse: [] };
   const add = (ev, matcher, n, t) => {
     const f = script(root, n); if (!f) return;
     h[ev].push({ matcher, hooks: [{ type: 'command', command: 'CG_MODE=on CG_PORT=' + Number(port || 8800) + " python3 -I '" + f.replace(/'/g, "'\\''") + "'", timeout: t }] });
   };
-  if (!g.includes('/collab-guard')) { add('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit', 'collab-guard', 5); add('PreToolUse', 'Bash', 'collab-guard', 5); add('PostToolUse', 'Bash', 'collab-guard', 5); }
+  if (!g.includes('/collab-guard') || !on) { add('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit', 'collab-guard', 5); add('PreToolUse', 'Bash', 'collab-guard', 5); add('PostToolUse', 'Bash', 'collab-guard', 5); }
   if (!g.includes('/mem-slot-guard')) add('PreToolUse', 'Bash', 'mem-slot-guard', 10);
   return h.PreToolUse.length ? ['--settings', JSON.stringify({ hooks: h })] : [];
 }
@@ -138,6 +164,7 @@ function guardArgs(root, home, port) {
 function selfTest(root, exec) {
   const f = script(root, 'collab-guard'), ms = script(root, 'mem-slot-guard');
   if (!f || !ms) return Promise.resolve({ ok: false, why: 'files' });
+  try { const m = JSON.parse(fs.readFileSync(path.join(root, 'collab-guard.json'), 'utf8')).mode; if (m !== 'on') return Promise.resolve({ ok: false, why: 'collab-guard.json mode=' + m }); } catch (_) { /* 설정 파일 없음 — 방마다 CG_MODE=on 으로 켬 */ }
   const T = fs.mkdtempSync(path.join(os.tmpdir(), 'lane-')), R = path.join(T, 'r'), file = path.join(R, 'f.txt');
   const env = Object.assign({}, process.env, { CG_DIR: path.join(T, 'l'), CG_CARDS: path.join(T, 'c.json'), CG_LIVE: path.join(T, 'live.json'), CG_CONF: path.join(T, 'x.json'), CG_MODE: 'on', CG_PID: '0', CG_ALLOW_TMP: '1' });
   const sh = (cmd, args, input) => new Promise((ok) => {
@@ -162,4 +189,4 @@ function selfTest(root, exec) {
     } catch (e) { return { ok: false, why: String(e.message || e).slice(0, 100) }; } finally { fs.rmSync(T, { recursive: true, force: true }); }
   })();
 }
-module.exports = { MAX, DEFAULT, ROOM_MB, cap, floorMb, overlap, touchOf, RISKY_RE, soloItem, pick, fits, ledgerFiles, parseDirty, parseHot, dirsOf, blocked, guardArgs, selfTest, script };
+module.exports = { MAX, ROOM_MB, mode, auto, seats, buildFits, sharedGate, starved, floorMb, overlap, touchOf, RISKY_RE, soloItem, pick, fits, ledgerFiles, parseDirty, parseHot, dirsOf, blocked, guardArgs, selfTest, script };

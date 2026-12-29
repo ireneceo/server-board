@@ -3840,6 +3840,24 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return w;
   }
   // 🧪 검증은 묶어서 따로 — 켬/끔(주인) · 검증 전 개수 · «지금 검증»
+  var laneOpen = {};   // 펼쳐 둔 것 — 화면을 다시 그려도 그대로
+  function laneRow(p, v) {
+    var L = p.parallel; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
+    var ps = document.createElement('select'); ps.setAttribute('aria-label', K('동시 작업 방식', 'How tasks run together')); ps.style.maxWidth = '100%';
+    [['auto', K('서버에 맞춰 알아서', 'Automatic (fits the server)')], ['one', K('한 번에 하나씩', 'One at a time')]].forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; o.selected = x[0] === L.mode; ps.appendChild(o); });
+    ps.addEventListener('change', function () { act('/api/parallel', { project: p.key, mode: ps.value }, ps); });
+    v.appendChild(ps);
+    if (L.mode !== 'auto') return;
+    if (L.fixed) { var fx = el('span', 'muted', K('지금은 한 번에 하나씩 — ', 'One at a time for now — ') + L.fixed); fx.style.flexBasis = '100%'; v.appendChild(fx); }
+    else v.appendChild(el('span', 'muted', (L.now.length ? K('지금 ' + L.now.length + '개(' + L.now.join('·') + ')', L.now.length + ' now (' + L.now.join(', ') + ')') : K('지금 도는 일 없음', 'nothing running')) + K(' · 서버 여유 ', ' · server room ') + L.free + '/' + L.total));
+    var d = document.createElement('details'); d.style.flexBasis = '100%'; d.open = !!laneOpen[p.key]; d.addEventListener('toggle', function () { laneOpen[p.key] = d.open; });
+    d.appendChild(el('summary', 'muted', K('언제 같이 도나요?', 'When do tasks run together?')));
+    [K('① 서로 다른 파일을 고치는 일일 때(같은 파일이면 앞 일이 끝난 뒤)', '① They change different files (same file: after the first one)'),
+      K('② 서버 여유가 일 크기만큼 있을 때 — 가벼운 일 1 · 보통 2 · 큰 일 3', '② The server has room for the task size — light 1 · medium 2 · large 3'),
+      K('③ 지금 메모리·CPU 가 넉넉하고 빌드 중이 아닐 때', '③ Memory and CPU are free right now and no build is running'),
+      K('④ 배포·검증·DB 구조처럼 혼자 해야 하는 일이 아닐 때', '④ It is not work that must run alone (deploy, verification, DB schema)')].forEach(function (t) { var x = el('div', 'muted', t); x.style.marginTop = '4px'; d.appendChild(x); });
+    v.appendChild(d);
+  }
   function verifyRow(p, v) {
     var x = p.verify; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;';
     var lb = el('label'); lb.style.cssText = 'display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--muted);' + (OWN_NOW ? 'cursor:pointer;' : '');
@@ -8970,15 +8988,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         }
         if (sv) sumRow(K('서비스', 'Services'), [], sv);
         if (p.verify && (OWN_NOW || p.verify.ready || p.verify.on || p.verify.draining)) verifyRow(p, sumRow(K('검증', 'Verify'), []));
-        // 👥 같이 고치는 방 수 — 파일이 안 겹치는 일은 같이 (D25)
-        if (OWN_NOW && p.parallel) {
-          var pr = sumRow(K('동시 작업', 'In parallel'), []); pr.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
-          var ps = document.createElement('select'); ps.setAttribute('aria-label', K('같이 일하는 방 수', 'Sessions at the same time'));
-          for (var pn = 1; pn <= p.parallel.max; pn++) { var po = document.createElement('option'); po.value = String(pn); po.textContent = pn === 1 ? K('한 번에 하나씩', 'One at a time') : K('파일이 안 겹치면 ' + pn + '개까지', 'Up to ' + pn + ' if files differ'); if (pn === p.parallel.n) po.selected = true; ps.appendChild(po); }
-          ps.addEventListener('change', function () { act('/api/parallel', { project: p.key, n: Number(ps.value) }, ps); });
-          ps.title = K('서로 다른 파일을 고치는 일은 같이 돌려요. 같은 파일이면 앞 방이 끝난 뒤에 · 배포·검증·DB 구조 일은 늘 혼자 · 메모리가 모자라면 기다려요', 'Tasks that change different files run together. Same file: after the first one · deploy, verification and DB schema work always runs alone · waits when memory is short');
-          pr.appendChild(ps);
-        }
+        // 👥 같이 돌기 — 개수가 아니라 서버 여유·일 크기로 (D26 ·
+        if (OWN_NOW && p.parallel) laneRow(p, sumRow(K('동시 작업', 'In parallel'), []));
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }
         else if (OWN_NOW && data.browseSetup) { var aiS = sumRow(K('AI 테스트', 'AI test'), []); aiS.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;'; var aiT = el('span', 'muted', '⚪ ' + data.browseSetup.text); aiS.appendChild(aiT); aiS.appendChild(copyBtn(K('명령 복사', 'Copy command'), data.browseSetup.cmd)); aiS.title = K('서버 창(터미널)에 붙여 넣기 — 끝나면 1분 안에 «앞으로 끝나는 일 저절로 AI 테스트»·«다 통과하면 완료 처리까지» 체크가 나와요\n', 'Paste in a server terminal — within a minute the «auto AI test» and «mark done when all pass» checkboxes appear\n') + data.browseSetup.cmd; }

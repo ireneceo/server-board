@@ -6249,7 +6249,7 @@ async function buildBoard0(gen) {
       inquiries: !!p.inquiries || undefined,   // 들어온 문의 칸을 보일지(문의 읽는 곳이 있는 솔루션)
       deploy: p.prodLabel ? deployState(st, rooms, p.key, now) : null,
       deployCancel: p.prodLabel ? deployCancelable(st, p.key) || undefined : undefined,   // «배포 그만두기» 단추
-      parallel: { n: LN.cap(p, st), max: LN.MAX },   // 👥 같이 고치는 방 수
+      parallel: laneView(p, rooms, st, now),   // 👥 같이 돌기 — 방식·지금 도는 방 크기·서버 여유
       queueHold: (limit ? [limitHoldText(limit)] : []).concat(bookHold(st, rooms, p.key, now) ? [K('🚀 눌러 둔 «배포» 먼저 — 배포가 끝날 때까지 다른 새 일은 시작하지 않아요(급하면 «우선 실행»)', '🚀 The booked deploy goes first — other new work waits until it is done (use «Run first» if urgent)')] : []).concat(st.paused[p.key] && st.paused[p.key].gate && !st.paused.all ? [gateHoldText(st.paused[p.key], st.queue.some((q) => q.qid === st.paused[p.key].gateQid), (st.paused[p.key].gate === 'deploy' || (st.paused[p.key].steps || []).includes('deploy')) && deployBusyElsewhere(st, rooms, p.key, now) ? deployElsewhereName(st, rooms, p.key, now) || K('다른 솔루션', 'another project') : null)] : st.manual ? [K('수동 모드 — 대기 일·자동 이어하기는 멈춰 있어요. «새 일 시키기» 로 시킨 일과 «지금 바로» 고른 일만 해요. 맨 위 «▶ 자동으로 돌아가기» 를 누르면 순서대로', 'Manual mode — queued tasks and auto-resume are paused. Only tasks you start with «New task» or «Run now» run. Press «▶ Back to automatic» at the top to continue in order')] : isPaused(st, p.key) ? [K('⏸ 작업 일시정지 중 — 새 일·자동 이어하기를 시작하지 않아요(배포·개발완료·«우선 실행» 은 예외). «▶ 작업 다시 시작» 을 누르면 순서대로', '⏸ Work paused — no new tasks or auto-resume (deploy, dev-done and «Run now» still work). Press «▶ Restart work» to continue in order')] : [])
         .concat(st.queue.filter((q) => q.project === p.key && q.gate === 'check' && q.scheduled && isPaused(st, p.key) && !gateMayStart(st, p.key, q)).map(checkHeldText))
         .concat(laneHold(p, rooms, st, limit, now))
@@ -7966,10 +7966,11 @@ function runClaude(args, cwd) {
     if (d && d.token) { directOf = d; args = ['--bg'].concat(directArgs(d.token, d.mode === 'lock'), args.slice(1)); }
   }
   // 👥 같이 고치는 솔루션의 방 — «남의 미커밋 파일 막기»·«빌드 하나씩» 훅을 그 방에 붙인다(전역 설정에 있으면 안 붙임 · 이어서 할 때도 다시)
+  //   실제로 같이 도는 솔루션만(laneOn) — 한 방씩인 서버에 붙으면 얻는 것 없이 빌드·앞 방 파일만 막힌다 (공개 판정 0.6.104 ①)
   let guarded = false;
   if (args[0] === '--bg' && !args.includes('--settings') && !acct.SPLIT) {
     const lp = loadProjects().find((p) => cwd && (cwd === p.dir || String(cwd).startsWith(p.dir + '/')));
-    if (lp && LN.cap(lp, peekState()) > 1) { args = ['--bg'].concat(LN.guardArgs(LANE_ROOT, HOME, PORT), args.slice(1)); guarded = true; }
+    if (lp && laneOn(lp, peekState())) { args = ['--bg'].concat(LN.guardArgs(LANE_ROOT, HOME, PORT), args.slice(1)); guarded = ['collab-guard', 'mem-slot-guard'].every((n) => LN.script(LANE_ROOT, n)); }
   }
   return new Promise((resolve) => {
     const drift = args[0] === '--bg' ? solDrift(cwd) : null;   // 화면에서 넣은 솔루션 폴더가 등록 뒤 바뀌었으면 시작 안 함
@@ -7977,7 +7978,7 @@ function runClaude(args, cwd) {
     execFileAs('claude', claudeBin(), args.map(OWN), { cwd, timeout: 60000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       const r = { ok: !err, out: String(stdout || '').trim().slice(-1500), err: err ? String(stderr || err.message).trim().slice(-800) : null };
       if (r.ok && args[0] === '--bg') { const m = r.out.match(BG_ID_RE); if (m) acctNoteRoom(m[1]);
-        if (m && guarded) { const sg = loadState(); laneNoteRoom(sg, m[1], { guard: true }); saveState(sg); }   // 이 방이 어느 AI 계정으로 도는지(계정별 한도)
+        if (m && (guarded || ((peekState().laneRooms || {})[m[1]] || {}).guard)) { const sg = loadState(); laneNoteRoom(sg, m[1], { guard: guarded }); saveState(sg); }   // 이 방이 어느 AI 계정으로 도는지(계정별 한도)
         if (m && directOf) { const st = loadState(); st.direct = st.direct || {}; if (!st.direct[m[1]]) { st.direct[m[1]] = Object.assign({}, directOf, { copyOf: String(args[args.indexOf('--resume') + 1] || '').slice(0, 8) }); saveState(st); } } }   // 이어 가다 사본 방이 생겨도 같은 범위
       resolve(r);
     });
@@ -8100,7 +8101,7 @@ async function checkContext(proj, q, st, rooms) {
   const live = liveRooms.map((r) => r.name + ' — ' + (roomWorking(r) ? K('일하는 중', 'working') : ((r.status && r.status.label) || '-')));
   const queuedQ = (st.queue || []).filter((x) => x.project === proj.key && x.qid !== q.qid).slice(0, 60);
   const queued = queuedQ.map((x) => x.title || fallbackTitle(x.task || ''));
-  const lane = LN.cap(proj, st) > 1 ? await laneFacts(proj) : null;   // 👥 같이 돌릴 솔루션만 — 어느 파일을 고칠 일인지도 같이 물음
+  const lane = laneOn(proj, st) ? await laneFacts(proj) : null;   // 👥 같이 돌릴 솔루션만 — 어느 파일을 고칠 일인지도 같이 물음
   return { commits, done, notes: doneNotes(proj), live, queued, fw, liveRooms, queuedQ, lane };
 }
 function checkPrompt(proj, q, ctx) {
@@ -8133,8 +8134,10 @@ function checkPrompt(proj, q, ctx) {
     'repeat: 일 원문이 «같은 문제가 아직·또 안 된다» 는 말이면, 근거 목록에서 바로 그 문제를 이미 고치려 한 커밋·끝난 일의 수(없거나 새·다른 요청이면 0).',
     '답은 JSON 한 줄만, 다른 글 없이: {"verdict":"needed|done|superseded|unclear","ref":"<해시·이름·제목 그대로, 없으면 빈칸>","what":"<done·superseded 면 이미 된 것을 짧은 이름으로 — 20자 안팎 명사구, 예: 대화방 알림 끄기. 아니면 빈칸>","evidence":"<맞는 커밋 해시·끝난 일·방 이름을 짚는 한국어 한 문장, 또는 왜 아직 필요한지>","repeat":0}',
   ];
+  head.splice(head.length - 1, 1, K('size: 이 일의 크기 — 1 = 한두 파일(문구·간격·단순 버그) · 2 = 여러 파일이지만 한 기능 고치기 · 3 = 새 기능·설계·여러 화면·전체 훑기. 글이 길어도 고칠 곳이 한 군데면 1.', 'size: how big this task is — 1 = one or two files (wording, spacing, a simple bug) · 2 = several files, one feature changed · 3 = new feature, design work, many screens or a sweep. A long text about one spot is still 1.'),
+    head[head.length - 1].replace('"repeat":0}', '"repeat":0,"size":1}'));
   if (ctx.lane) head.splice(head.length - 1, 1, K('touch·sure: 이 일을 하려면 고칠 파일·폴더를 아래 «폴더» 와 «자주 바뀌는 파일» 에 있는 실제 경로로 넉넉히(최대 8개). 어디를 고칠지 분명하면 sure "high", 조금이라도 모르면 "low". solo: DB 구조 변경·마이그레이션, 운영 데이터 쓰기, 배포 실행, 프로젝트 거의 전체를 고치는 일이면 true — 로그인·권한·결제 «화면» 을 고치는 것처럼 낱말만 나오면 false.', 'touch / sure: the files or folders this task will change, as real paths from «Folders» and «Often-changed files» below, erring on the wide side (max 8). sure is "high" only when it is clear where the change goes, otherwise "low". solo: true only for DB schema changes / migrations, writing production data, running a deploy, or edits across most of the project — false when login, permission or payment is merely mentioned.'),
-    head[head.length - 1].replace('"repeat":0}', '"repeat":0,"touch":["<path>"],"sure":"high|low","solo":false}'));
+    head[head.length - 1].replace('"size":1}', '"size":1,"touch":["<path>"],"sure":"high|low","solo":false}'));
   return head.join('\n') + '\n\n# ' + K('일 원문', 'Task') + (q.title ? ' — ' + q.title : '') + ' (' + K('넣은 날 ', 'queued ') + ymd(q.createdAt) + ')\n' + task
     + (ctx.fw ? '\n\n' + K('(이 일은 Fable 대기 목록의 「', '(This task is the Fable wait item «') + ctx.fw.title + K('」 를 다시 올리는 것 — 그 Fable 판정이 이미 끝났다는 근거가 있으면 done)', '» being retried — if there is evidence the Fable verdict is already done, answer done)') : '')
     + '\n\n# ' + K('근거', 'Evidence')
@@ -8161,6 +8164,7 @@ function parseCheck(out) {
     if (what) out.what = what;
     const rep = parseInt(j.repeat, 10);   // 재발 — 같은 문제를 이미 고치려 한 횟수(2 이상이면 방 머리에 «원인판정» 안내)
     if (rep > 0) out.repeat = Math.min(rep, 9);
+    if ([1, 2, 3].includes(Number(j.size))) out.size = Number(j.size);
     if (typeof j.solo === 'boolean') out.solo = j.solo;
     if (Array.isArray(j.touch)) { const t = j.touch.filter((x) => typeof x === 'string' && x && x.length < 200).slice(0, 12); if (t.length) { out.touch = t; out.sure = j.sure === 'high' ? 'high' : 'low'; } }
     return out;
@@ -11363,15 +11367,17 @@ async function handleAction(req, res, url, who) {
     if (body.on) queueTick();
     return send(res, 200, { ok: true, on: body.on, message: body.on ? K(proj.name + ' — 들어온 문의 일을 다른 새 일보다 먼저 해요', proj.name + ' — inquiry tasks now go before other new tasks') : K(proj.name + ' — 문의 일도 다른 일과 같은 순서(금방 끝나는 일 먼저)로 해요', proj.name + ' — inquiry tasks now follow the normal order (quick tasks first)') });
   }
-  // 👥 같이 고치는 방 수 — 솔루션마다(주인만 · AGENT_POST 에 없음) (D25)
+  // 👥 같이 돌기 — 서버에 맞춰 알아서(auto) / 한 번에 하나씩(one) · 주인만(AGENT_POST 에 없음) · 옛 화면의 {n} 도 받음 (D26)
   if (url === '/api/parallel') {
     const proj = loadProjects().find((p) => p.key === body.project);
     if (!proj) return send(res, 400, { ok: false, message: K('솔루션을 알 수 없습니다', 'Unknown project') });
-    if (!Number.isInteger(body.n) || body.n < 1 || body.n > LN.MAX) return send(res, 400, { ok: false, message: K('1~' + LN.MAX + ' 사이 수', 'a number from 1 to ' + LN.MAX) });
-    const st = loadState(); st.parallel = st.parallel || {}; st.parallel[proj.key] = body.n; saveState(st); cache.at = 0;
-    writeLog({ action: 'parallel-set', project: proj.key, n: body.n });
+    const mode = body.mode === 'auto' || body.mode === 'one' ? body.mode : body.mode === undefined && Number.isInteger(body.n) && body.n >= 1 && body.n <= LN.MAX ? (body.n > 1 ? 'auto' : 'one') : null;
+    if (!mode) return send(res, 400, { ok: false, message: K('auto 또는 one', 'auto or one') });
+    const st = loadState(); st.parallel = st.parallel || {}; st.parallel[proj.key] = mode; saveState(st); cache.at = 0;
+    writeLog({ action: 'parallel-set', project: proj.key, mode });
     queueTick();
-    return send(res, 200, { ok: true, n: body.n, message: body.n > 1 ? K(proj.name + ' — 파일이 안 겹치는 일은 ' + body.n + '개까지 같이 해요(메모리가 모자라면 기다림 · 지금 도는 방이 끝난 뒤부터)', proj.name + ' — tasks that touch different files now run up to ' + body.n + ' at a time (waits when memory is short · starts after the current session)') : K(proj.name + ' — 한 번에 하나씩 해요', proj.name + ' — one task at a time') });
+    const fx = mode === 'auto' && laneFixed(proj, st);
+    return send(res, 200, { ok: true, mode, message: mode === 'one' ? K(proj.name + ' — 한 번에 하나씩 해요', proj.name + ' — one task at a time') : fx ? K(proj.name + ' — 알아서로 바꿨어요. 단 지금은 한 번에 하나씩: ', proj.name + ' — set to automatic, but still one at a time for now: ') + fx : K(proj.name + ' — 서버 여유와 일 크기를 보고 알아서 같이 돌려요', proj.name + ' — runs tasks together based on server room and task size') });
   }
   if (url === '/api/inquiries/auto') {
     const proj = loadProjects().find((p) => p.key === body.project);
@@ -13262,6 +13268,7 @@ async function queueTick() {
       if (l0 || m0) saveState(sL);
       else {
         try { if (await verifyTick(b0, loadProjects(), Date.now())) cache.at = 0; } catch (e) { writeLog({ action: 'verify-error', err: String(e.message || e).slice(0, 200) }); }
+        if (loadProjects().some((p) => LN.auto(p, peekState()))) laneTestTick(Date.now());   // 카드에 «확인하는 중» 이 남지 않게
         if (!loadState().queue.length) return;
       }
     }
@@ -13279,7 +13286,7 @@ async function queueTick() {
     for (const id of Array.from(waitSince.keys())) if (!board.rooms.some((r) => r.id === id && r.turnOpen && r.status.code === 'waiting')) waitSince.delete(id);
     try { if (await verifyTick(board, projects, now)) { cache.at = 0; } } catch (e) { writeLog({ action: 'verify-error', err: String(e.message || e).slice(0, 200) }); }   // 🧪 묶음 검증
     try { if (await browseAutoTick(board, projects, now)) { cache.at = 0; } } catch (e) { writeLog({ action: 'browse-auto-error', err: String(e.message || e).slice(0, 200) }); }   // 🤖 AI 자동 테스트
-    if (projects.some((p) => LN.cap(p, peekState()) > 1)) laneTestTick(now);
+    if (projects.some((p) => LN.auto(p, peekState()))) laneTestTick(now);
     try { if (await laneWatchTick(board, projects, now)) board = await buildBoard(); } catch (e) { writeLog({ action: 'lane-watch-error', err: String(e.message || e).slice(0, 200) }); }
     // 시작할 일이 있는 솔루션에서 질문 방만 폴더를 잡고 90초(ASIDE_MS) 넘었으면 비켜 세운다(그 방은 ⏸ 로 정리하고 끝나면 다음 일이 시작)
     const stA = loadState();
@@ -13315,7 +13322,7 @@ async function queueTick() {
       //   방이 폴더를 잡고 있는 동안에도 다음 차례 일을 미리 봐 둔다(묶음에 붙을 일도 선검사를 거친 것만) — 한 솔루션에 한 번에 하나
       //   👥 같이 고치는 방(설정 2 이상) — 일하는 방이 있어도 파일이 안 겹치는 다음 일을 하나 더 (D25)
       let lane = null;
-      if (!next && busy && !paused && LN.cap(proj, st) > 1) { lane = await lanePick(board, proj, st, now, ordered.filter((q) => ready(q) && !checkHeld(q))); if (lane) next = lane.q; }
+      if (!next && busy && !paused && LN.auto(proj, st)) { lane = await lanePick(board, proj, st, now, ordered.filter((q) => ready(q) && !checkHeld(q))); if (lane) next = lane.q; }
       if (!paused && !limitActive() && ![...checkingQ.keys()].some((id) => st.queue.some((q) => q.qid === id && q.project === proj.key))) {
         //   미리 보는 것은 다음 차례 몇 개(묶음 크기)뿐 — 대기열 전체를 돌리면 haiku 토큰만 든다
         const want = next && !checkOk(next, now) ? next
@@ -13356,7 +13363,13 @@ async function queueTick() {
         const vd = await verifyCheckDrop(proj, next);   // 실행기 없는 솔루션 — 검증 전이면 배포만 뺌 (공개 판정 0.6.85 ①)
         if (vd) { next.steps = vd.steps; if (!vd.steps.length) { if (vd.ownPause) clearPause(proj.key); continue; } }
       }
-      await startQueued(withBatch({ ...st, queue: ordered }, proj, next, (q) => ready(q) && checkOk(q, now) && (!lane || LN.fits(LN.touchOf(proj, q, planPath(proj, q)), lane.running))), proj);
+      if (lane) laneSkipped(lane.skipped);
+      let left = lane ? Math.min(3, lane.free) - lane.size : 0;   // 묶음으로 더 붙일 일 — 남은 자리 안에서 (D26)
+      await startQueued(withBatch({ ...st, queue: ordered }, proj, next, (q) => {
+        if (!ready(q) || !checkOk(q, now)) return false; if (!lane) return true;
+        const n = taskSize(proj, q); if (n > left || !LN.fits(LN.touchOf(proj, q, planPath(proj, q)), lane.running) || laneNow(proj, st, LN.touchOf(proj, q, planPath(proj, q)))) return false;
+        left -= n; return true;
+      }), proj);
     }
     // 편집 자리가 찬 솔루션에 서버가 한가하면 읽기 전용 정찰 방 (아래 «같은 솔루션 일 빨리»)
     cache.at = 0;
@@ -13367,7 +13380,9 @@ async function queueTick() {
 }
 
 // ── 👥 같은 솔루션 방 여러 개 (D25 · ──
-//   st.parallel[key] = 화면에서 고른 수 · st.laneRooms[방 번호] = { solo, touch, sure, guard, at, backAt }
+//   개수가 아니라 조건으로 (D26 ·
+//     ① 다른 파일 ② 일 크기(가벼움 1 · 보통 2 · 큼 3)만큼 서버 자리 ③ 지금 메모리·CPU·빌드 ④ 혼자 할 일이 아님
+//   st.parallel[key] = 'auto'(기본) | 'one' · st.laneRooms[방 번호] = { solo, touch, sure, size, guard, at, backAt } · 대기 일 q.laneWaitAt·q.laneSkips = 자리가 모자라 밀린 때·번
 //   guard = 그 방에 «남의 미커밋 파일 막기» 훅이 붙어 있음 — 없는 방 옆에는 새 방을 열지 않는다
 const LANE_ROOT = path.join(__dirname, '..');
 const LANE_EVENTS = path.join(__dirname, 'log', 'collab', 'events.jsonl');
@@ -13388,25 +13403,52 @@ function laneNoteRoom(st, id, v) {
   const ks = Object.keys(st.laneRooms); if (ks.length > 300) ks.sort((a, b) => String(st.laneRooms[a].at).localeCompare(String(st.laneRooms[b].at))).slice(0, ks.length - 300).forEach((k) => delete st.laneRooms[k]);
 }
 function laneSoloRoom(st, r) { const l = (st.laneRooms || {})[r.id]; return GATE_NAME_RE.test(r.name || '') || GATE_ROOM_RE.test(r.name || '') || !!(st.direct || {})[r.id] || !!(l && l.solo); }
-/** 한 방 더 열 자리가 있나 — 없으면 까닭 글 · 'off' = 한 방씩으로 정함 · 'free' = 고치는 방이 없음(보통 길) */
-function laneBlock(board, proj, st, now) {
-  const n = LN.cap(proj, st); if (n < 2) return 'off';
+/** 이 솔루션에 «검증은 묶어서 따로» 가 켜져 있나 — 끄는 중이면 아님 */
+function laneSplit(proj, st) { const v = verifyOf(st, proj.key); return !!(v && v.on && !v.until); }
+/** 검증 표시가 하나인 솔루션에서 «바로 검증» 대상 파일을 고칠 일 — 그 방이 저장소 전체 표시를 쓰므로 혼자 */
+function laneNow(proj, st, touch) {
+  if (!laneSplit(proj, st) || !LN.sharedGate(proj)) return false;
+  const c = VSP.conf(proj); return !!(c && c.ok) && ((touch && touch.paths) || []).some((f) => c.now.some((re) => re.test(f) || re.test(f + '/')));
+}
+/** 알아서로 두어도 지금 구조로는 한 방씩인 까닭 — 없으면 null */
+function laneFixed(proj, st) {
+  if (acct.SPLIT) return K('AI 계정을 나눈 서버는 아직 한 방씩', 'servers with a separate AI account still run one at a time');
+  if (LN.sharedGate(proj) && !laneSplit(proj, st)) return K('검증 통과 표시가 하나뿐이라 같이 돌면 옆 방 변경까지 «통과» 로 섞여요 — «검증» 을 «묶어서 따로» 로 켜면 같이 돌아요', 'there is a single «verified» mark, so parallel work would be marked as verified too — turn on «verify in batches» and tasks run together');
+  if (LN.seats(CONFIG) < 1) return K('서버 메모리가 작아 한 방씩', 'server memory is small, so one at a time');
+  if (!LN.buildFits(CONFIG)) return K('빌드를 하나씩 돌리는 장치가 쓸 메모리가 이 서버엔 모자라 한 방씩', 'this server has too little memory for the one-build-at-a-time guard, so one at a time');
+  if (laneTest.ok !== true) return laneTest.ok === false ? K('파일 겹침을 막는 장치가 이 서버에서 안 돌아 한 방씩(' + laneTest.why + ' · python3·git 확인)', 'the overlap guard does not work on this server, so one at a time (' + laneTest.why + ' · check python3 and git)') : K('파일 겹침을 막는 장치를 확인하는 중', 'checking the overlap guard');
+  return null;
+}
+const laneOn = (proj, st) => LN.auto(proj, st) && !laneFixed(proj, st);
+const laneSize = (st, r) => (laneSoloRoom(st, r) ? 3 : ((st.laneRooms || {})[r.id] || {}).size || 2);
+/** 서버 전체에서 일하는 방들이 쓰는 자리 */
+function laneUsed(rooms, st, now) { return [...new Set(rooms.map((r) => r.project))].flatMap((k) => (k ? holdingRooms(rooms, k, now) : [])).reduce((n, r) => n + laneSize(st, r), 0); }
+const laneSizeName = (n) => (n >= 3 ? K('큰 일', 'large') : n === 2 ? K('보통', 'medium') : K('가벼움', 'light'));
+function laneView(p, rooms, st, now) {
+  const mode = LN.mode(p, st), total = LN.seats(CONFIG);
+  return { mode, now: holdingRooms(rooms, p.key, now).map((r) => laneSizeName(laneSize(st, r))), free: Math.max(0, total - laneUsed(rooms, st, now)), total, fixed: (mode === 'auto' && laneFixed(p, st)) || undefined };
+}
+/** 한 방 더 열 자리가 있나(size 만큼) — 없으면 까닭 글 · 'off' = 한 방씩으로 정함 · 'free' = 고치는 방이 없음(보통 길 — 첫 방은 자리와 상관없이) */
+function laneBlock(board, proj, st, now, size) {
+  if (!LN.auto(proj, st)) return 'off';
   const hold = holdingRooms(board.rooms, proj.key, now);
   if (!hold.length) return 'free';
-  if (acct.SPLIT) return K('AI 계정을 나눈 서버는 아직 한 방씩', 'servers with a separate AI account still run one at a time');
-  if (laneTest.ok !== true) return laneTest.ok === false ? K('파일 겹침을 막는 장치가 이 서버에서 안 돌아 한 방씩(' + laneTest.why + ' · python3·git 확인)', 'the overlap guard does not work on this server, so one at a time (' + laneTest.why + ' · check python3 and git)') : K('파일 겹침을 막는 장치를 확인하는 중', 'checking the overlap guard');
-  if (hold.length >= n) return K('정한 수 ' + n + '개가 다 일하는 중', 'all ' + n + ' slots are working');
+  const fixed = laneFixed(proj, st); if (fixed) return fixed;
+  if (hold.length >= LN.MAX) return K('한 솔루션에 ' + LN.MAX + '개까지(안전 상한)', 'at most ' + LN.MAX + ' per project (safety limit)');
   const solo = hold.find((r) => laneSoloRoom(st, r));
   if (solo) return K('«' + solo.name + '» 은 혼자 해야 하는 일(배포·검증·DB 구조 등)', '«' + solo.name + '» must run alone (deploy, verification, DB schema…)');
   const bare = hold.find((r) => !((st.laneRooms || {})[r.id] || {}).guard);
-  if (bare) return K('«' + bare.name + '» 은 이 설정을 켜기 전에 시작한 방 — 끝난 뒤부터', '«' + bare.name + '» started before this setting — from the next one on');
+  if (bare) return K('«' + bare.name + '» 은 파일 겹침 막는 장치 없이 시작한 방 — 끝난 뒤부터', '«' + bare.name + '» started without the overlap guard — from the next one on');
   if (st.queue.some((q) => q.project === proj.key && q.gate)) return K('배포·개발완료·정기 점검 차례', 'deploy / dev-done / check pending');
   const live = board.rooms.filter((r) => r.kind === 'background' && r.alive), slots = memSlotView(now);
   if (live.some((r) => r.turnOpen && r.doing && BUILD_RE.test((r.doing.text || '') + ' ' + (r.doing.cmd || ''))) || slots.some((x) => x.state === 'run' && SLOT_BUILD_RE.test(x.name))) return K('빌드 중', 'a build is running');
   if (slots.some((x) => x.state === 'wait' && x.waitS > SLOT_WAIT_BLOCK_S)) return K('메모리 자리표에 2분 넘게 줄 선 작업이 있음', 'a heavy task has waited 2+ min for memory');
   const load = process.env.BOARD_TEST_LOAD ? Number(process.env.BOARD_TEST_LOAD) : os.loadavg()[0], lim = Math.max(1, os.cpus().length * 0.75);
   if (load >= lim) return K('CPU 부하 ' + load.toFixed(1) + ' (' + lim.toFixed(1) + ' 미만일 때)', 'CPU load ' + load.toFixed(1) + ' (needs < ' + lim.toFixed(1) + ')');
-  if (live.filter((r) => r.turnOpen || (!r.idle && r.startedAt && now - r.startedAt < RECENT_MS)).length >= SERVER_MAX_WORKING) return K('서버 전체 일하는 방 ' + SERVER_MAX_WORKING + '개', SERVER_MAX_WORKING + ' sessions already working server-wide');
+const most = Math.max(SERVER_MAX_WORKING, os.cpus().length);   // 안전 상한 — 코어가 많은 서버는 코어 수만큼
+  if (live.filter((r) => r.turnOpen || (!r.idle && r.startedAt && now - r.startedAt < RECENT_MS)).length >= most) return K('서버 전체 일하는 방 ' + most + '개', most + ' sessions already working server-wide');
+  const total = LN.seats(CONFIG), left = total - laneUsed(board.rooms, st, now);
+  if (left < (size || 1)) return K('지금 도는 일들로 서버 여유가 다 참(' + Math.max(0, left) + '/' + total + ')', 'running work already fills the server (' + Math.max(0, left) + '/' + total + ' free)');
   const mem = memAvailableMb(), floor = LN.floorMb(CONFIG);
   if (mem < floor + LN.ROOM_MB) return K('남은 메모리 ' + (mem / 1024).toFixed(1) + 'GB — 빌드 자리 ' + (floor / 1024).toFixed(1) + 'GB 를 남기면 방을 더 열 자리가 없음', 'free memory ' + (mem / 1024).toFixed(1) + 'GB — nothing left after keeping ' + (floor / 1024).toFixed(1) + 'GB for a build');
   return null;
@@ -13420,14 +13462,15 @@ async function laneRunning(board, proj, st, now) {
 function laneItem(proj, st, board, q) {
   const r = q.resumeSessionId && board.rooms.find((x) => x.sessionId === q.resumeSessionId);
   const id = q.resumeSessionId ? (r && r.id) || String(q.resumeSessionId).slice(0, 8) : null, l = id && (st.laneRooms || {})[id];
-  return { q, solo: LN.soloItem(q) || !!(r && laneSoloRoom(st, r)) || !!(l && l.solo), busy: !!(r && r.turnOpen),
-    touch: id ? { paths: (l && l.touch) || [], sure: !!(l && l.sure) } : LN.touchOf(proj, q, planPath(proj, q)) };
+  const touch = id ? { paths: (l && l.touch) || [], sure: !!(l && l.sure) } : LN.touchOf(proj, q, planPath(proj, q));
+  return { q, solo: LN.soloItem(q) || !!(r && laneSoloRoom(st, r)) || !!(l && l.solo) || laneNow(proj, st, touch), busy: !!(r && r.turnOpen),
+    touch, size: id ? (l && l.size) || 2 : taskSize(proj, q), starved: LN.starved(q, Date.now()) };
 }
 /** 멈춘 방을 저절로 이어도 되나 — 다른 방이 폴더를 잡고 있으면 true(자리가 있고 파일이 안 겹치면 false) */
 function laneFull(board, r, st, now) {
   const others = holdingRooms(board.rooms, r.project, now).filter((x) => x.id !== r.id); if (!others.length) return false;
-  const proj = loadProjects().find((p) => p.key === r.project); if (!proj || laneBlock(board, proj, st, now) || laneSoloRoom(st, r)) return true;
-  { const q0 = queueOrder(st.queue.filter((q) => q.project === r.project), [proj], now, st)[0]; if (q0 && LN.soloItem(q0)) return true; }
+  const proj = loadProjects().find((p) => p.key === r.project); if (!proj || laneBlock(board, proj, st, now, laneSize(st, r)) || laneSoloRoom(st, r)) return true;
+  { const q0 = queueOrder(st.queue.filter((q) => q.project === r.project), [proj], now, st)[0]; if (q0 && (LN.soloItem(q0) || LN.starved(q0, now))) return true; }
   const L = st.laneRooms || {}, l = L[r.id] || {};
   return !LN.pick([{ q: {}, touch: { paths: l.touch || [], sure: !!l.sure } }], others.map((x) => ({ touch: { paths: (L[x.id] || {}).touch || [], sure: !!(L[x.id] || {}).sure } }))).q;
 }
@@ -13438,19 +13481,24 @@ async function lanePick(board, proj, st, now, ordered) {
   if (laneBlock(board, proj, st, now) || wokeRecently(proj.key, now, board.rooms)) return null;
   const running = await laneRunning(board, proj, st, now);
   const first = ordered[0]; if (!first) return null;
-  const got = LN.pick(ordered.map((q) => laneItem(proj, st, board, q)), running);
-  if (got.q) return { q: got.q, running };
+  const free = LN.seats(CONFIG) - laneUsed(board.rooms, st, now);
+  const got = LN.pick(ordered.map((q) => laneItem(proj, st, board, q)), running, free);
+  { const fresh = got.skipped.filter((id) => { const q = st.queue.find((x) => x.qid === id); return q && !q.laneWaitAt; });
+    if (fresh.length) { const s2 = loadState(); for (const q of s2.queue) if (fresh.includes(q.qid)) q.laneWaitAt = new Date(now).toISOString(); saveState(s2); } }
+  if (got.q) return { q: got.q, running, size: got.size, free, skipped: got.skipped };
   const w = got.why;
   if (w) { const t = '«' + String(w.q.title || fallbackTitle(w.q.task)).slice(0, 40) + '»';
-    laneWhy[proj.key] = w.kind === 'solo' ? K('다음 차례 ' + t + ' 이 혼자 해야 하는 일(배포·검증·DB 구조 등)', 'the next task ' + t + ' must run alone') : w.kind === 'same' ? K(t + ' 이 지금 도는 방과 같은 파일(' + w.file + ')', t + ' touches the same file as a working session (' + w.file + ')') : K(t + ' 이 어느 파일을 고칠지 몰라 셋째 방으로는 안 엶', 'cannot tell which files ' + t + ' changes, so not as a third session'); }
+    laneWhy[proj.key] = w.kind === 'starve' ? K('큰 일 ' + t + ' 차례라 자리를 비우는 중', 'making room for the large task ' + t) : w.kind === 'seat' ? K(t + ' 은 ' + laneSizeName(w.size) + '(' + w.size + ')인데 서버 여유가 ' + Math.max(0, free), t + ' is ' + laneSizeName(w.size) + ' (' + w.size + ') but only ' + Math.max(0, free) + ' free') : w.kind === 'solo' ? K('다음 차례 ' + t + ' 이 혼자 해야 하는 일(배포·검증·DB 구조 등)', 'the next task ' + t + ' must run alone') : w.kind === 'same' ? K(t + ' 이 지금 도는 방과 같은 파일(' + w.file + ')', t + ' touches the same file as a working session (' + w.file + ')') : K(t + ' 이 어느 파일을 고칠지 몰라 셋째 방으로는 안 엶', 'cannot tell which files ' + t + ' changes, so not as a third session'); }
   return null;
 }
+/** 자리가 모자라 밀린 일 — 뒤의 일이 실제로 먼저 시작할 때 한 번 셈 */
+function laneSkipped(ids) { if (!ids || !ids.length) return; const s = loadState(); for (const q of s.queue) if (ids.includes(q.qid)) q.laneSkips = (q.laneSkips || 0) + 1; saveState(s); }
 /** 카드 대기열 머리 한 줄 */
 function laneHold(p, rooms, st, limit, now) {
-  const n = LN.cap(p, st); if (n < 2 || limit || isPaused(st, p.key) || !st.queue.some((q) => q.project === p.key)) return [];
+  if (!LN.auto(p, st) || limit || isPaused(st, p.key) || !st.queue.some((q) => q.project === p.key)) return [];
   const m = holdingRooms(rooms, p.key, now).length; if (!m) return [];
   const why = laneBlock({ rooms }, p, st, now) || laneWhy[p.key];
-  return [K('👥 같이 고치는 방 ' + m + '/' + n, '👥 Editing sessions ' + m + '/' + n) + (why && m < n ? K(' — 더 안 여는 까닭: ', ' — not opening more: ') + why : '')];
+  return [K('👥 지금 같이 도는 방 ' + m + '개', '👥 ' + m + ' working now') + (why ? K(' — 더 안 여는 까닭: ', ' — not opening more: ') + why : '')];
 }
 const laneFactsCache = new Map();
 /** 자주 바뀌는 파일·폴더 이름(1시간마다) */
@@ -13467,13 +13515,13 @@ async function laneNote(proj) {
     + '- Commit only your own files by path: git commit -m "…" -- <my files>. Commit them before the final report — until then other sessions cannot touch those files.\n'
     + (hot.length ? '- Shared files that change often (' + hot.join(', ') + '): commit right after editing them.\n' : '')
     + '- If an edit is refused by «collab-guard», do not work around it: do another part first and try again later. If a build or test fails because of a file you did not change, retry once after 2 minutes, then write it in the report.\n'
-    + '- If the task turns out to need a DB schema change or a server restart, put that part back at the front of the queue ({"queue":true,"front":true}). On an index.lock error wait 5 seconds and retry.\n'
+    + '- If the task turns out to need immediate verification (money, login, permissions, DB schema, outbound messages, deletion, public URLs), a DB schema change or a server restart, put that part back at the front of the queue ({"queue":true,"front":true}). On an index.lock error wait 5 seconds and retry.\n'
     : '[상황판 — 이 폴더는 여러 방이 동시에 고칠 수 있음(서로 다른 파일을 고치는 일끼리 골랐음)]\n'
     + '- 내가 고치지 않은 미커밋 변경은 다른 방 것 — 고치지도 되돌리지도 커밋하지도 않는다.\n'
     + '- 커밋은 내 파일만 경로를 적어서: git commit -m "…" -- <내 파일>. 마지막 보고 전에 꼭 커밋한다(그때까지 다른 방이 그 파일을 못 고침).\n'
     + (hot.length ? '- 여럿이 자주 고치는 파일(' + hot.join(', ') + ')은 고친 즉시 그 파일만 커밋한다.\n' : '')
     + '- «협업 검사» 로 거절되면 우회하지 말고 다른 부분을 먼저 한 뒤 다시 한다. 빌드·검사가 내가 안 고친 파일 때문에 실패하면 2분 뒤 한 번 더 하고, 그래도면 보고에 적는다.\n'
-    + '- DB 구조 변경·서버 다시 켜기가 필요한 일로 드러나면 그 부분은 대기열 앞에 되돌린다({"queue":true,"front":true}). index.lock 오류는 5초 뒤 다시.\n';
+    + '- «바로 검증» 대상(돈·로그인·권한·DB 구조·외부 발송·삭제·공개 주소)이거나 DB 구조 변경·서버 다시 켜기가 필요한 일로 드러나면 그 부분은 대기열 앞에 되돌린다({"queue":true,"front":true}). index.lock 오류는 5초 뒤 다시.\n';
 }
 const LANE_BACK_TEXT = T(EN ? '[Board — let the other session go first] Another session is already changing the same file(s): {files}. Stop at the nearest safe point:\n'
   + '- Commit your own finished files by path (git commit -m "…" -- <my files>); revert your own half-done edits. Do not touch files another session changed.\n'
@@ -13488,7 +13536,7 @@ const LANE_GO_TEXT = EN ? '[Board resume] The session that held the same file is
 async function laneWatchTick(board, projects, now) {
   let text = null;
   for (const proj of projects) {
-    const st = loadState(); if (LN.cap(proj, st) < 2 || isPaused(st, proj.key)) continue;
+    const st = loadState(); if (!LN.auto(proj, st) || isPaused(st, proj.key)) continue;
     const hold = holdingRooms(board.rooms, proj.key, now); if (hold.length < 2) continue;
     if (text === null) { try { const fd = fs.openSync(LANE_EVENTS, 'r'); try { const z = fs.fstatSync(fd).size, n = Math.min(z, 65536), b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, z - n); text = b.toString('utf8'); } finally { fs.closeSync(fd); } } catch (_) { text = ''; } }
     for (const b of LN.blocked(text, now)) {
@@ -13594,6 +13642,7 @@ function taskSize(proj, q) {
       }
     } catch (_) {}
   }
+  if (q.check && q.check.size) return q.check.size;   // 선검사가 일을 읽고 고른 크기 (D26)
   return guessSize(q);
 }
 const INQ_REF_RE = /^(?:reply|look|done):|^[A-Za-z][\w-]{0,20}#\d/;
@@ -13630,7 +13679,7 @@ function planNote(proj, q) {
 function withBatch(st, proj, next, ready) {
   const max = Math.max(1, Math.min(5, Number(proj.batch) || 1));
   if (!plainItem(next)) { const h = checkHead(next); return h && !next.resumeSessionId ? { ...next, task: h + next.task } : next; }
-  const items = [next].concat(max > 1 ? st.queue.filter((q) => q.qid !== next.qid && ready(q) && plainItem(q)).slice(0, max - 1) : []);
+  const items = [next].concat(max > 1 ? st.queue.filter((q) => q.qid !== next.qid && plainItem(q) && ready(q)).slice(0, max - 1) : []);
   if (items.length === 1) { const n = planNote(proj, next), h = checkHead(next); return n || h ? { ...next, task: h + next.task + n } : next; }
   const head = EN ? [
     '[Board — batch of ' + items.length + ' small, separate tasks]',
@@ -14222,7 +14271,8 @@ async function startQueuedNow(next, proj) {
   }
   const vsn = next.resumeSessionId || next.gate ? { note: '' } : await verifyStartNote(proj, next);   // 🧪 «검증은 묶어서» 면 빠른 확인만 하라는 글 + 시작 커밋
   if (next.program && next.step) programMarkStart(proj, next);   // 단계 시작 지점(커밋·미커밋 파일) — 통과 판정 기준
-  if (LN.cap(proj, peekState()) > 1 && !next.gate && !String(next.task || '').startsWith('/')) {   // 👥 같이 고치는 솔루션 — 약속 글
+  const laneTold = laneOn(proj, peekState()) && !next.gate && !String(next.task || '').startsWith('/');
+  if (laneTold) {   // 👥 같이 고치는 솔루션 — 약속 글
     const ln = await laneNote(proj);
     if (next.resumeSessionId) { if (!((peekState().laneRooms || {})[String(next.resumeSessionId).slice(0, 8)] || {}).told) next = Object.assign({}, next, { task: next.task + '\n\n' + ln }); }
     else vsn.note = ln + vsn.note;
@@ -14249,13 +14299,13 @@ async function startQueuedNow(next, proj) {
     noteRoomOrigin(sb, m[1], next.origin && typeof next.origin === 'object' ? next.origin : (queueAuthor(next) || { k: 'board' }));
     saveState(sb);
   }
-  if (r.ok && m && LN.cap(proj, peekState()) > 1) {   // 👥 이 방이 고칠 것 같은 파일 · 혼자 일인지 (묶음이면 함께 보낸 일까지)
+  if (r.ok && m) {   // 👥 이 방이 고칠 것 같은 파일 · 크기 · 혼자 일인지 (묶음이면 함께 보낸 일까지)
     const sl = loadState();
-    if (next.resumeSessionId) laneNoteRoom(sl, m[1], { told: true });
+    if (next.resumeSessionId) { if (laneTold) laneNoteRoom(sl, m[1], { told: true }); }
     else {
       const its = [next.qid].concat((next.batch || []).map((b) => b.qid)).filter((x, i, a) => a.indexOf(x) === i).map((x) => sl.queue.find((q) => q.qid === x) || next);
       const ts = its.map((q) => LN.touchOf(proj, q, planPath(proj, q)));
-      laneNoteRoom(sl, m[1], { solo: its.some((q) => LN.soloItem(q)), touch: [...new Set(ts.flatMap((t) => t.paths))], sure: ts.every((t) => t.sure), told: true });
+      laneNoteRoom(sl, m[1], { solo: its.some((q, i) => LN.soloItem(q) || laneNow(proj, sl, ts[i])), size: Math.min(3, its.reduce((n, q) => n + taskSize(proj, q), 0)), touch: [...new Set(ts.flatMap((t) => t.paths))], sure: ts.every((t) => t.sure), told: laneTold });
     }
     saveState(sl);
   }
@@ -16598,4 +16648,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { LN, withBatch, laneBlock, lanePick, laneWatchTick, laneFull, laneNoteRoom, setLaneTest: (v) => { laneTest = Object.assign({ at: Date.now(), busy: false }, v); }, runClaude, consultPrompt, permit, consults, bookHold, bookPass, browseFixTick, browseMoved, progressStatus, holdsSkipped, warmTranscripts, idleOnes, liveWork, cpuBusy, checkTrees, endLeftChecks, leftCheckTick, checksBefore, gateUnpauseTick, gateRetakeTick, prepTidyTick, runnerGo, deployCancelable, deployBookCancel, pauseForGate, gateMayStart, isLivePrep, livePrepId, prepNotDone, prepReusable, prepSuperseded, prepRelease, retakePause, prepWaitStep, queueTick, gateTakePause, gateTakeAtStart, deployLostPress, pubPathMatch, RESUME_TEXT, verifyRoomState, verifySetupState, verifySetupTask, peekState, chainNote, byNote, directHeader, lockHeader, askedFor, browseTodoBulkTask, verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, laterUntilAt, reportDueAt, verifyStuckAct, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployBookCard, deployBookCancel, deployBookMigrate, deployCancelable, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditSkips, auditApplied, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, recheckList, recheckImport, confirmRoom };
+module.exports = { CONFIG, taskSize, LN, laneView, laneFixed, laneUsed, laneSkipped, withBatch, laneBlock, lanePick, laneWatchTick, laneFull, laneNoteRoom, setLaneTest: (v) => { laneTest = Object.assign({ at: Date.now(), busy: false }, v); }, runClaude, consultPrompt, permit, consults, bookHold, bookPass, browseFixTick, browseMoved, progressStatus, holdsSkipped, warmTranscripts, idleOnes, liveWork, cpuBusy, checkTrees, endLeftChecks, leftCheckTick, checksBefore, gateUnpauseTick, gateRetakeTick, prepTidyTick, runnerGo, deployCancelable, deployBookCancel, pauseForGate, gateMayStart, isLivePrep, livePrepId, prepNotDone, prepReusable, prepSuperseded, prepRelease, retakePause, prepWaitStep, queueTick, gateTakePause, gateTakeAtStart, deployLostPress, pubPathMatch, RESUME_TEXT, verifyRoomState, verifySetupState, verifySetupTask, peekState, chainNote, byNote, directHeader, lockHeader, askedFor, browseTodoBulkTask, verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, laterUntilAt, reportDueAt, verifyStuckAct, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployBookCard, deployBookCancel, deployBookMigrate, deployCancelable, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditSkips, auditApplied, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, recheckList, recheckImport, confirmRoom };

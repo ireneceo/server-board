@@ -23,12 +23,12 @@
 #   우회 옵션은 두지 않는다. 기다리기 싫으면 줄에 선 작업이 끝나기를 기다린다.
 #
 #   설정(환경 변수 — 시험용): MEM_SLOT_DIR(자리표 폴더) · MEM_SLOT_RESERVE(늘 남겨 둘 MB, 기본 2400)
-#     MEM_SLOT_SWAP_FREE_MIN(남아 있어야 할 스왑 MB, 기본 1024) · MEM_SLOT_PSI_MAX(멈칫거림 상한 %, 기본 10) · MEM_SLOT_PSI_FILE(시험용) · MEM_SLOT_STEP(다시 보는 간격 초, 기본 5) · MEM_SLOT_NOBOX=1(상자 없이 — 시험용)
+#     MEM_SLOT_SWAP_FREE_MIN(남아 있어야 할 스왑 MB, 기본 1024 · 스왑이 2GB 미만이면 절반) · MEM_SLOT_PSI_MAX(멈칫거림 상한 %, 기본 10) · MEM_SLOT_PSI_FILE(시험용) · MEM_SLOT_STEP(다시 보는 간격 초, 기본 5) · MEM_SLOT_NOBOX=1(상자 없이 — 시험용)
 set -u
 DIR=${MEM_SLOT_DIR:-$HOME/.mem-slot}
 me=""
 RESERVE=${MEM_SLOT_RESERVE:-2400}
-SWAP_FREE_MIN=${MEM_SLOT_SWAP_FREE_MIN:-1024}
+SWAP_FREE_MIN=${MEM_SLOT_SWAP_FREE_MIN:-$(awk '/SwapTotal/{h=int($2/2048); print (h>0 && h<1024 ? h : 1024)}' /proc/meminfo)}
 PSI_MAX=${MEM_SLOT_PSI_MAX:-10}
 PSI_FILE=${MEM_SLOT_PSI_FILE:-/proc/pressure/memory}
 BOX_SWAP=${MEM_SLOT_BOX_SWAP:-512}
