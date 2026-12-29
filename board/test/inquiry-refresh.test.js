@@ -42,7 +42,7 @@ const post = (b) => new Promise((ok) => { const u = new URL('/api/inquiries', pr
 `);
 const conf = { sql: 'q.sql', build: 'build.js', everyMin: 20 };
 const { board, sb } = loadBoard({ projects: [
-  { key: 'demo', name: 'Demo', dir: projDir, stateFile: 'session-state.md', inquiries: '문의 절', inquiryRefresh: conf, prodSsh: 'nobody@127.0.0.1', prodDir: '/nowhere', fbtLocal: prodDir },
+  { key: 'demo', name: 'Demo', dir: projDir, stateFile: 'session-state.md', inquiries: '문의 절', inquiryRefresh: conf, prodSsh: 'nobody@127.0.0.1', prodDir: '/nowhere', fbtLocal: prodDir, inquiryProbe: { script: 'probe.js', everyMin: 2 } },
   { key: 'off', name: 'Off', dir: projDir, stateFile: 'session-state.md', inquiries: '문의 절' },
 ] });
 test.after(() => { sb.cleanup(); tmp.cleanup(); });
@@ -51,6 +51,29 @@ const tick = async () => { board.inqrMem.at = {}; await board.inqRefreshTick(tru
 const L = () => (board.loadState().inquiries || {}).demo || {};
 const byRef = (ref) => (L().items || []).find((x) => x.ref === ref);
 const posts = () => fs.existsSync(BUILDLOG) ? fs.readFileSync(BUILDLOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((a) => a[0] === '--post').length : 0;
+
+test('알아채기가 바뀐 것을 보면 목록도 바로 — 20분 안 기다림 · 그대로면 안 읽음', async () => {
+  const OUT = path.join(projDir, 'probe-out.json');
+  fs.writeFileSync(path.join(projDir, 'probe.js'), `process.stdout.write(require('fs').readFileSync(${JSON.stringify(OUT)}, 'utf8'))`);
+  const item = (id, last) => ({ ref: 'fb#' + id, at: last, last, lastBy: 'staff', status: 'reviewing', who: 'u1' });
+  const probe = async (items) => { fs.writeFileSync(OUT, JSON.stringify({ ok: true, items })); board.inqProbeMem.at = {}; await board.inqFlowTick(); };
+  const reads = () => fs.existsSync(BUILDLOG) ? fs.readFileSync(BUILDLOG, 'utf8').split('\n').filter((l) => l.includes('--build')).length : 0;
+  const settle = async (n) => { for (let i = 0; i < 60 && reads() < n; i++) await new Promise((r) => setTimeout(r, 100)); while (board.inqrMem.busy) await new Promise((r) => setTimeout(r, 50)); };
+  await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  const s = board.loadState(); s.inqAuto = { demo: 3 }; board.saveState(s);
+  try {
+    rows([]); await tick(); const n0 = reads();   // 방금 목록을 읽음 — 20분 간격 안
+    await probe([]); await new Promise((r) => setTimeout(r, 900));
+    assert.equal(reads(), n0, '켠 뒤 첫 읽기는 비교할 것이 없음');
+    rows([{ id: 484 }]); await probe([item(484, '2026-12-29T14:30:41Z')]); await settle(n0 + 1);
+    assert.equal(reads(), n0 + 1); assert.ok(byRef('fb#484'), '새 피드백이 바로 목록에');
+    await probe([item(484, '2026-12-29T14:30:41Z')]); await new Promise((r) => setTimeout(r, 900));
+    assert.equal(reads(), n0 + 1, '그대로면 목록을 다시 안 읽음');
+  } finally {
+    await new Promise((r) => board.server.close(r));
+    const e = board.loadState(); delete e.inqAuto; delete e.inquiries; delete e.inqRefresh; board.saveState(e); fs.rmSync(BUILDLOG, { force: true });
+  }
+});
 
 test('켜는 값 — inquiries·조회 파일·build 가 솔루션 폴더 안이어야', () => {
   const base = { key: 'x', dir: '/d', inquiries: 'y', prodSsh: 'a@b', prodDir: '/p' };

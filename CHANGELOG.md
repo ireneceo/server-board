@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-29
+
+- **Chat bubbles show what you wrote** — the first bubble in a session used to start with the rules the board adds for the AI, pushing your own words out of sight. Bubbles now show only your words (attachments as file names, answers with the question they belong to); messages you sent while a session was working appear under your name instead of as a notice. The full text the session received is one click away.
+- **New customer inquiries show up right away** — the board noticed a new inquiry and queued it, but the inquiries list was re-read on its own 20-minute timer, so the card could look empty meanwhile. The list is now re-read as soon as a change is noticed, and `inquiryProbe.everyMin` can go down to 2 minutes.
+
 ## [0.7.4] - 2026-12-29
 
 - **Dev sites with sign-in turned off are no longer slowed down** — when the nginx sign-in check is installed but switched off for a site, every request to that site still made the board look up who was connecting, which could add several milliseconds or more each time on a busy server. The board now answers right away. Sites with sign-in turned on work exactly as before.

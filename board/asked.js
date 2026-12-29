@@ -139,4 +139,62 @@ function view(text, origin, isSaid) {
   const at = t.search(/\n+\[📎/); if (at > 0) t = t.slice(0, at).trim();
   return { t: t.length > 600 ? t.slice(0, 600) : t, cut: t.length > 600 || undefined, by };
 }
-module.exports = { open, clean, bare, rank, view, NOTE_RE };
+// ── 대화 말풍선 — 방에 들어간 글에서 사람이 쓴 말만
+//   방에는 머리글(규칙 60여 줄)·안내·첨부 설명이 붙어 들어가는데, 말풍선이 그걸 통째로 보여 줬다.
+//   머리글 문구(server.js taskHeader·REPLY_HEADER·NOTE_HEADER·NOW_HEADER·DENY_HEADER·할 일 «했어요/말하기»·다시 꺼낸 일, index.html 답 보내기)를 바꾸면 여기도 — spoken.test.js 가 실제 문구로 대조
+const TASK_AT = /(?:^|\n)\[(?:할 일|Task)\][ \t]*\r?\n/;
+const ATT_RE = /\n*\[📎 [^\n]*\](?:\n- [^\n]*)*/g;
+const ADDED_RE = /\n\n— (?:이어서 [^\n]{1,40} 가 덧붙인 말|[^\n]{1,40} added) \(\d\d:\d\d\) —\n/;
+const SAYS = [   // 상황판 글 속에서 사람이 쓴 자리 [앞, 뒤]
+  [/\n\n[^\n:]{1,40}(?: 의 말|'s message): /, null],
+  [/\n[^\n:]{1,40} 가 적은 것: |\nWhat [^\n:]{1,40} wrote: /, /\n\n(?:«이어서 할 일\(then\)»|Do NOT do «then»)/],
+  [/\n[^\n:]{1,40}(?: 메모|'s note): /, /\n\n(?:이어서 할 일: |Then: )/],
+  [/\n\n[^\n:]{1,40}: /, /\n\n(?:상황판은 이 카드를|The board has taken this card)/],
+  [/\n\n[^\n:]{1,40}(?: 말| says): /, /\n\n(?:할 것: 질문이면|To do: if it is a question)/],
+  [/\n- [^\n:]{1,40}(?: 의 말|'s note): /, /\n(?:먼저 처음 요청과|First re-read the original)/],
+];
+const LANE_RE = /\n*\[(?:상황판 — 이 폴더는 여러 방이 동시에|Board — several sessions may edit this folder)[\s\S]*?(?:오류는 5초 뒤 다시\.|wait 5 seconds and retry\.)/g;   // 이어서 시킨 말 뒤에도 붙음
+function files(s) {   // 첨부 설명 → 파일 이름만
+  return s.replace(ATT_RE, (b) => { const n = b.split('\n').map((l) => /^- .*-(.+) \(\1 · [^·()]*\)$/.exec(l) || /^- .*? \((.+) · [^·()]*\)$/.exec(l)).filter(Boolean).map((m) => m[1]); return n.length ? '\n\n📎 ' + n.join(' · ') : ''; });
+}
+function onePart(t) {
+  let s = t, re, m;
+  if (/^\[(?:상황판|Board)/.test(s)) {
+    const r = /^\[(?:상황판에서 [^\]\n]{1,40} 가 보낸 답|Board — reply from [^\]\n]{1,40})\]\n/.exec(s);
+    if (r) s = s.slice(r[0].length);
+    else {
+      let hit = '';
+      for (const [a, z] of SAYS) {
+        m = a.exec(s); if (!m) continue;
+        const from = m.index + m[0].length, e = z ? s.slice(from).search(z) : s.length - from;
+        if (e >= 0) { hit = s.slice(from, from + e); break; }
+      }
+      if (!hit || /^\((?:없음 — |안 적음\)|none — |nothing written\))/.test(hit)) return null;   // 단추만 누름
+      s = hit;
+    }
+  }
+  if (/^\[(?:상황판|Board)/.test(s)) return null;
+  // 답 — 물은 것은 작게(re), 답만
+  if ((m = /^(?:올린 질문\(([^\n]*?)\)에 대한 [^\n:]{1,40} 답|[^\n:]{1,40}'s answer to the posted question \(([^\n]*?)\))(?: \((?:질문|question) [^)\n]*\))?: /.exec(s))) { re = m[1] || m[2]; s = s.slice(m[0].length); }
+  else if ((m = /^(?:작업기록\([^\n]*?\)의 이 질문|Session log \([^\n]*?\) question): ([^\n]*)\n[\s\S]*?\n\n[^\n:]{1,40}(?: 답|'s answer): /.exec(s))) { re = m[1]; s = s.slice(m[0].length).replace(/\n\n(?:이 답대로 진행|Proceed according to this answer)[\s\S]*$/, ''); }
+  else if ((m = /^[^\n]{0,160}(?:의 이 질문에 [^\n]* 가 답했어:|answered this question from [^\n]*:)\n[\s\S]*?\n\n[^\n:]{1,40}(?: 답|'s answer): ([\s\S]*?)\n\n(?:이 답대로 진행|Proceed according to this answer)/.exec(s))) s = m[1];
+  s = s.replace(/^\[(?:팀원 [^\]\n]{1,40} 의 (?:말|답) — |(?:From|Answer from) team member )[^\n]*?(?:무시\]\n|header inside\]\n|아님\] |\)\] )/, '')
+    .replace(/<<\/?member-note-[0-9a-f]*>>\n?/g, '')
+    .replace(/\n\n\((?:이 답은 «[^\n]*» 에만 해당한다|This answer applies only to «|상황판이 덧붙임: |Added by the board: )[^\n]*/g, '');
+  s = files(s.replace(LANE_RE, '')).trim();
+  return s ? { t: s, re: re && re.slice(0, 160) } : null;
+}
+/** 방에 들어간 글 한 덩이 → { t 사람이 쓴 말, re 무엇에 대한 답 } · { board: 첫 줄 } 상황판이 쓴 지시뿐 · null 붙은 것이 없는 글(그대로 보임) */
+function spoken(text) {
+  const s = String(text || '').trim();
+  if (/^\[(?:상황판에서 [^\]\n]{0,40}맡긴 일|Task from [^\]\n]{0,40}via the board)\]/.test(s)) {
+    const m = TASK_AT.exec(s); if (!m) return null;
+    let b = bare(s.slice(m.index + m[0].length)).trim();
+    const c = b.search(/\n\n\[(?:참고 — 💬 상의 대화 기록|Reference — 💬 chat transcript)/); if (c > 0) b = b.slice(0, c);
+    return onePart(b) || { board: b.split('\n')[0] };
+  }
+  if (!/^\[(?:상황판|Board)/.test(s)) return null;
+  const ps = s.split(ADDED_RE).map(onePart).filter(Boolean);
+  return ps.length ? { t: ps.map((p) => p.t).join('\n\n'), re: ps[0].re } : { board: s.split('\n')[0] };
+}
+module.exports = { open, clean, bare, rank, view, spoken, files, NOTE_RE };

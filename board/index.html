@@ -677,6 +677,10 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .msg { max-width: 92%; padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; font-size: 14px; }
   .msg .who { display: block; font-size: 11px; font-weight: 700; opacity: .7; margin-bottom: 2px; }
   .msg .who .at { font-weight: 400; margin-left: 6px; }
+  .msg .msg-re { font-size: 12px; opacity: .7; margin-bottom: 4px; }
+  .msg.system.has-full { max-height: none; }
+  .msg .msg-full > .more { font-size: 12px; opacity: .75; }
+  .msg .msg-full > .body { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12px; opacity: .75; -webkit-line-clamp: none; max-height: none; }
   .doing { display: block; font-size: 13px; color: var(--text); font-weight: 600; }
   .doing-say { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
   .msg.owner { align-self: flex-end; background: var(--me-bg); color: var(--me-text); border-bottom-right-radius: 4px; }
@@ -4738,10 +4742,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var k = roomId + ':' + (m.at || i) + ':' + m.who;
       var isLastAsk = i === list.length - 1 && m.who === 'claude' && /^⏸/.test(m.text);
       var long = !isLastAsk && !expandAll[roomId] && (m.text.length > 600 || m.text.split('\n').length > 9);
-      var b = el('div', 'msg ' + m.who + (long && !expanded[k] ? ' clamped' : ''));
+      var b = el('div', 'msg ' + m.who + (m.full ? ' has-full' : '') + (long && !expanded[k] ? ' clamped' : ''));
       var who = el('span', 'who', msgWhoText(m));
       if (m.at) who.appendChild(el('span', 'at', fmt(Date.parse(m.at))));
       b.appendChild(who);
+      if (m.re) b.appendChild(el('div', 'msg-re', K('물은 것: ', 'Question: ') + m.re));
       b.appendChild(el('div', 'body', m.text));
       if (m.notes && m.notes.length) {
         var nk = k + ':notes'; if (expandAll[roomId] && expanded[nk] === undefined) expanded[nk] = true;
@@ -4764,6 +4769,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         });
         b.appendChild(mb);
       }
+      if (m.full) b.appendChild(msgFull(m, k, function () { stick[roomId] = false; }));
       c.appendChild(b);
     });
     // 맨 아래에 붙어 있었으면(처음 열 때 포함) 맨 아래로, 위로 올려 읽던 중이면 그 자리 그대로
@@ -4796,6 +4802,13 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         c._filling = false;
       }, 150);
     });
+  }
+  // 말풍선은 사람이 쓴 말만 — 상황판이 앞뒤에 붙여 방에 보낸 글 전체는 눌러야 보임
+  function msgFull(m, k, onOpen) {
+    var fk = k + ':full', w = el('div', 'msg-full'), b = el('button', 'more'), t = el('div', 'body', m.full);
+    function set() { t.style.display = expanded[fk] ? 'block' : 'none'; b.textContent = expanded[fk] ? K('전달된 글 접기', 'Hide the full message') : K('상황판이 붙인 안내까지 보기', 'Show with the notes the board added'); }
+    b.addEventListener('click', function (ev) { ev.stopPropagation(); expanded[fk] = !expanded[fk]; if (expanded[fk] && onOpen) onOpen(); set(); });
+    w.appendChild(b); w.appendChild(t); set(); return w;
   }
   function liveChat(c, rid) {
     if (c.isConnected) return c;
@@ -7380,10 +7393,11 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       box.appendChild(ob); list = msgs.slice(-RECENT_DONE);
     }
     list.forEach(function (m) {
-      var b = el('div', 'msg ' + m.who);
+      var b = el('div', 'msg ' + m.who + (m.full ? ' has-full' : ''));
       var who = el('span', 'who', msgWhoText(m));
       if (m.at) who.appendChild(el('span', 'at', fmt(Date.parse(m.at))));
-      b.appendChild(who); b.appendChild(el('div', 'body', m.text));
+      b.appendChild(who); if (m.re) b.appendChild(el('div', 'msg-re', K('물은 것: ', 'Question: ') + m.re)); b.appendChild(el('div', 'body', m.text));
+      if (m.full) b.appendChild(msgFull(m, 'done:' + sid + ':' + m.at));
       box.appendChild(b);
     });
     return box;
@@ -7713,8 +7727,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       });
       sel.addEventListener('change', function () {
         var lv = Number(sel.value);
-        if (lv === 3 && !window.confirm(K(p.name + ' — 끝까지 자동으로 처리해요.\n\n상황판이 10분마다 운영 문의를 읽어, 새 문의·고객 새 글마다 AI 방이 ① 고객에게 바로 첫 답변(안내로 끝나면 안내 답변하고 닫음, 아니면 «고치는 중») ② 스스로 승인하고 개발서버에서 고침 ③ 운영 배포 뒤 고객에게 «반영됐어요» 완료 답변을 보내고 닫기까지 해요 — __OWNER__ 님이 직접 답변하지 않아요.\n\n예민한 건(돈·법·개인정보·권한·운영 데이터·강한 항의·영업 등)은 중립 답만 보내고 진행하면서 맨 위 질문으로 물어요. 금액·날짜 약속·운영 배포는 하지 않아요. 한 번 3건·하루 10건·한 고객 하루 3건까지.\n\n켤까요?',
-          p.name + ' — handle inquiries end to end.\n\nThe board reads production inquiries every 10 min; for each new inquiry or customer follow-up a session ① replies right away (guidance → answer and close, otherwise «we are fixing it»), ② approves it itself and fixes it on the dev server, ③ sends the completion reply and closes after the production deploy.\n\nSensitive ones (money, law, privacy, permissions, production data, strong complaints, sales…) get only a neutral reply and a question on the board while work continues. No amount/date promises, no deploys. At most 3 per check, 10 a day, 3 per customer a day.\n\nTurn it on?'))) { sel.value = String(q.auto | 0); return; }
+        if (lv === 3 && !window.confirm(K(p.name + ' — 끝까지 자동으로 처리해요.\n\n상황판이 몇 분마다 운영 문의를 읽어, 새 문의·고객 새 글마다 AI 방이 ① 고객에게 바로 첫 답변(안내로 끝나면 안내 답변하고 닫음, 아니면 «고치는 중») ② 스스로 승인하고 개발서버에서 고침 ③ 운영 배포 뒤 고객에게 «반영됐어요» 완료 답변을 보내고 닫기까지 해요 — __OWNER__ 님이 직접 답변하지 않아요.\n\n예민한 건(돈·법·개인정보·권한·운영 데이터·강한 항의·영업 등)은 중립 답만 보내고 진행하면서 맨 위 질문으로 물어요. 금액·날짜 약속·운영 배포는 하지 않아요. 한 번 3건·하루 10건·한 고객 하루 3건까지.\n\n켤까요?',
+          p.name + ' — handle inquiries end to end.\n\nThe board reads production inquiries every few minutes; for each new inquiry or customer follow-up a session ① replies right away (guidance → answer and close, otherwise «we are fixing it»), ② approves it itself and fixes it on the dev server, ③ sends the completion reply and closes after the production deploy.\n\nSensitive ones (money, law, privacy, permissions, production data, strong complaints, sales…) get only a neutral reply and a question on the board while work continues. No amount/date promises, no deploys. At most 3 per check, 10 a day, 3 per customer a day.\n\nTurn it on?'))) { sel.value = String(q.auto | 0); return; }
         if (lv && lv < 3 && !window.confirm(K(p.name + ' — 앞으로 ' + (lv === 1 ? '«이미 해결»' : '«이미 해결»·«답장만 필요»') + ' 문의는 방이 쓴 초안을 내가 읽지 않고 바로 고객에게 보내고 완료로 닫아요.\n\n방은 보내기 전에 초안 속 사실을 운영 기록과 대조하고, 다르면 보내지 않고 물어봐요. 한 문의에 자동은 한 번만 · 한 번 확인에 5건·하루 20건까지(넘으면 버튼으로). 지금 목록(하루 안에 확인한 것)에 해당하는 것도 바로 보내요.\n\n켤까요?',
           p.name + ' — from now on, drafts for ' + (lv === 1 ? '«Already fixed»' : '«Already fixed» / «Reply only»') + ' inquiries are sent to the customer without you reading them, then closed.\n\nThe session checks every fact against production first and asks instead if anything differs. Once per inquiry · at most 5 per check and 20 a day (the rest by button). Matching items in the current list (if checked within a day) go out now.\n\nTurn it on?'))) { sel.value = String(q.auto | 0); return; }
         act('/api/inquiries/auto', { project: p.key, level: lv }, sel);
