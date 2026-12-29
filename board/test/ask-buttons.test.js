@@ -9,7 +9,7 @@ const path = require('path');
 const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const cut = (a, b) => { const i = h.indexOf(a), j = h.indexOf(b, i); assert.ok(i > 0 && j > i, a); return h.slice(i, j); };
 const make = (K) => { const sent = []; const f = new Function('K', 'sendAnswer',
-  cut('  function askEnd(a) {', '  // 카드 맨 아래 한 칸') + cut('  function recSkips(', '  function sendRec(') + '; return { askSpec: askSpec, sendDone: sendDone };')(K, (a, r, k, b, text) => sent.push(text)); return Object.assign(f, { sent }); };
+  'var OWN_NOW = true;' + cut('  function askEnd(a) {', '  // 카드 맨 아래 한 칸') + cut('  function pickLabel(p) {', '  function sendPick(') + cut('  function recSkips(', '  function sendRec(') + '; return { askSpec: askSpec, sendDone: sendDone, pickLabel: pickLabel, pickHot: pickHot, own: function (v) { OWN_NOW = v; } };')(K, (a, r, k, b, text) => sent.push(text)); return Object.assign(f, { sent }); };
 const S = make((k) => k), room = { id: 'abcd0001' };
 const has = (a, r) => { const s = S.askSpec(a, r === undefined ? room : r); return { done: s.done && s.doneLabel, rec: s.rec && s.recLabel, hot: s.recHot, reply: s.abHot }; };
 
@@ -48,4 +48,16 @@ test('영어 화면도 같은 규칙', () => {
   const E = make((k, e) => e), s = E.askSpec({ question: '**Run it and go as recommended?**', recommend: 'Run it', terminal: ['sudo x'] }, room);
   assert.equal(s.doneLabel, '✓ Done · rest as recommended'); assert.equal(s.rec, false);
   assert.equal(E.askSpec({ act: true, question: '**Tell me what you saw?**', recommend: "Skip it", terminal: [] }, room).recLabel, 'As recommended — skip it');
+});
+
+const ASK = require('../asks');
+test('선택지 카드 — 버튼이 나오고 «답하기» 는 «다른 답 쓰기» 로 · 되돌리기 어려운 것은 주인만', () => {
+  const a = { title: 't', question: '**어느 쪽으로 할까요?**', options: [{ label: '가' }, { label: '나', rec: true }] }; a.btn = ASK.ui(a);
+  const s = S.askSpec(a, room);
+  assert.deepEqual(s.btns.map(S.pickLabel), ['가', '나 (권고)', '안 함 · 그대로 두기']);
+  assert.deepEqual(s.btns.map((p) => S.pickHot(s.btns, p)), [false, true, false]);
+  assert.equal(s.abLabel, '다른 답 쓰기'); assert.equal(s.abHot, false); assert.equal(s.rec, false);
+  const d = { title: 't', question: '**운영에 배포할까요?**', recommend: '예' }; d.btn = ASK.ui(d);
+  S.own(false); const m = S.askSpec(d, room); assert.deepEqual(m.btns.map((p) => p.id), ['keep']); assert.equal(m.rec, false, '옛 «권고대로» 로 새지 않음'); S.own(true);
+  assert.deepEqual(S.askSpec(d, room).btns.map((p) => p.id), ['rec', 'keep']);
 });

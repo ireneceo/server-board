@@ -132,6 +132,7 @@ async function settleRoom(git, dir, c, v, id, r, head, now) {
 /** 묶음 검증 방 결과 — { done, raised, passed, problems, why } · 상태(v)를 고침 */
 async function settleBatch(git, dir, c, v, r, now) {
   const b = v.batch, p = parse(r.lastReport), out = { passed: 0, problems: p.rows.filter((x) => !x.ok).length };
+  out.rows = p.rows.filter((x) => (b.ids || [])[x.n - 1]).map((x) => ({ id: b.ids[x.n - 1], ok: x.ok, text: x.text }));
   const head = await git(dir, ['rev-parse', 'HEAD']);
   delete v.batch;
   const fail = (why) => { v.failHead = head; v.failWhy = why; out.why = why; return out; };

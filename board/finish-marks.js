@@ -40,6 +40,7 @@ function holdReason(marks, report, opt) {
   if (marks && marks.diff) return 'diff';
   if (marks && marks.left) return 'left';
   if (needsNext(marks, report) && !o.nextOk) return 'no-next';
+  if (o.split) return o.split;
   if (o.imp === 'high') return 'high';
   return null;
 }
@@ -48,6 +49,8 @@ const HOLD_TEXT = {
   diff: ['맡긴 것과 다르게 한 부분 있음', 'done differently from the request'],
   left: ['남은 일 있음', 'something left undone'],
   'no-next': ['다음 단계 방이 아직 없음', 'next stage not started yet'],
+  split: ['여러 일을 한 보고 — 일마다 나눠지지 않음', 'several tasks in one report — not split per task'],
+  part: ['함께 맡은 일 중 안 끝난 것 있음', 'some of the tasks in this batch are not finished'],
   high: ['중요도 높음 — 직접 확인', 'high importance — check it yourself'],
   recheck: ['점검에서 다시 꺼낸 일', 'pulled back out by the audit']
 };

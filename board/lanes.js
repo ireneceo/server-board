@@ -63,7 +63,7 @@ function touchOf(proj, q, planFile) {
 const RISKY_RE = /마이그레이션|migrat(e|ion)|스키마\s*(변경|바꾸|추가|수정)|(alter|drop)\s+table|운영\s*(DB|데이터|서버)\s*(에|를|을)?\s*(쓰|고치|수정|변경|삭제|지우|반영)|운영\s*배포\s*(해|하고|실행)/i;
 function soloItem(q) {
   if (q.gate || q.program || q.fableFid || q.direct || q.lock || q.autoTest || q.deployFix || q.todoCheck) return true;
-  if (/^(verify|verify-setup|publish|audit|audit-fix|browsecheck|browsetodo):/.test(String(q.ref || ''))) return true;
+  if (/^(verify|verify-setup|publish|bundle|audit|audit-fix|browsecheck|browsetodo):/.test(String(q.ref || ''))) return true;
   if (q.resumeSessionId) return false;   // 이어서 하는 방 — 그 방 기록으로 봄(답 글로 가르지 않음)
   const t = String(q.task || '');
   if (t.startsWith('/')) return true;
@@ -88,6 +88,7 @@ function pick(items, running, free) {
     if (it.busy) continue;                       // 그 방 자신이 일하는 중 — 끝나야 이어서
     if (it.solo) return { why: why || { kind: 'solo', q: it.q }, skipped };
     const t = it.touch || { paths: [], sure: false };
+    if (it.topic) { why = why || { kind: 'topic', q: it.q, name: it.topic }; taken.push(...t.paths); continue; }   // 같은 화면을 다루는 방이 돌고 있음 — 그 방이 끝난 뒤 (D28)
     const hit = overlap(t.paths, taken);
     if (hit) { why = why || { kind: 'same', q: it.q, file: hit }; taken.push(...t.paths); continue; }
     if (running.length >= 2 && (blindRun || !t.sure)) { why = why || { kind: 'blind', q: it.q }; taken.push(...t.paths); continue; }
@@ -149,7 +150,7 @@ function blocked(text, now, sinceMs) {
 // ── 훅 — 솔루션·전역 설정에 아무것도 안 깔아도 방마다 붙인다(--settings) ──
 function script(root, name) { return [path.join(root, 'bin', name), path.join(root, 'kit', 'bin', name)].find((f) => fs.existsSync(f)) || null; }
 /** 전역 설정에 이미 걸린 것은 빼고(두 번 돌지 않게) 붙일 --settings — 없으면 [] */
-function guardArgs(root, home, port) {
+function guardArgs(root, home, port, bashOnly) {
   let g = ''; try { g = JSON.stringify(JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).hooks || {}); } catch (_) { /* 없음 */ }
   let on = false; try { on = JSON.parse(fs.readFileSync(path.join(root, 'collab-guard.json'), 'utf8')).mode === 'on'; } catch (_) { /* 없음 */ }   // 전역에 걸렸어도 «기록만» 이면 안 막음 — 이 방엔 막는 것을 붙인다
   const h = { PreToolUse: [], PostToolUse: [] };
@@ -157,6 +158,7 @@ function guardArgs(root, home, port) {
     const f = script(root, n); if (!f) return;
     h[ev].push({ matcher, hooks: [{ type: 'command', command: 'CG_MODE=on CG_PORT=' + Number(port || 8800) + " python3 -I '" + f.replace(/'/g, "'\\''") + "'", timeout: t }] });
   };
+  if (bashOnly) { if (!g.includes('/collab-guard') || !on) add('PreToolUse', 'Bash', 'collab-guard', 5); return h.PreToolUse.length ? ['--settings', JSON.stringify({ hooks: h })] : []; }
   if (!g.includes('/collab-guard') || !on) { add('PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit', 'collab-guard', 5); add('PreToolUse', 'Bash', 'collab-guard', 5); add('PostToolUse', 'Bash', 'collab-guard', 5); }
   if (!g.includes('/mem-slot-guard')) add('PreToolUse', 'Bash', 'mem-slot-guard', 10);
   return h.PreToolUse.length ? ['--settings', JSON.stringify({ hooks: h })] : [];

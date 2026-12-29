@@ -466,6 +466,32 @@ def sweep_check(inp, c, room, cards):
     return 2
 
 
+def bundle_check(inp, c, room, cards):
+    """배포 묶음은 한 곳에서만 — projects.json «bundle.re» 를 적은 솔루션에서, 상황판이 정한 방이 아닌 방의 묶음 명령을 거절 (D28).
+    정규식은 주인이 적은 것만 씀(어림으로 막지 않음 — 백업 tar 등을 잘못 막지 않게). 상황판 목록이 낡았으면 통과."""
+    try:
+        d = json.load(open(LIVE))
+        if time.time() * 1000 - d.get('at', 0) > 600000:
+            return 0
+        cmd, cwd = str((inp.get('tool_input') or {}).get('command') or ''), os.path.realpath(inp.get('cwd') or os.getcwd())
+        body = HEREDOC.sub(' ', cmd)
+        for base, b in (d.get('bundle') or {}).items():
+            if not (cwd == base or cwd.startswith(base + '/') or base in cmd) or not re.search(b.get('re') or '(?!)', body):
+                continue
+            forks = cards.get('forks', {})
+            if root_of(room, forks) in {root_of(x, forks) for x in b.get('ok') or []}:
+                return 0
+            log_event({'room': room, 'tool': 'Bash', 'mode': c.get('mode'), 'bundle': cmd[:120]})
+            if c.get('mode') != 'on':
+                return 0
+            sys.stderr.write('협업 검사(collab-guard): 이 솔루션의 배포 묶음은 상황판이 정한 방 한 곳만 만듭니다.\n'
+                             '이 방은 커밋까지만 하고, 보고에 «[묶음 대기] 무엇» 한 줄을 적으세요 — 상황판이 모아서 하나로 만듭니다.\n')
+            return 2
+    except Exception:
+        return 0
+    return 0
+
+
 def main():
     try:
         inp = json.load(sys.stdin)
@@ -488,7 +514,7 @@ def main():
             pre_cards = json.load(open(CARDS))
         except Exception:
             pre_cards = {}
-        return sweep_check(inp, c, room, pre_cards)
+        return bundle_check(inp, c, room, pre_cards) or sweep_check(inp, c, room, pre_cards)
     try:
         cards = json.load(open(CARDS))
     except Exception:
