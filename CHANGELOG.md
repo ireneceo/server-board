@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-29
+
+- **«Done» means applied** — a session that only explains a change, shows a picture, or leaves the server command in its report text is no longer accepted as done. It is asked once to finish the job; if the command is still only in the text, the board posts it as a to-do card. Reports now carry one line saying where it was applied, or who applies it and when.
+- **Commands are back for single sessions** — since 0.7.0 a session working alone in a project with `"bundle"` was told to stop at the commit, so the «run this on the server» card could go missing. It now builds the bundle and posts the command itself.
+- **Your own words come first** — session, queue, done and question cards start with exactly what you wrote. The AI-made title moved to a small line below.
+- **Search finds what you first wrote** — paste the original text (spacing and line breaks do not matter) and that task is listed first; matches found only in titles or reports are listed separately below. Messages you added to a session later are searched too.
+- **«Waiting for bundle» clears itself** — once a numbered command is confirmed in, work that was waiting before that bundle was made leaves the list (kept for 3 days under «Already in», with «Not yet» to put it back). Each waiting line also has «Already in».
+- A finished card no longer lists check links for another session's work that you already marked done.
+- **Work that slipped into the done list is brought back** — once after updating, the last 30 days are checked for sessions that were still waiting, had a step to apply, or had work left. They appear under «↩ Done work to look at again».
+- **Contact the makers from the board** — a line at the top of the guide and at the bottom of the page opens one window: write a message, attach files (images, PDF, text, video · 10 MB each, video 25 MB, up to 5), and read replies under «My inquiries». Only the signed-in sender sees their list — not even that server's owner. A line appears at the top when a reply arrives. **Sleeping until a receiving address is published**: with an empty address in `board/support.json` nothing is shown and nothing is sent.
+- What is sent, and only when someone presses «Send»: the message, files, the name and server nickname typed in the window, the board version and language (plus a random install key that signs requests). No account IDs, host names, project names or usage statistics. While an inquiry is open the board checks for replies every 30 minutes; with none open it contacts nobody. Turn it off, or limit it to the owner, with `"feedback": {"send": "off" | "owner"}` in `board/config.json`.
+
 ## [0.7.1] - 2026-12-29
 
 - When the newer numbered command was posted only in a report and the older one as a card, the older session is now also woken once the newer version is in.

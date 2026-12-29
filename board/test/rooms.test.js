@@ -363,7 +363,7 @@ test('끝남 카드 — 이 차례 보고 전문(본 보고 + 덧붙인 보고) 
   assert.doesNotMatch(a.report, /옛 차례/);
   assert.equal(a.links.length, 1); assert.match(a.links[0].url, /dev\.workapp\.kr/);
   assert.match(a.recommend, /«👀 봤어요»/); assert.doesNotMatch(a.recommend, /검수/); assert.match(a.recommend, /완료 처리/); assert.match(a.recommend, /덧붙여 말하기/);
-  assert.equal(a.fillV, 4);
+  assert.equal(a.fillV, 5);
   assert.ok(a.summary && Array.isArray(a.summary.items));
 });
 

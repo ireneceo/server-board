@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const NOTE_RE = /^\s*\[(?:(?:시작 전 선검사|Pre-start check|Pre-check)\][^\n]*|(?:이 일: 단계 \d+\/\d+[^\n]*? — 끝나면 보고에|This task: stage \d+\/\d+[^\n]*? — end the report with)[^\n]*\]|(?:이 일: 팀원 |This task: proposed by team member )[^\n]*\]|(?:재발 \d+번째\] 같은 문제를 이미|Repeat #\d+\] this same problem was already)[^\n]*|(?:바로 진행 — 디자이너|Direct start — designer|데이터 잠금 — 디자이너|Data lock — designer task|Data lock — task from a designer)[^\n]*\]|(?:이 솔루션은 «검증은 묶어서 따로» 로 켜져 있음|This project has «verify in batches» on)[\s\S]*?(?:못 돌린 검사를 통과했다고 쓰지 않는다\.|Never claim checks you did not run\.))[ \t]*(?:(?:\r?\n)+|$)/;
+const NOTE_RE = /^\s*(?:- (?:이 솔루션의 배포 묶음\(tar 등 산출물\)은 상황판이|Deploy bundles for this project are built by one session)[^\n]*|\[(?:(?:상황판 — 이 폴더는 여러 방이 동시에|Board — several sessions may edit this folder)[\s\S]*?(?:오류는 5초 뒤 다시\.|wait 5 seconds and retry\.)|(?:시작 전 선검사|Pre-start check|Pre-check)\][^\n]*|(?:이 일: 단계 \d+\/\d+[^\n]*? — 끝나면 보고에|This task: stage \d+\/\d+[^\n]*? — end the report with)[^\n]*\]|(?:이 일: 팀원 |This task: proposed by team member )[^\n]*\]|(?:재발 \d+번째\] 같은 문제를 이미|Repeat #\d+\] this same problem was already)[^\n]*|(?:바로 진행 — 디자이너|Direct start — designer|데이터 잠금 — 디자이너|Data lock — designer task|Data lock — task from a designer)[^\n]*\]|(?:이 솔루션은 «검증은 묶어서 따로» 로 켜져 있음|This project has «verify in batches» on)[\s\S]*?(?:못 돌린 검사를 통과했다고 쓰지 않는다\.|Never claim checks you did not run\.)))[ \t]*(?:(?:\r?\n)+|$)/;
 function bare(t) { let s = String(t || ''), m; while ((m = NOTE_RE.exec(s))) s = s.slice(m[0].length); return s; }
 const BATCH_RE = /^\s*\[(?:상황판 묶음 배정|Board — batch of)/;
 const clean = (t) => bare(t).trim();
@@ -32,8 +32,8 @@ function open(file) {
     for (const q of list || []) {
       if (!q || !q.qid || q.resumeSessionId || q.handoverFrom || !String(q.task || '').trim()) continue;
       const had = items.get(q.qid), task = String(q.task), title = q.titlePending ? undefined : q.title;
-      if (had && had.task === task && (!title || had.title === title)) continue;
-      add.push({ k: 'q', qid: q.qid, project: q.project, task, title: title || (had && had.title) || q.title, at: (had && had.at) || q.createdAt || new Date().toISOString() });
+      if (had && had.task === task && (!title || had.title === title) && (!q.saidRaw || had.said === q.saidRaw)) continue;
+      add.push({ k: 'q', qid: q.qid, project: q.project, task, title: title || (had && had.title) || q.title, said: q.saidRaw || (had && had.said) || undefined, at: (had && had.at) || q.createdAt || new Date().toISOString() });
     }
     put(add);
   }
@@ -47,6 +47,23 @@ function open(file) {
     const r = rooms.get(room); if (!r) return '';
     const ts = (r.qids || []).map((q) => items.get(q)).filter(Boolean).map((x) => clean(x.task));
     return ts.length > 1 ? ts.map((t, i) => (i + 1) + '. ' + t).join('\n\n') : ts[0] || clean(r.task);
+  }
+  /** 처음 한 말 그대로 — 상의에서 넘긴 일은 상의 창에 사람이 쓴 말(said) · 나머지는 of 와 같음 */
+  function said(room) {
+    const r = rooms.get(room), ts = r ? (r.qids || []).map((q) => items.get(q)).filter(Boolean) : [];
+    if (!ts.some((x) => x.said)) return of(room);
+    return ts.length > 1 ? ts.map((x, i) => (i + 1) + '. ' + (x.said || clean(x.task))).join('\n\n') : ts[0].said;
+  }
+  // 이어서 그 방에 덧붙인 말 — 찾기에만 씀(파일은 접수 기록 log/날짜.log 가 원본, 켤 때 한 번 읽음)
+  const after = new Map(), SAY_RE = /"action":"(?:reply-queued|reply|note-queued|note-now)"/;
+  function say(o) {
+    if (!o || !o.id || typeof o.text !== 'string' || !/^(?:reply-queued|reply|note-queued|note-now)$/.test(o.action) || /^(?:agent|room|system|board)/.test(String(o.by || ''))) return;
+    const t = o.text.split(/\n+\[📎/)[0].trim(); if (t.length < 2 || /^\[(상황판|Board)/.test(t) || /^(?:올린 질문\(|이 방의 질문|작업기록\(|Session log)/.test(t)) return;
+    const l = after.get(o.id) || []; if (!l.includes(t)) { l.push(t.slice(0, 8000)); after.set(o.id, l.slice(-60)); }
+  }
+  function loadSays(dir) {
+    let fl = []; try { fl = fs.readdirSync(dir).filter((f) => /^\d{4}-\d\d-\d\d\.log$/.test(f)).sort(); } catch (_) { return; }
+    for (const f of fl) for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) if (SAY_RE.test(l)) { try { say(JSON.parse(l)); } catch (_) { /* 끊긴 줄 */ } }
   }
   /** 방 없이 끝난 글(대기열에서 빠짐·다른 일에 합쳐짐) — 새것 먼저 */
   function loose(skip) {
@@ -99,6 +116,27 @@ function open(file) {
     put(out);
     return out.length;
   }
-  return { queue, start, of, fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
+  return { queue, start, of, said, say, loadSays, later: (room) => after.get(room) || [], fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
 }
-module.exports = { open, clean, bare, NOTE_RE };
+const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
+/** 찾은 자리 — 0 처음 한 말에 그대로(띄어쓰기·줄바꿈 무시) · 1 처음 한 말에 낱말 모두 · 2 이름·방 번호 · 3 보고 글까지 합쳐서 · -1 없음 (index.html srchRank 와 같게) */
+function rank(q, said, name, rest) {
+  const p = squash(q); if (!p) return 3;
+  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 40), all = (t) => words.every((w) => t.includes(w));
+  const s = String(said || '').toLowerCase(), n = String(name || '').toLowerCase();
+  if (squash(s).includes(p)) return 0;
+  if (s && all(s)) return 1;
+  if (n && (squash(n).includes(p) || all(n))) return 2;
+  return all(s + '\n' + n + '\n' + String(rest || '').toLowerCase()) ? 3 : -1;
+}
+/** 화면에 보일 «처음 한 말» — 글자를 바꾸지 않는다(자르면 cut) · 상황판이 AI 에게 쓴 지시문·명령은 빈 값
+ *  by: me 사람이 쓴 말 · agent 작업방·상황판이 적은 일 · consult 상의 창이 정리한 글(사람이 쓴 말이 안 남은 옛 일) */
+function view(text, origin, isSaid) {
+  let t = String(text || '').trim(), by = origin === 'agent' || origin === 'board' ? 'agent' : 'me';
+  if (!t || /^\[(상황판|Board)/.test(t) || /^\/\S+\s*$/.test(t)) return undefined;
+  const c = t.search(/\n\n\[(?:참고 — 💬 상의 대화 기록|Reference — 💬 chat transcript)/); if (c > 0 && !isSaid) { t = t.slice(0, c).trim(); by = 'consult'; }
+  const a = t.match(/^[^\n]{0,160}(?:의 이 질문에 [^\n]* 가 답했어:|answered this question from [^\n]*:)\n[\s\S]*\n\n(?:[^\n]{1,40} 답|[^\n]{1,40}'s answer): ([\s\S]*?)\n\n(?:이 답대로 진행|Proceed according to this answer)/); if (a) { t = a[1].trim(); by = 'me'; }
+  const at = t.search(/\n+\[📎/); if (at > 0) t = t.slice(0, at).trim();
+  return { t: t.length > 600 ? t.slice(0, 600) : t, cut: t.length > 600 || undefined, by };
+}
+module.exports = { open, clean, bare, rank, view, NOTE_RE };

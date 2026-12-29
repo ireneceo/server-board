@@ -4,7 +4,8 @@
  *
  * 이 파일은 상황판 안에서 «확인»만 한다(git fetch · 읽기). 실제 받기·재시작·되돌리기는 따로 도는 update-runner.js —
  * 상황판이 자기 자신을 재시작해야 하기 때문.
- * 받는 쪽 정보는 어디에도 보내지 않는다(원격 확인 = git fetch 뿐).
+ * 업데이트 확인은 받는 쪽 정보를 어디에도 보내지 않는다(원격 확인 = git fetch 뿐).
+ * 문의(feedback.js)는 사람이 «보내기» 를 누를 때만, 화면에 적힌 것만 보낸다.
  */
 const fs = require('fs');
 const path = require('path');

@@ -84,6 +84,7 @@ This page can start AI agents on your server, so treat it like an SSH login:
 - It binds to `127.0.0.1` only, checks `Host` on every request and `Origin` on every write. Commands run without a shell.
 - **Never** put it behind nginx or a public domain. Use Tailscale (private network) or the SSH tunnel.
 - Agents never deploy to production, write production data, or send email on their own; the shared rules require your explicit instruction.
+- No telemetry. «Contact the makers» sends only what a person typed and attached, only when they press «Send».
 - Recommended for single-user servers. Read [SECURITY.md](SECURITY.md).
 
 ## Language

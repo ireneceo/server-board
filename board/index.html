@@ -502,6 +502,11 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .srch-res mark { background: var(--mark-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
   .srch-none { font-size: 12px; color: var(--muted); padding: 4px 10px; }
   .srch-detail { padding: 4px 10px 10px 20px; font-size: 13px; }
+  .said-box { display: block; min-width: 0; } .said-box > span { display: block; }
+  .said { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .said-ai { margin-top: 2px; }
+  .said-q { margin: 6px 0 8px; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--panel); font-size: 13px; color: var(--text); }
+  .srch-grp { margin: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .asked-box { margin: 4px 0 8px; } .asked-box > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 6px 0; }
   .asked-box > .srch-rep { border-left: 3px solid var(--line); padding-left: 10px; }
   .srch-rep { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; color: var(--text); }
@@ -1102,6 +1107,36 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .nt-ob { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--amber-bg); color: var(--amber); font-size: 13px; font-weight: 600; }
   .nt-ob[hidden] { display: none; }
   #outbox .ob-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  /* ✉ 문의 창 — PC 팝업 · 휴대폰 화면 전체 (FEEDBACK_PLAN.md) */
+  .modal.fb { max-width: 640px; padding: 0; display: flex; flex-direction: column; max-height: 88vh; overflow: hidden; }
+  .fb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .fb-head h3 { margin: 0; }
+  .fb-body { padding: 14px 18px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .fb-tabs { display: flex; gap: 6px; }
+  .fb-pane, .fb-form, .fb-msgs { display: flex; flex-direction: column; gap: 10px; }
+  .fb-f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; flex: 1; min-width: 0; }
+  .fb input[type=text], .fb textarea { font: inherit; font-weight: 400; font-size: 15px; width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--text); }
+  .fb textarea { resize: vertical; }
+  .fb-two { display: flex; gap: 10px; }
+  .fb-note, .fb-meta { font-size: 12px; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+  .fb-row { font: inherit; color: inherit; text-align: left; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; width: 100%; }
+  .fb-row:hover { filter: var(--hover-filter); }
+  .fb-row .fb-meta { grid-column: 1 / -1; }
+  .fb-sub { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .fb-th { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .fb-th .svc-link { font-size: 13px; }
+  .fb-msg { align-self: flex-start; max-width: 88%; background: var(--gray-bg); border-radius: 12px; padding: 9px 12px; }
+  .fb-msg.me { align-self: flex-end; background: var(--me-bg); color: var(--me-text); }
+  .fb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+  .fb-file { display: block; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; } a.fb-file { color: var(--link); }
+  .fb-img { display: block; max-width: 100%; max-height: 240px; margin-top: 8px; border-radius: 8px; border: 1px solid var(--line); }
+  .fb-act { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fb-set { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .fb-link { all: unset; cursor: pointer; color: var(--link); font-weight: 600; white-space: nowrap; } .fb-link:hover { text-decoration: underline; } .fb-link:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+  .fb-line { margin: 4px 0 10px; font-size: 14px; }
+  @media (max-width: 760px) {
+    .fb-bg { padding: 0; } .modal.fb { max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
+    .fb input[type=text], .fb textarea { font-size: 16px; } .fb-two { flex-direction: column; } .fb-act .btn, .fb-form > .btn { flex: 1 1 auto; min-height: 44px; } .fb-link { display: inline-block; padding: 8px 0; }
+  }
   /* 공개판: 설치·구축 의뢰 한 줄 (config.json supportUrl 이 비면 숨김) */
   .support { margin: 18px 0 6px; text-align: center; font-size: 13px; color: var(--muted); line-height: 1.6; }
   .support a { color: var(--link); font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -1679,7 +1714,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
 (function () {
   var LANG = '__LANG__', EN = LANG === 'en', AI_LANG = '__AI_LANG__';
   function K(ko, en) { return EN ? en : ko; }
-  var NOTE_RE = /^\s*\[(?:(?:시작 전 선검사|Pre-start check|Pre-check)\][^\n]*|(?:이 일: 단계 \d+\/\d+[^\n]*? — 끝나면 보고에|This task: stage \d+\/\d+[^\n]*? — end the report with)[^\n]*\]|(?:이 일: 팀원 |This task: proposed by team member )[^\n]*\]|(?:재발 \d+번째\] 같은 문제를 이미|Repeat #\d+\] this same problem was already)[^\n]*|(?:바로 진행 — 디자이너|Direct start — designer|데이터 잠금 — 디자이너|Data lock — designer task|Data lock — task from a designer)[^\n]*\]|(?:이 솔루션은 «검증은 묶어서 따로» 로 켜져 있음|This project has «verify in batches» on)[\s\S]*?(?:못 돌린 검사를 통과했다고 쓰지 않는다\.|Never claim checks you did not run\.))[ \t]*(?:(?:\r?\n)+|$)/;
+  var NOTE_RE = /^\s*(?:- (?:이 솔루션의 배포 묶음\(tar 등 산출물\)은 상황판이|Deploy bundles for this project are built by one session)[^\n]*|\[(?:(?:상황판 — 이 폴더는 여러 방이 동시에|Board — several sessions may edit this folder)[\s\S]*?(?:오류는 5초 뒤 다시\.|wait 5 seconds and retry\.)|(?:시작 전 선검사|Pre-start check|Pre-check)\][^\n]*|(?:이 일: 단계 \d+\/\d+[^\n]*? — 끝나면 보고에|This task: stage \d+\/\d+[^\n]*? — end the report with)[^\n]*\]|(?:이 일: 팀원 |This task: proposed by team member )[^\n]*\]|(?:재발 \d+번째\] 같은 문제를 이미|Repeat #\d+\] this same problem was already)[^\n]*|(?:바로 진행 — 디자이너|Direct start — designer|데이터 잠금 — 디자이너|Data lock — designer task|Data lock — task from a designer)[^\n]*\]|(?:이 솔루션은 «검증은 묶어서 따로» 로 켜져 있음|This project has «verify in batches» on)[\s\S]*?(?:못 돌린 검사를 통과했다고 쓰지 않는다\.|Never claim checks you did not run\.)))[ \t]*(?:(?:\r?\n)+|$)/;
   function askedOf(fp) { var s = String(fp || ''), m = /(?:^|\n)\[(?:할 일|Task)\][ \t]*\r?\n/.exec(s); if (!m) return ''; s = s.slice(m.index + m[0].length); while ((m = NOTE_RE.exec(s))) s = s.slice(m[0].length); return s; }
   var PERMN = { owner: K('최종 컨펌자', 'Final approver'), reviewer: K('중간 컨펌자', 'Reviewer'), member: K('일 제안', 'Propose'), designer: K('일 제안', 'Propose'), viewer: K('보기만', 'View only') };
   function whyText(w) {
@@ -1864,14 +1899,15 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function attAdd(key, project, files) {
     if (!project) { toast(K('솔루션을 먼저 골라 주세요', 'Pick a project first')); return; }
+    var fbUp = project === '@fb', attMax = fbUp ? 5 : 8;   // @fb = 만든 곳에 보내는 문의의 첨부
     [].forEach.call(files || [], function (f) {
-      if (attList(key).length >= 8) { toast(K('첨부는 한 번에 8개까지예요', 'At most 8 attachments at once')); return; }
+      if (attList(key).length >= attMax) { toast(K('첨부는 한 번에 ' + attMax + '개까지예요', 'At most ' + attMax + ' attachments at once')); return; }
       if (f.size > 25 * 1048576) { toast(K('파일이 너무 커요(25MB 이하): ', 'File too large (max 25MB): ') + f.name, 6000); return; }
       var name = f.name && f.name !== 'image.png' ? f.name : K('캡처-', 'capture-') + new Date().toISOString().slice(5, 19).replace(/[-:T]/g, '') + '.' + ((f.type || '').split('/')[1] || 'png').replace('jpeg', 'jpg');
       var x = { name: name, size: f.size, st: 'up', image: /^image\//.test(f.type || '') };
       attList(key).push(x); attPaint(key);
       attChain = attChain.then(function () { return new Promise(function (ok, no) {   // 하나씩 차례로(서버 메모리)
-          var xh = new XMLHttpRequest(); xh.open('POST', '/api/attach?project=' + encodeURIComponent(project) + '&name=' + encodeURIComponent(name));
+          var xh = new XMLHttpRequest(); xh.open('POST', (fbUp ? '/api/feedback/file?name=' : '/api/attach?project=' + encodeURIComponent(project) + '&name=') + encodeURIComponent(name));
           xh.setRequestHeader('Content-Type', 'application/octet-stream');
           xh.upload.onprogress = function (e) { if (e.lengthComputable) { var p = Math.floor(e.loaded * 100 / e.total); if (p !== x.pct) { x.pct = p; attPaint(key); } } };
           xh.onload = function () { var j; try { j = JSON.parse(xh.responseText); } catch (_) { j = { ok: false, message: 'HTTP ' + xh.status + (xh.status === 408 ? K(' — 너무 오래 걸려 끊겼어요', ' — took too long') : '') }; } ok(j); };
@@ -3016,13 +3052,22 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     return f;
   }
 
+  // 처음 한 말 그대로 — 방·대기 일·완료 목록·질문 카드의 머리글. 글자·줄바꿈을 바꾸지 않고, AI 가 지은 이름은 작게
+  function saidHead(said, name, words, pre) {
+    var box = el('span', 'said-box'), mine = said && said.by !== 'agent' && said.t;
+    var h = el('span', 'rname' + (mine ? ' said' : '')); if (pre) h.appendChild(document.createTextNode(pre));
+    srchMark(h, mine ? said.t + (said.cut ? '…' : '') : name || '', words || []); box.appendChild(h);
+    if (mine) { if (name && said.t.indexOf(name) !== 0) { var s = el('span', 'rmeta said-ai', said.by === 'consult' ? K('상의 창이 정리한 글 · AI 가 붙인 이름: ', 'Written up by the chat · AI title: ') : K('AI 가 붙인 이름: ', 'AI title: ')); srchMark(s, name, words || []); box.appendChild(s); } }
+    else if (said && said.t) { var g = el('span', 'rmeta said', K('작업방·상황판이 적은 일: ', 'Written by a session/the board: ')); srchMark(g, said.t + (said.cut ? '…' : ''), words || []); box.appendChild(g); }
+    return box;
+  }
   // 시킨 글 원문 — 방 카드·찾기 결과·완료 목록 어디서나 같은 칸
   var askedOpen = {};
   function askedBox(id, text, isOpen, r) {   // r: 방이면 — 글이 미리보기일 수 있다
     text = String(text || '').trim(); if (!text) return null;
     var d = document.createElement('details'); d.className = 'asked-box';
     d.open = askedOpen[id] != null ? askedOpen[id] : !!isOpen;   // 화면을 다시 그려도 접고 편 것 그대로
-    var s = el('summary', null, K('시킨 글 (원문)', 'Original request')); d.appendChild(s);
+    var s = el('summary', null, K('처음 시킨 글 전체 (그대로)', 'Full original request (verbatim)')); d.appendChild(s);
     s.addEventListener('click', function (ev) { ev.stopPropagation(); askedOpen[id] = !d.open; });
     var t = el('div', 'srch-rep', text); d.appendChild(r ? roomTextTag(t, r, 'asked') : t);
     return d;
@@ -3863,11 +3908,20 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       K('④ 배포·검증·DB 구조처럼 혼자 해야 하는 일이 아닐 때', '④ It is not work that must run alone (deploy, verification, DB schema)')].forEach(function (t) { var x = el('div', 'muted', t); x.style.marginTop = '4px'; d.appendChild(x); });
     v.appendChild(d);
   }
+  var bundleOpenDt = {};
   function bundleRow(p, v) {
-    var x = p.bundle; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
+    var x = p.bundle, mv = function (t, b) { var n = el('button', 'btn small', t); n.type = 'button'; n.style.marginLeft = '6px'; n.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/projects/' + p.key + '/bundle', b, n); }); return n; }; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
+    if (!x.items.length) v.appendChild(el('span', 'muted', K('없음', 'None'))); else {
     var t = el('span', null, K(x.items.length + '건', x.items.length + '') + (x.making ? K(' — 만드는 중', ' — being built') : x.open ? K(' — ' + x.open + '번이 끝나면 만들 수 있어요', ' — after #' + x.open + ' is finished') : x.failed ? K(' — 만들기가 두 번 실패해 저절로는 멈춤', ' — building failed twice, so it no longer retries by itself') : '')); v.appendChild(t);
     if (OWN_NOW && !x.making && !x.open) { var b = el('button', 'btn', K('하나로 만들기', 'Build one bundle')); b.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/projects/' + p.key + '/bundle', {}, b); }); v.appendChild(b); }
-    x.items.forEach(function (w) { var d = el('div', 'muted', '· ' + w.items.join(' · ') + ' («' + w.name + '»)'); d.style.cssText = 'flex-basis:100%;font-size:12px;'; v.appendChild(d); });
+    x.items.forEach(function (w) { var d = el('div', 'muted', '· ' + w.items.join(' · ') + ' («' + w.name + '»)'); d.style.cssText = 'flex-basis:100%;font-size:12px;'; if (OWN_NOW && !x.making) d.appendChild(mv(K('들어갔어요', 'Already in'), { drop: w.room })); v.appendChild(d); });
+    }
+    if (x.went) {   // 들어간 것으로 옮긴 것 — 3일 · 잘못이면 되돌림
+      var dt = el('details'); dt.style.cssText = 'flex-basis:100%;font-size:12px;'; dt.appendChild(el('summary', 'muted', K('들어간 것 ' + x.went.length + '건', 'Already in: ' + x.went.length)));
+      dt.addEventListener('click', function (ev) { ev.stopPropagation(); }); dt.open = !!bundleOpenDt[p.key]; dt.addEventListener('toggle', function () { bundleOpenDt[p.key] = dt.open; });
+      x.went.forEach(function (w) { var d = el('div', 'muted', '· ' + w.items.join(' · ') + ' («' + w.name + '»)' + (w.seq ? K(' — ' + w.seq + '번에', ' — in #' + w.seq) : '')); if (OWN_NOW) d.appendChild(mv(K('아직이에요', 'Not yet'), { back: w.room })); dt.appendChild(d); });
+      v.appendChild(dt);
+    }
   }
   function verifyRow(p, v) {
     var x = p.verify; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;';
@@ -4277,7 +4331,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     rtop.appendChild(el('span', 'rmeta', meta));
     if (r.fm && r.fm.imp) { var idt = impDot(r.fm.imp); if (idt) rtop.insertBefore(idt, rtop.firstChild.nextSibling); }   // 🔴🟡⚪ 배지 옆
     btn.appendChild(rtop);
-    btn.appendChild(el('span', 'rname', r.name));
+    btn.appendChild(saidHead(r.said, r.name));
     if (r.vs) {
       var vsc = el('span', 'fm-chips'), vsw = r.vs.state === 'wait';
       var vs1 = el('span', 'fm-chip' + (vsw && r.vs.now ? ' fm-warn' : ''), vsw ? (r.vs.now ? K('⚠ 바로 검증할 곳을 바꿈 — 검증 전', '⚠ Sensitive change — not verified yet') : K('🧪 검증 전', '🧪 Not verified yet')) : r.vs.state === 'ok' ? K('✓ 이 방에서 검증함', '✓ Verified in this session') : K('✓ 묶음 검증 통과', '✓ Passed batch verification'));
@@ -4315,7 +4369,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     }
     var asked = askedOf(r.firstPrompt);
     asked = asked.replace(/\s+/g, ' ').replace(EN ? /^Work on this item from the session log \(.{0,100}?\):\s*/ : /^.{0,120}?진행해 줘:\s*/, '').trim();
-    if (asked && asked.indexOf(r.name) !== 0 && !/^\[(상황판(?!에서 __OWNER__)|Board)/.test(asked)) btn.appendChild(el('span', 'rmeta', K('맡긴 일: ', 'Task: ') + (asked.length > 70 ? asked.slice(0, 70) + '…' : asked)));
+    if (!r.said && asked && asked.indexOf(r.name) !== 0 && !/^\[(상황판(?!에서 __OWNER__)|Board)/.test(asked)) btn.appendChild(el('span', 'rmeta', K('맡긴 일: ', 'Task: ') + (asked.length > 70 ? asked.slice(0, 70) + '…' : asked)));
     if (r.status.code === 'off' || r.status.code === 'done') {
       var lr = (r.lastReport || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean)[0];
       if (r.lastReport === null) btn.appendChild(el('span', 'rhint', K('기록 없음(30일 지나 지워짐) — 끝났는지 확인 필요', 'No record (deleted after 30 days) — check whether it finished')));
@@ -5028,6 +5082,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (o.title) head.appendChild(el('span', 'ask-title', o.title));
     (o.src || []).forEach(function (t) { if (t) head.appendChild(el('span', 'ask-src', t)); });
     it.appendChild(head);
+    if (o.said && o.said.t && o.said.by !== 'agent') { var sb = el('div', 'said-q'); sb.appendChild(el('b', null, o.said.by === 'consult' ? K('시킨 일: ', 'Task: ') : K('처음 시킨 말: ', 'Original request: '))); sb.appendChild(el('span', 'said', o.said.t + (o.said.cut ? '…' : ''))); it.appendChild(sb); }
     return it;
   }
   function openBtn(r) {
@@ -5133,6 +5188,9 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (mk.diff) { box.appendChild(el('span', 'fm-chip fm-warn', K('🟠 맡긴 것과 다르게 한 부분: ', '🟠 Done differently from what you asked: ') + mk.diff)); any = true; }
     if (fm.vrow) { box.appendChild(el('span', 'fm-chip' + (fm.vrow.ok ? '' : ' fm-warn'), '🧪 ' + (fm.vrow.ok ? K('검증 통과', 'Verified') : K('검증에서 문제', 'Problem found in verification')) + (fm.vrow.text ? ' — ' + fm.vrow.text : ''))); any = true; }
     (fm.parts || []).forEach(function (x) { box.appendChild(el('span', 'fm-hint', x.n + '. ' + x.title + ' — ' + (PART_ST[x.state] || '') + (x.head ? ' ' + x.head.replace(/^[✅⏸❌🕓↩]\s*/u, '') : ''))); any = true; });
+    if (fm.apply) { box.appendChild(el('span', 'fm-chip fm-warn', (fm.apply.why === 'human' ? K('🟠 사람 할 일 남음 — 반영 전: ', '🟠 A step for a person is left: ') : fm.apply.why === 'proposal' ? K('🟠 제안만 하고 아직 안 고침: ', '🟠 Only proposed, not changed yet: ') : K('🟠 반영을 누가 언제 하는지 없음: ', '🟠 Does not say who applies it and when: ')) + (fm.apply.line || '')));
+      if (o.at === 'room') box.appendChild(el('span', 'fm-hint', fm.apply.card ? K('→ 이 방 카드의 할 일을 하고 «✓ 했어요» 를 누르면 방이 이어서 마무리해요', '→ Do the step on this session\'s card and press «✓ Done» — the session then finishes') : K('→ 상황판이 방에 «반영까지 하고 다시 보고» 를 한 번 보내요. 필요 없으면 «✓ 완료 처리»', '→ The board asks the session once to finish and report again. If not needed, mark it done')));
+      any = true; }
     if (mk.left) { box.appendChild(el('span', 'fm-chip fm-warn', K('🟠 남은 일: ', '🟠 Left undone: ') + mk.left)); any = true; }
     { var ht = fmHint(mk, o.at); if (ht) box.appendChild(el('span', 'fm-hint', ht)); }
     if (fm.recheck && !o.noRecheck) { box.appendChild(el('span', 'fm-chip fm-warn', K('↩ 점검에서 다시 꺼냄: ', '↩ Pulled back by the audit: ') + (fm.recheck.why || ''))); any = true; }
@@ -5157,8 +5215,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     });
     return box;
   }
-  function doneFm(c) { return c ? { parts: c.parts, vrow: c.vrow, imp: c.imp, chain: c.chain, marks: c.marks, next: c.next, hold: c.hold, recheck: c.recheck } : null; }
-  var RCK = { diff: ['요청과 다르게 함', 'Done differently'], partial: ['남은 일', 'Left undone'], next: ['다음 단계 안 생김', 'Next stage never started'], waiting: ['답·행동 기다리다 완료됨', 'Marked done while waiting'] };
+  function doneFm(c) { return c ? { apply: c.apply, parts: c.parts, vrow: c.vrow, imp: c.imp, chain: c.chain, marks: c.marks, next: c.next, hold: c.hold, recheck: c.recheck } : null; }
+  var RCK = { apply: ['반영할 단계가 남은 채 완료됨', 'Marked done with a step still to apply'], proposal: ['제안만 하고 안 고친 채 완료됨', 'Marked done with only a proposal'], diff: ['요청과 다르게 함', 'Done differently'], partial: ['남은 일', 'Left undone'], next: ['다음 단계 안 생김', 'Next stage never started'], waiting: ['답·행동 기다리다 완료됨', 'Marked done while waiting'] };
   var rcOpen = {};
   function recheckBox(p, list) {
     if (!list.length) return null;
@@ -5172,6 +5230,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (!rcOpen[p.key]) { box.appendChild(el('small', 'rc-sub', K('완료로 넘어갔지만 처음 요청대로 다 안 됐을 수 있는 일 — 펼쳐서 «▶ 이어서 하기» 또는 «✓ 괜찮아요»', 'Marked done but may not match the request — expand to «▶ Continue» or «✓ Fine»'))); return box; }
     list.forEach(function (x) {
       var it = el('div', 'rc-item');
+      if (x.said && x.said.by !== 'agent') { var sq = el('div', 'said-q'); sq.appendChild(el('b', null, K('처음 시킨 말: ', 'Original request: '))); sq.appendChild(el('span', 'said', x.said.t + (x.said.cut ? '…' : ''))); it.appendChild(sq); }
       var top = el('div', 'rname', (x.state === 'open' ? '' : x.state === 'queued' ? K('⏳ 차례 대기 · ', '⏳ Queued · ') : K('▶ 이어서 하는 중 · ', '▶ Continuing · ')) + (x.name || x.id || ''));
       it.appendChild(top);
       it.appendChild(el('span', 'fm-chip fm-warn', '🟠 ' + K((RCK[x.kind] || RCK.partial)[0], (RCK[x.kind] || RCK.partial)[1]) + ' — ' + (x.why || '')));
@@ -5738,7 +5797,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var r = a.room ? rooms.find(function (x) { return x.id === a.room; }) : null;
       var it = cardShell({
         tag: a.watch ? K('✅ 끝났어요 — 보세요', '✅ Finished — take a look') : a.seen || a.deployBook ? K('확인', 'FYI') : a.act ? (r ? K('👉 할 일 · 이 방', '👉 To do · this session') : K('👉 할 일', '👉 To do')) : a.owner ? K('할 일', 'To do') : K('답', 'Answer'), tone: a.deferred || a.seen ? 'later' : '',   // 미룬 것은 초록(급하지 않음)
-        pj: a.projectName, title: a.title,
+        pj: a.projectName, title: a.title, said: a.said,
         src: [a.task ? K('일: ', 'Task: ') + a.task : '', r || a.roomName ? askAuthorText(a, r, 'ask') : '', a.aid && /^ask/.test(a.aid) && !a.kind ? K('질문 ', 'question ') + a.aid.slice(-4) : '',
               a.deferred ? K('🕓 미룸', '🕓 Postponed') + (a.deferred.note ? ' — ' + a.deferred.note : '') + ' · ' + fmt(Date.parse(a.deferred.at)) : ''],
         copy: function () { return askCopyText(a, r); }
@@ -6741,7 +6800,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (x.size) qtop.appendChild(el('span', 'rmeta', x.size === 1 ? K('⚡ 금방', '⚡ quick') : x.size === 2 ? K('보통', 'medium') : K('큼', 'large')));
       if (x.createdAt) qtop.appendChild(el('span', 'rmeta', (x.author ? addedByText(x.author) + ' · ' : '') + (EN ? 'added ' + fmt(Date.parse(x.createdAt)) : fmt(Date.parse(x.createdAt)) + ' 넣음')));
       top.appendChild(qtop);
-      top.appendChild(el('span', 'rname', x.resumeSessionId ? (EN ? '↩ Continue in ' + (x.title || '').replace(/^(Reply|Continue|Resume|Note):\s*/, '') + ' (same session)' : '↩ ' + (x.title || '').replace(/^(답 )?이어서:\s*/, '') + ' 방에 이어서 (새 방 아님)') : (x.title || x.task.slice(0, 30))));
+      top.appendChild(el('span', 'rname', x.resumeSessionId ? (EN ? '↩ Continue in ' + (x.title || '').replace(/^(Reply|Continue|Resume|Note):\s*/, '') + ' (same session)' : '↩ ' + (x.title || '').replace(/^(답 )?이어서:\s*/, '') + ' 방에 이어서 (새 방 아님)') : ''));
+      if (!x.resumeSessionId) { top.removeChild(top.lastChild); top.appendChild(saidHead(x.said, x.title || x.task.slice(0, 30))); }
       var body = el('span', 'rmeta', x.gate ? K('지금 일하는 방이 끝나면 다른 대기 일보다 먼저 시작합니다', 'Starts before other queued work when the working session finishes') + (x.gate === 'deploy' ? K(' — 배포 방에서 안전 검사·확인 질문을 거칩니다', ' — the deploy session runs safety checks and asks for confirmation') : '') : x.fromPark ? K('일시정지·배포 전에 «저장하고 멈춘» 방 — 작업기록의 이어갈 지점부터 이어서 합니다', 'Session «saved and stopped» before a pause/deploy — continues from its resume point in the session log') : x.task.replace(/\s+/g, ' ').slice(0, 220) + (x.task.length > 220 ? '…' : ''));
       if (!x.gate && !x.fromPark && /^\[(상황판(?!에서 __OWNER__)|Board)/.test(x.task)) { body.textContent = ''; body.style.display = 'none'; top.title = x.task.slice(0, 600); }
       top.appendChild(body);
@@ -6796,7 +6856,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     done.forEach(function (c) {
       var it = el('div');
       it.style.cssText = 'padding:8px 0;border-bottom:1px dashed var(--line);';
-      it.appendChild(el('div', 'rname', '✓ ' + c.name));
+      it.appendChild(saidHead(c.said, c.name, [], '✓ '));
       { var dfc = fmChips(doneFm(c), { at: 'done' }); if (dfc) it.appendChild(dfc); }
       it.appendChild(el('div', 'rmeta', K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.bulk ? K(' · 한꺼번에 완료', ' · bulk done') : '') + (c.id ? K(' · 방 번호 ', ' · session id ') + c.id : '')));
       if (c.reviewed) it.appendChild(el('span', 'rmeta', '👀 ' + K('봤어요 ', 'Seen ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
@@ -7000,22 +7060,31 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (r.project !== pk) return;
       var asked = askedOf(r.firstPrompt).replace(/\s+/g, ' ').trim();
       var fin = (r.status.code === 'off' || r.status.code === 'done') && !r.pendingReply;   // 답 받고 순서 기다리는 방은 진행 중
-      out.push({ k: fin ? 'done' : 'run', room: r, badge: 'b-' + r.status.code, label: r.status.label, name: r.name, at: r.lastReportAt || r.lastActivity || r.startedAt,
+      out.push({ k: fin ? 'done' : 'run', room: r, badge: 'b-' + r.status.code, label: r.status.label, name: r.name, at: r.lastReportAt || r.lastActivity || r.startedAt, said: r.said, first: /^\[(상황판|Board)/.test(asked) ? '' : asked, rest: r.lastReport || '',
         text: [r.name, asked, r.lastReport || ''].join('\n') });
     });
     (data.queue || []).forEach(function (x) {
       if (x.project !== pk) return;
-      out.push({ k: 'queue', q: x, badge: 'b-off', label: K('대기', 'Queued'), name: x.title || x.task.slice(0, 40), at: x.createdAt ? Date.parse(x.createdAt) : 0, text: [x.title || '', x.task].join('\n') });
+      out.push({ k: 'queue', q: x, badge: 'b-off', label: K('대기', 'Queued'), name: x.title || x.task.slice(0, 40), at: x.createdAt ? Date.parse(x.createdAt) : 0, said: x.said, first: x.said ? (x.saidRaw || '') + '\n' + x.task : '', rest: x.task, text: [x.title || '', x.task].join('\n') });
     });
     (data.doneLite ? (srv && srv.items) || [] : data.completed || []).forEach(function (c) {
       if (c.project !== pk) return;
-      out.push({ k: 'done', comp: c, srv: !!data.doneLite, badge: 'b-done', label: K('완료', 'Done'), name: c.name, at: Date.parse(c.confirmedAt) || c.startedAt || 0, text: [c.name, c.report || ''].join('\n'), hit: c.hit });
+      out.push({ k: 'done', comp: c, srv: !!data.doneLite, badge: 'b-done', label: K('완료', 'Done'), name: c.name, at: Date.parse(c.confirmedAt) || c.startedAt || 0, said: c.said, first: c.said ? c.said.t : '', rest: c.report || '', rk: c.rk, text: [c.name, c.report || ''].join('\n'), hit: c.hit });
     });
     ((srv && srv.loose) || []).forEach(function (x) {   // 방 없이 끝난 원글 — 대기열에서 빠졌거나 다른 일에 합쳐진 것
       out.push({ k: 'done', loose: x, srv: true, badge: 'b-off', label: x.end === 'merged' ? K('다른 일에 합침', 'Merged') : x.end === 'already' ? K('이미 된 일로 뺌', 'Already done') : x.end === 'removed' ? K('대기열에서 뺌', 'Removed') : K('시킨 글만 남음', 'Request only'),
-        name: x.title, at: Date.parse(x.at) || 0, text: x.task });
+        name: x.title, at: Date.parse(x.at) || 0, said: { t: x.task, by: 'me' }, first: x.task, rest: '', text: x.task });
     });
     return out;
+  }
+  // 찾은 자리 — asked.js rank 와 같게: 0 처음 한 말에 그대로(띄어쓰기·줄바꿈 무시) · 1 낱말 모두 · 2 이름 · 3 보고 글까지
+  function srchRank(q, said, name, rest) {
+    var sq = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }, p = sq(q), ws = String(q).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 40);
+    var all = function (t) { return ws.every(function (w) { return t.indexOf(w) >= 0; }); }, s = String(said || '').toLowerCase(), n = String(name || '').toLowerCase();
+    if (sq(s).indexOf(p) >= 0) return 0;
+    if (s && all(s)) return 1;
+    if (n && (sq(n).indexOf(p) >= 0 || all(n))) return 2;
+    return all(s + '\n' + n + '\n' + String(rest || '').toLowerCase()) ? 3 : -1;
   }
   function srchSnip(text, words) {   // 처음 맞은 낱말 앞뒤 한 토막
     var flat = text.replace(/[*#`]/g, '').replace(/\s+/g, ' '), low = flat.toLowerCase(), at = -1;
@@ -7046,9 +7115,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     // 가벼운 자료 — 끝난 일·방 전문은 서버가 찾는다(화면엔 미리보기뿐 · 끝난 방이 찾기에서 빠지지 않게 · Fable ②)
     var sv = last.doneLite ? bigSearch(q, pk, 30, function () { fillSearch(res, pk); }) : null, srv = sv && sv.res;
     var all = srchItems(pk, last, srv).filter(function (it) {
-      if (it.srv) return true;   // 서버가 이미 거름
-      if (it.room && srv && srv.rooms && srv.rooms.indexOf(it.room.id || it.room.sessionId) >= 0) return true;
-      var t = it.text.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; });
+      var sr = it.room && srv && srv.roomRank ? srv.roomRank[it.room.id || it.room.sessionId] : it.rk;   // 서버가 전문으로 가른 것이 먼저(화면엔 앞부분뿐)
+      if (sr == null || sr < 0) sr = srchRank(q, it.first, it.name, it.rest);
+      if (sr >= 0 && sr <= 1 && it.said && it.said.by === 'agent') sr = 2;   // 작업방이 적은 일은 뒤로
+      if (it.room && srv && srv.roomHit) it.hit = srv.roomHit[it.room.id || it.room.sessionId] || it.hit;
+      if (sr < 0 && it.srv) sr = 3;   // 서버가 이미 거름
+      it.rk = sr; return sr >= 0;
     });
     var cnt = { all: all.length, run: 0, queue: 0, done: 0 }; all.forEach(function (it) { cnt[it.k]++; });
     var chips = el('div', 'srch-chips');
@@ -7065,20 +7137,25 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (it.room) return it.room.pendingReply && it.room.status.code === 'off' ? STATE_ORDER.queued : STATE_ORDER[it.room.status.code];
       return it.k === 'queue' ? STATE_ORDER.queued + 0.5 : STATE_ORDER.off + 1;
     }
-    hits.sort(function (a, b) { return rank(a) - rank(b) || (b.at || 0) - (a.at || 0); });
+    // 처음 한 말에 맞은 것 → 이름·보고 글에서만 맞은 것
+    var grp = function (it) { return it.rk <= 1 ? 0 : 1; }, nS = hits.filter(function (it) { return !grp(it); }).length;
+    hits.sort(function (a, b) { return grp(a) - grp(b) || (a.rk === 0 ? 0 : 1) - (b.rk === 0 ? 0 : 1) || rank(a) - rank(b) || (b.at || 0) - (a.at || 0); });
     if (sv && sv.loading) res.appendChild(el('div', 'srch-none', K('끝난 일까지 찾는 중…', 'Searching done items too…')));
     if (srv && srv.err) res.appendChild(el('div', 'srch-none', K('끝난 일 찾기가 안 됐어요(' + srv.err + ') — 잠시 뒤 다시 찾습니다', 'Done-item search failed (' + srv.err + ') — retrying shortly')));
     if (srv && srv.total > (srv.items || []).length) res.appendChild(el('div', 'srch-none', EN ? 'Done items: showing ' + srv.items.length + ' of ' + srv.total + ' — add a word to narrow down' : '끝난 일 ' + srv.total + '개 중 최근 ' + srv.items.length + '개만 — 낱말을 더 넣어 좁혀 보세요'));
     if (!hits.length) { if (!(sv && sv.loading)) res.appendChild(el('div', 'srch-none', K('찾는 일이 없어요 — 다른 낱말로 찾아 보세요', 'Nothing found — try other words'))); return; }
     var MAX = 30;
-    hits.slice(0, MAX).forEach(function (it) {
+    if (nS) res.appendChild(el('div', 'srch-grp', K('시킨 말에서 찾음 ' + nS + '개', 'Found in what you wrote: ' + nS)));
+    hits.slice(0, MAX).forEach(function (it, ix) {
+      if (ix === nS) res.appendChild(el('div', 'srch-grp', nS ? K('이름·보고 글·작업방이 적은 일에서 맞은 것 ' + (hits.length - nS) + '개', 'Matched only in the title or report: ' + (hits.length - nS)) : K('시킨 말에는 없고, 이름·보고 글에서 맞은 것 ' + hits.length + '개', 'Not in any original request — matched in the title or report: ' + hits.length)));
       var row = el('button', 'srch-hit'); row.type = 'button';
       var top = el('span', 'rtop');
       top.appendChild(el('span', 'badge ' + it.badge, it.label));
       if (it.at) top.appendChild(el('span', 'rmeta', fmt(it.at)));
       row.appendChild(top);
-      var nm = el('span', 'rname'); srchMark(nm, it.name, words); row.appendChild(nm);
-      var sn = el('span', 'rmeta srch-snip'); if (it.hit) sn.appendChild(document.createTextNode(K('시킨 글: ', 'Request: '))); srchMark(sn, it.hit || srchSnip(it.text, words), words); row.appendChild(sn);
+      row.appendChild(saidHead(it.said, it.name, words));
+      var snip = it.hit || srchSnip(it.rk > 1 ? it.rest || it.text : it.first || it.text, words);
+      var sn = el('span', 'rmeta srch-snip'); if (it.said && it.said.by !== 'agent' && it.rk <= 1 && !/^(덧붙인 말|Later message):/.test(it.hit || '') && words.every(function (w) { var n = it.said.t.toLowerCase().indexOf(w); return n >= 0 && n < 60; })) sn.hidden = true; if (it.hit) sn.appendChild(document.createTextNode(K('시킨 글: ', 'Request: '))); srchMark(sn, snip, words); row.appendChild(sn);
       res.appendChild(row);
       var cid = it.comp && it.comp.sessionId;
       // 방·대기 일은 그 자리에서 펼친다 — 전엔 누르면 아래 목록으로 내려가 버려 찾은 일에 말을 더하기 어려웠다
@@ -7158,7 +7235,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function searchBox(p) {
     var box = el('div', 'srch');
-    var inp = draftArea('search:' + p.key, K('일 찾기 — 진행 중·대기·끝난 일 (시킨 글·이름·보고 글)', 'Find work — in progress, queued, done (request, name, report)'), 'input');
+    var inp = draftArea('search:' + p.key, K('일 찾기 — 내가 처음 시킨 말 그대로 (이름·보고 글도)', 'Find work — by what you first wrote (title, report too)'), 'input');
     inp.setAttribute('enterkeyhint', 'search'); inp.setAttribute('aria-label', K('일 찾기', 'Find work'));
     var res = el('div', 'srch-res');
     inp.addEventListener('input', function () { fillSearch(res, p.key); });
@@ -7329,7 +7406,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var box = el('section', 'card'); box.style.marginTop = '8px';
     // 찾기 칸
     var sb = el('div', 'srch');
-    var inp = draftArea('donesearch', K('완료 목록에서 찾기 — 시킨 글·방 이름·방 번호·보고 글', 'Search the done list — request, name, session id, report'), 'input');
+    var inp = draftArea('donesearch', K('내가 처음 시킨 말로 찾기 — 그대로 붙여 넣어도 돼요 (이름·방 번호·보고 글도)', 'Find by what you first wrote — paste it as is (title, session id, report too)'), 'input');
     inp.setAttribute('enterkeyhint', 'search'); inp.setAttribute('aria-label', K('완료 목록에서 찾기', 'Search the done list'));
     inp.addEventListener('input', function () { doneMax = DONE_PAGE; refreshDone(); });
     inp.addEventListener('keydown', function (ev) {
@@ -7396,13 +7473,14 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       box.appendChild(drow);
     }
     var words = H.words;
-    hits.slice(0, doneMax).forEach(function (c) {
+    hits.slice(0, doneMax).forEach(function (c, ix) {
       var sid = c.sessionId, isOpen = !!doneOpen[sid];
       if (isOpen) c = doneItemFull(c, refreshDone);   // 펼친 것은 전문(보고 전체·파일)
       var it = el('div'); it.style.cssText = 'padding:6px 6px;border-bottom:1px solid var(--line);';
       var row = el('button', 'srch-hit'); row.type = 'button'; row.setAttribute('aria-expanded', String(isOpen));
       row.title = isOpen ? K('접기', 'Collapse') : K('누르면 보고 글·확인할 곳·그 방 대화를 봅니다', 'Click for the report, links and the conversation');
-      var nm = el('span', 'rname'); nm.appendChild(document.createTextNode((isOpen ? '▾ ' : '▸ ') + '✓ ' + (pn[c.project] || c.project || '') + ' · ')); srchMark(nm, c.name || '', words); row.appendChild(nm);
+      if (words.length && c.rk > 1 && !(hits[ix - 1] && hits[ix - 1].rk > 1)) box.appendChild(el('div', 'srch-grp', srv && srv.nSaid ? K('아래는 이름·보고 글에서만 맞은 것', 'Below: matched only in the title or report') : K('시킨 말에는 없고, 이름·보고 글에서 맞은 것', 'Not in any original request — matched in the title or report')));
+      row.appendChild(saidHead(c.said, c.name, words, (isOpen ? '▾ ' : '▸ ') + '✓ ' + (pn[c.project] || c.project || '') + ' · '));
       { var dfc2 = fmChips(doneFm(c), { at: 'done' }); if (dfc2) row.appendChild(dfc2); }
       row.appendChild(el('span', 'rmeta', (c.addedBy ? addedByText(c.addedBy) + ' · ' : '') + K('확인 ', 'Confirmed ') + fmt(Date.parse(c.confirmedAt)) + (c.startedAt ? K(' · 시작 ', ' · started ') + fmt(c.startedAt) : '') + (c.id ? K(' · 방 ', ' · session ') + c.id : '')));
       if (c.reviewed) row.appendChild(el('span', 'rmeta', '👀 ' + K('봤어요 ', 'Seen ') + fmt(Date.parse(c.reviewed.at)) + ' (' + (c.reviewed.by || '') + ') → ' + K('완료 ', 'done ') + fmt(Date.parse(c.confirmedAt))));
@@ -8057,6 +8135,170 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (progLive(g)) { var xb = el('button', 'lnk del', K('✕ 끝내기', '✕ End plan')); xb.addEventListener('click', function () { progEnd(g.pid, xb); }); acts.appendChild(xb); }
     if (acts.childNodes.length) card.appendChild(acts);
     return card;
+  }
+  // ══ ✉ 문의 — 만든 곳에 보내기 · Server 탭 «들어온 문의» (FEEDBACK_PLAN.md) ══
+  //   떠 있는 아이콘·메뉴 단추를 더하지 않는다 — «쓰는 법» 맨 위와 화면 맨 아래 한 줄 → 창 하나(폰은 화면 전체)
+  //   받은 글·파일 이름은 늘 글자(textContent)로만 그린다
+  var FB_ST = { open: [K('보냄 · 답 기다림', 'Sent · waiting'), 'dev'], answered: [K('답 옴', 'Replied'), 'done'], closed: [K('닫힘', 'Closed'), ''], failed: [K('못 보냄', 'Not sent'), 'decide'], sending: [K('보내는 중', 'Sending'), ''], gone: [K('받는 곳에서 지워짐', 'Removed on the support side'), ''] };
+  var FB_IN = { open: [K('답 기다림', 'Needs reply'), 'decide'], answered: [K('답함', 'Replied'), 'done'], closed: [K('닫음', 'Closed'), ''] };
+  var fbIn = { ver: null, items: null, busy: false }, fbWin = null;
+  function fbGet(u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.json(); }); }
+  function fbTag(m, st) { var x = m[st] || [st, '']; return el('span', 'inq-v ' + x[1], x[0]); }
+  function fbWindow(title) {
+    if (fbWin) fbWin.close();
+    var from = document.activeElement, bg = el('div', 'modal-bg fb-bg'), m = el('div', 'modal fb'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', title);
+    var h = el('div', 'fb-head'); h.appendChild(el('h3', null, title));
+    var x = el('button', 'panel-x', K('✕ 닫기', '✕ Close')); x.type = 'button'; h.appendChild(x); m.appendChild(h);
+    var body = el('div', 'fb-body'); m.appendChild(body); bg.appendChild(m);
+    var w = { body: body, el: m, close: function () { document.removeEventListener('keydown', key); bg.remove(); if (fbWin === w) fbWin = null; if (from && from.isConnected) from.focus({ preventScroll: true }); lastSig = ''; load(); } };
+    function key(e) {
+      if (e.key === 'Escape') return w.close();
+      if (e.key !== 'Tab') return;   // 창 밖으로 초점이 나가지 않게
+      var f = [].filter.call(m.querySelectorAll('button,input,textarea,select,a[href]'), function (n) { return !n.disabled && n.offsetParent; }); if (!f.length) return;
+      if (e.shiftKey && (document.activeElement === f[0] || !m.contains(document.activeElement))) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (document.activeElement === f[f.length - 1] || !m.contains(document.activeElement))) { e.preventDefault(); f[0].focus(); }
+    }
+    x.addEventListener('click', w.close); bg.addEventListener('mousedown', function (e) { if (e.target === bg && !m.querySelector('textarea')) w.close(); });   // 쓰는 칸이 있으면 바깥을 눌러도 안 닫힘
+    document.addEventListener('keydown', key); document.body.appendChild(bg); fbWin = w; iconize(h); x.focus({ preventScroll: true }); return w;
+  }
+  function fbMsgs(list, mine, fileUrl) {
+    var box = el('div', 'fb-msgs');
+    list.forEach(function (m) {
+      var me = mine ? m.from === 'user' : m.from === 'support', b = el('div', 'fb-msg' + (me ? ' me' : ''));
+      b.appendChild(el('div', 'fb-meta', (m.from === 'support' ? (mine ? K('만든 곳의 답', 'Support') : K('내 답', 'My reply')) : mine ? K('나', 'Me') : K('보낸 사람', 'Sender')) + ' · ' + tzTime(Date.parse(m.at)) + (m.state === 'failed' ? K(' · 못 보냄', ' · not sent') : m.state === 'sending' ? K(' · 보내는 중', ' · sending') : '')));
+      b.appendChild(el('div', 'fb-text', m.text));
+      (m.files || []).forEach(function (f) {
+        var u = fileUrl && fileUrl(f), sz = ' (' + attSize(f.size) + ')';
+        if (!u) { b.appendChild(el('div', 'fb-file', '📎 ' + f.name + sz + (f.dropped ? K(' — 보내지 못하고 지워짐', ' — not sent, removed') : ''))); return; }
+        if (f.image) { var im = document.createElement('img'); im.className = 'fb-img'; im.alt = f.name; im.loading = 'lazy'; im.src = u + '&view=1'; b.appendChild(im); }
+        var a = document.createElement('a'); a.className = 'fb-file'; a.href = u; a.setAttribute('download', ''); a.textContent = K('내려받기 — ', 'Download — ') + f.name + sz; b.appendChild(a);
+      });
+      if (m.err) b.appendChild(el('div', 'inq-warn', m.err));
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function fbDraft(v) { try { if (v === undefined) return JSON.parse(sessionStorage.getItem('board.fbDraft') || '{}'); if (v) sessionStorage.setItem('board.fbDraft', JSON.stringify(v)); else sessionStorage.removeItem('board.fbDraft'); } catch (_) {} return {}; }
+  function fbField(label, node) { var l = el('label', 'fb-f'); l.appendChild(el('span', null, label)); l.appendChild(node); return l; }
+  /** 문의 보내기 창 — tab: 'new' | 'mine' */
+  function fbOpen(tab) {
+    var w = fbWindow(K('만든 곳에 문의·의견 보내기', 'Contact the makers')), tabs = el('div', 'fb-tabs'), pane = el('div', 'fb-pane'), info = { items: [], name: '', alias: '' };
+    tabs.setAttribute('role', 'tablist');
+    var tb = {}; [['new', K('새 문의', 'New')], ['mine', K('내 문의', 'My inquiries')]].forEach(function (t) { var b = el('button', 'ptab', t[1]); b.type = 'button'; b.setAttribute('role', 'tab'); b.addEventListener('click', function () { show(t[0]); }); tb[t[0]] = b; tabs.appendChild(b); });
+    w.body.appendChild(tabs); w.body.appendChild(pane);
+    function count() { tb.mine.textContent = K('내 문의', 'My inquiries') + (info.items.length ? ' ' + info.items.length : ''); }
+    function show(k) { tab = k; Object.keys(tb).forEach(function (x) { tb[x].setAttribute('aria-selected', x === k ? 'true' : 'false'); }); pane.innerHTML = ''; (k === 'new' ? form : list)(); }
+    function form(t) {   // t = 이어 쓰기 할 문의(없으면 새 문의)
+      var d = t ? {} : fbDraft(), f = el('div', 'fb-form'), key = t ? 'fb:' + t.tid : 'fb:new', sj, nm, al;
+      if (!t) { sj = document.createElement('input'); sj.type = 'text'; sj.maxLength = 120; sj.value = d.subject || ''; f.appendChild(fbField(K('제목', 'Subject'), sj)); }
+      var ta = document.createElement('textarea'); ta.rows = t ? 3 : 7; ta.maxLength = 8000; ta.value = d.text || ''; ta.placeholder = t ? K('이어서 쓰기', 'Add a message') : K('어떤 화면에서 무엇이 안 되는지, 또는 바라는 점을 적어 주세요', 'What went wrong and on which screen, or what you would like');
+      f.appendChild(t ? ta : fbField(K('내용', 'Message'), ta));
+      f.appendChild(attBox(key, function () { return '@fb'; }, ta, f));
+      if (!t) {
+        var row = el('div', 'fb-two'); nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 40; nm.value = info.name; al = document.createElement('input'); al.type = 'text'; al.maxLength = 40; al.value = info.alias; al.placeholder = K('비워도 돼요', 'Optional');
+        row.appendChild(fbField(K('보내는 이름', 'Your name'), nm)); row.appendChild(fbField(K('서버 별칭', 'Server nickname'), al)); f.appendChild(row);
+        [sj, ta].forEach(function (n) { n.addEventListener('input', function () { fbDraft({ subject: sj.value, text: ta.value }); }); });
+        f.appendChild(el('small', 'fb-note', K('보내는 것은 글·파일·보내는 이름·서버 별칭·상황판 판 번호·언어뿐이에요. 비밀번호나 열쇠는 적지 마세요. 답은 바로가 아니라 보통 며칠 안에 «내 문의» 로 와요.', 'Only your message, files, name, server nickname, board version and language are sent. Do not include passwords or keys. Replies arrive under «My inquiries», usually within a few days.')));
+      }
+      var go = el('button', 'btn primary', t ? K('이어서 보내기', 'Send') : K('보내기', 'Send')); go.type = 'button';
+      go.addEventListener('click', function () {
+        if (attBusy(key)) { toast(K('파일을 올리는 중이에요 — 끝나면 눌러 주세요', 'Files are still uploading')); return; }
+        if (sj && !sj.value.trim()) { toast(K('제목을 적어 주세요', 'Enter a subject')); sj.focus(); return; }
+        if (!ta.value.trim()) { toast(K('글을 적어 주세요', 'Write a message')); ta.focus(); return; }
+        go.disabled = true; go.textContent = K('보내는 중…', 'Sending…');
+        post('/api/feedback/send', { tid: t ? t.tid : undefined, subject: sj ? sj.value : undefined, text: ta.value, name: nm ? nm.value : undefined, alias: al ? al.value : undefined, files: attIds(key) }).then(function (j) {
+          toast(j.message || '', 8000);
+          if (!j.ok) { go.disabled = false; go.textContent = K('보내기', 'Send'); return; }
+          attClear(key); if (!t) fbDraft(null); if (fbWin === w) mine().then(function () { thread(j.tid); });
+        }, function () { go.disabled = false; go.textContent = K('보내기', 'Send'); toast(K('연결이 안 돼요 — 글은 그대로 있어요', 'No connection — your text is kept')); });
+      });
+      f.appendChild(go); pane.appendChild(f);
+    }
+    function mine() { return fbGet('/api/feedback/mine').then(function (j) { if (j.ok) { info = j; count(); } }, function () {}); }
+    function list() {
+      pane.innerHTML = '';
+      if (!info.items.length) pane.appendChild(el('div', 'sched-note', K('보낸 문의가 없어요. 이 목록은 로그인한 나에게만 보여요.', 'No inquiries yet. Only you can see this list.')));
+      info.items.forEach(function (t) {
+        var b = el('button', 'fb-row'); b.type = 'button'; b.appendChild(el('span', 'fb-sub', t.subject)); b.appendChild(fbTag(FB_ST, t.unread ? 'answered' : t.status));
+        b.appendChild(el('span', 'fb-meta', '' + tzTime(Date.parse(t.lastAt)) + (t.unread ? K(' · 새 답 ', ' · new replies ') + t.unread : ''))); b.addEventListener('click', function () { thread(t.tid); }); pane.appendChild(b);
+      });
+    }
+    function thread(tid) {
+      tab = 'thread'; Object.keys(tb).forEach(function (x) { tb[x].setAttribute('aria-selected', x === 'mine' ? 'true' : 'false'); });
+      fbGet('/api/feedback/thread?tid=' + encodeURIComponent(tid)).then(function (j) {
+        if (fbWin !== w || tab !== 'thread') return;
+        pane.innerHTML = ''; if (!j.ok) { show('mine'); return; }
+        var t = j.thread, hd = el('div', 'fb-th'), back = el('button', 'svc-link', K('← 내 문의', '← My inquiries')); back.type = 'button'; back.addEventListener('click', function () { show('mine'); });
+        hd.appendChild(back); hd.appendChild(el('b', 'fb-sub', t.subject)); hd.appendChild(fbTag(FB_ST, t.msgs.some(function (m) { return m.state === 'failed'; }) ? 'failed' : t.status)); pane.appendChild(hd);
+        pane.appendChild(fbMsgs(t.msgs, true));
+        var bar = el('div', 'fb-act');
+        if (t.msgs.some(function (m) { return m.state === 'failed'; })) { var re = el('button', 'btn primary', K('다시 보내기', 'Send again')); re.type = 'button'; re.addEventListener('click', function () { act('/api/feedback/retry', { tid: tid }, re).then(function () { mine().then(function () { thread(tid); }); }); }); bar.appendChild(re); }
+        var del = el('button', 'btn danger', K('이 문의 지우기', 'Delete this inquiry')); del.type = 'button';
+        del.addEventListener('click', function () { if (window.confirm(K('이 문의를 지울까요? 받는 쪽의 글과 파일도 함께 지워져요.', 'Delete this inquiry? The message and files are also removed on the support side.'))) act('/api/feedback/delete', { tid: tid }, del).then(function (x) { if (x && x.ok) mine().then(function () { show('mine'); }); }); });
+        if (t.status !== 'gone') form(t);
+        bar.appendChild(del); pane.appendChild(bar);
+        if (t.msgs.some(function (m) { return m.from === 'support'; })) post('/api/feedback/seen', { tid: tid }).catch(function () {});
+      });
+    }
+    pane.appendChild(el('div', 'sched-note', K('불러오는 중…', 'Loading…')));
+    mine().then(function () { if (fbWin !== w) return; show(tab || 'new'); post('/api/feedback/refresh', {}).then(function (j) { if (j.ok && fbWin === w) { info.items = j.items; count(); if (tab === 'mine') list(); } }, function () {}); });
+  }
+  // ── 받는 쪽 — Server 카드 «들어온 문의» (만든 곳의 주인만)
+  function fbInLoad(ver) {
+    if (fbIn.busy || fbIn.ver === ver) return; fbIn.busy = true;
+    fbGet('/api/feedback/inbox').then(function (j) { fbIn.busy = false; fbIn.ver = ver; fbIn.fail = !j.ok; if (j.ok) { fbIn.items = j.items; fbIn.inbox = j.inbox; fbIn.blocked = j.blocked; } lastSig = ''; renderAgain(); }, function () { fbIn.busy = false; });
+  }
+  function fbInboxBox(q) {
+    var isOpen = schedOpen('fbin'), box = el('div', 'sched inq' + (isOpen ? ' open' : '')); box.setAttribute('data-v', vsig([q, fbIn.ver, fbIn.fail])); box.id = 'fb-inbox';
+    if (isOpen) fbInLoad(q.ver);
+    var head = el('button', 'nt-head'); head.type = 'button'; head.setAttribute('aria-expanded', isOpen ? 'true' : 'false'); head.appendChild(el('span', 'nt-plus', '✉')); head.appendChild(el('span', 'nt-title', K('들어온 문의', 'Inquiries')));
+    var s = el('span', 'sched-sum'); if (q.waiting) s.appendChild(el('span', 'inq-owner', K('답 기다림 ' + q.waiting, q.waiting + ' need a reply'))); s.appendChild(document.createTextNode((q.waiting ? ' · ' : '') + K('모두 ' + q.total + '건', q.total + ' total') + (q.on ? '' : K(' · 다른 서버 받기 꺼짐', ' · other servers: off')))); head.appendChild(s);
+    head.appendChild(el('span', 'nt-fold', isOpen ? K('접기', 'Collapse') : K('펼치기', 'Expand')));
+    head.addEventListener('click', function () { try { localStorage.setItem('board.schedOpen.fbin', isOpen ? '0' : '1'); } catch (_) {} lastSig = ''; renderAgain(); });
+    box.appendChild(head); var body = el('div', 'sched-body');
+    if (fbIn.fail) body.appendChild(el('div', 'sched-note', K('이 화면에서는 문의 내용을 볼 수 없어요(주인 로그인에서만)', 'Inquiry contents are shown only to the signed-in owner')));
+    else if (!fbIn.items) body.appendChild(el('div', 'sched-note', K('불러오는 중…', 'Loading…')));
+    else if (!fbIn.items.length) body.appendChild(el('div', 'sched-note', K('아직 들어온 문의가 없어요. 다른 서버 상황판이나 우리 팀원이 «만든 곳에 문의 보내기» 로 보내면 여기에 한 줄씩 쌓여요.', 'No inquiries yet. Messages sent from other boards or by your team appear here.')));
+    (fbIn.items || []).forEach(function (t) {
+      var b = el('button', 'fb-row'); b.type = 'button'; b.appendChild(el('span', 'fb-sub', t.subject)); b.appendChild(fbTag(FB_IN, t.status));
+      b.appendChild(el('span', 'fb-meta', [t.i === 'self' ? K('우리 팀', 'Our team') : t.alias || t.i.slice(0, 8), t.name, '' + tzTime(Date.parse(t.lastAt)), t.files ? K('파일 ' + t.files, t.files + ' file(s)') : ''].filter(Boolean).join(' · '))); b.addEventListener('click', function () { fbInOpen(t.i, t.t); }); body.appendChild(b);
+    });
+    (fbIn.blocked || []).forEach(function (x) { var r = el('div', 'fb-meta', K('막은 서버: ', 'Blocked: ') + x.alias + ' '), u = el('button', 'svc-link', K('풀기', 'Unblock')); u.type = 'button'; u.addEventListener('click', function () { act('/api/feedback/inbox/block', { i: x.i, on: false }, u); }); r.appendChild(u); body.appendChild(r); });
+    if (fbIn.inbox) {
+      var st = el('div', 'fb-set'); st.appendChild(el('span', null, fbIn.inbox.on ? K('다른 서버에서 받는 중 — ', 'Receiving from other servers — ') + fbIn.inbox.host : K('다른 서버에서 받기: 꺼짐', 'Receiving from other servers: off')));
+      var sb = el('button', 'svc-link', fbIn.inbox.on ? K('끄기', 'Turn off') : K('켜기', 'Turn on')); sb.type = 'button';
+      sb.addEventListener('click', function () { var on = !fbIn.inbox.on, h = fbIn.inbox.host; if (on) { h = window.prompt(K('문의를 받을 도메인(DNS·nginx 연결을 마친 것) — 켜면 인터넷에서 문의를 받아요', 'Receiving domain (DNS and nginx ready). Turning this on accepts inquiries from the internet'), h || ''); if (!h) return; } act('/api/feedback/inbox/settings', { host: h, on: on }, sb); });
+      st.appendChild(sb); body.appendChild(st);
+    }
+    box.appendChild(body); return box;
+  }
+  function fbInOpen(i, t) {
+    var w = fbWindow(K('들어온 문의', 'Inquiry')), qs = 'i=' + encodeURIComponent(i) + '&t=' + encodeURIComponent(t);
+    function paint() {
+      fbGet('/api/feedback/inbox/thread?' + qs).then(function (j) {
+        if (fbWin !== w) return; w.body.innerHTML = ''; if (!j.ok) { w.body.appendChild(el('div', 'sched-note', K('보낸 사람이 지웠거나 볼 수 없는 문의예요', 'Deleted by the sender or not available'))); return; }
+        var o = j.thread, hd = el('div', 'fb-th'); hd.appendChild(el('b', 'fb-sub', o.subject)); hd.appendChild(fbTag(FB_IN, o.status)); w.body.appendChild(hd);
+        w.body.appendChild(el('div', 'fb-meta', [i === 'self' ? K('우리 팀', 'Our team') : o.alias, o.name, K('판 ', 'v') + (o.ver || '-'), o.lang].filter(Boolean).join(' · ')));
+        w.body.appendChild(fbMsgs(o.msgs, false, o.filesGone ? null : function (f) { return '/api/feedback/inbox/file?' + qs + '&f=' + f.fid; }));
+        var last = o.msgs.filter(function (m) { return m.from === 'support'; }).pop(); if (last) w.body.appendChild(el('div', 'fb-meta', o.seenByUser >= last.seq ? K('상대가 답을 읽었어요', 'The sender has read your reply') : K('상대가 아직 답을 읽지 않았어요', 'Not read yet')));
+        var ta = document.createElement('textarea'); ta.rows = 4; ta.maxLength = 8000; ta.setAttribute('aria-label', K('답 쓰기', 'Reply')); ta.placeholder = K('답 쓰기 — 보낸 사람 상황판 «내 문의» 에 보여요', 'Reply — shown under «My inquiries» on the sender\'s board'); w.body.appendChild(ta);
+        var bar = el('div', 'fb-act');
+        function bt(cls, txt, fn) { var b = el('button', 'btn ' + cls, txt); b.type = 'button'; b.addEventListener('click', function () { fn(b); }); bar.appendChild(b); }
+        function send(close, b) { if (!ta.value.trim()) { toast(K('답을 적어 주세요', 'Write a reply')); ta.focus(); return; } act('/api/feedback/inbox/reply', { i: i, t: t, text: ta.value, close: close }, b).then(function (x) { if (x && x.ok) paint(); }); }
+        bt('primary', K('답 보내기', 'Send reply'), function (b) { send(false, b); }); bt('', K('답 보내고 닫기', 'Reply and close'), function (b) { send(true, b); });
+        bt('', o.status === 'closed' ? K('다시 열기', 'Reopen') : K('닫기만', 'Close only'), function (b) { act('/api/feedback/inbox/status', { i: i, t: t, closed: o.status !== 'closed' }, b).then(function (x) { if (x && x.ok) paint(); }); });
+        bt('', K('일로 만들기', 'Make a task'), function (b) { act('/api/feedback/inbox/to-room', { i: i, t: t }, b); });
+        if (i !== 'self') bt('danger', K('이 서버 막기', 'Block this server'), function (b) { if (window.confirm(K('이 서버가 보내는 문의를 더 받지 않을까요? (나중에 풀 수 있어요)', 'Stop receiving inquiries from this server? (You can undo this)'))) act('/api/feedback/inbox/block', { i: i, on: true }, b); });
+        w.body.appendChild(bar); if (o.task) w.body.appendChild(el('div', 'fb-meta', K('일로 만듦 ', 'Task created ') + tzTime(Date.parse(o.task.at))));
+      });
+    }
+    w.body.appendChild(el('div', 'sched-note', K('불러오는 중…', 'Loading…'))); paint();
+  }
+  /** 들어가는 곳 — «쓰는 법» 맨 위 · 화면 맨 아래 한 줄 (보낼 수 있는 사람에게만) */
+  function fbEntry(on) {
+    [['fb-help', document.querySelector('#help .panel-h'), 'afterend', K('막히거나 바라는 점이 있으면 ', 'Stuck, or have a suggestion? ')], ['fb-foot', document.getElementById('support'), 'beforebegin', K('불편한 점·바라는 점이 있으면 ', 'Feedback or a problem? ')]].forEach(function (x) {
+      var d = document.getElementById(x[0]); if (d) { d.hidden = !on; return; } if (!on || !x[1]) return;
+      d = el('div', x[0] === 'fb-foot' ? 'support' : 'fb-line', x[3]); d.id = x[0]; var b = el('button', 'fb-link', K('✉ 만든 곳에 문의 보내기', '✉ Contact the makers')); b.type = 'button'; b.addEventListener('click', function () { fbOpen('new'); }); d.appendChild(b); iconize(d); x[1].insertAdjacentElement(x[2], d);
+    });
   }
   // 🔍 점검 — 정리 정찰·코드 보안·서버 보안 · 서버 카드에만 · 주인만 (AUDIT_PLAN.md · Fable 설계 PASS-with-changes)
   var audOpen = {};   // 펼쳐 둔 것 — 'past' · 점검 번호 · 점검 번호:ok
@@ -8800,6 +9042,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     var nbSum = EN ? ' — in progress ' + going.length + ' · to answer ' + nAll + (nMine ? ' · for you to do ' + nMine : '') + ' · waiting ' + nLater + ' · done ' + nDone
                    : ' — 진행 중 ' + going.length + ' · 답할 것 ' + nAll + (nMine ? ' · 직접 할 일 ' + nMine : '') + ' · 조건 대기 ' + nLater + ' · 완료 ' + nDone;
     void nbSum;   // 전체 묶음 줄은 없앰 — 칸마다 제목 줄에 개수가 있다
+    fbEntry(!!data.feedback);
+    if (data.feedback && data.feedback.unread) { var fbn = el('button', 'nb-btn', K('✉ 보낸 문의에 답이 왔어요 — 보기', '✉ Your inquiry has a reply — view')); fbn.type = 'button'; fbn.addEventListener('click', function () { fbOpen('mine'); }); nb.appendChild(fbn); }   // 읽으면 사라짐
     patchInto(nbLive, nb);
     var statLive = document.getElementById('statline');
     var stat = statLive.cloneNode(false);
@@ -9271,6 +9515,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         // 정기 점검은 카드 머리 버튼 바로 아래, 그 아래 «새 일 시키기»
         if (p.schedSteps && p.schedSteps.length) card.appendChild(schedBox(p, (data.schedules || []).filter(function (s) { return s.project === p.key; })));
         if (p.key === 'server' && OWN_NOW) card.appendChild(auditBox(data.audits || []));   // 🔍 점검 — 서버 카드에만 · 주인만
+        if (p.key === 'server' && data.feedbackInbox) card.appendChild(fbInboxBox(data.feedbackInbox));   // ✉ 다른 서버 상황판에서 온 문의 — 만든 곳의 주인만
         var inqQ = (data.inquiries || []).filter(function (x) { return x.project === p.key; })[0];
         if (p.inquiries || (inqQ && (inqQ.items.length || inqQ.failAt))) card.appendChild(inquiryBox(p, inqQ || null));
         { var pPlans = (data.programs || []).filter(function (g) { return g.project === p.key; });

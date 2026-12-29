@@ -308,3 +308,25 @@ test('작은 일 묶기 — 넣은 사람이 다른 일은 한 방에 안 묶음
   assert.deepEqual(board.withBatch(st, P, st.queue[0], () => true).batch.map((x) => x.qid), ['a', 'c']);
   assert.equal(board.withBatch(st, P, st.queue[1], () => true).batch, undefined);
 });
+
+test('묶음 대기 — 번호 명령이 들어가면 그 앞에 기다리던 것은 저절로 빠지고(되돌리기 됨), 그 뒤 것은 남음', async () => {
+  const at = (m) => new Date(Date.now() - m * 6e4).toISOString(), w = (n, m) => ({ name: n, items: [n], at: at(m) });
+  const P = { key: 'demo', bundle: true }, st = { queue: [], asks: {}, roomMeta: {}, askLines: { 'demo|b': { state: 'done', seq: 406, at: at(5), madeAt: at(20), rooms: [] } }, bundles: { demo: { seen: {}, waits: { a1: w('쪽 번호', 60), a2: w('세부 정리', 30), a3: w('늦게 커밋', 10) } } } };
+  const R = (id, t, m) => ({ id, sessionId: id, kind: 'background', project: 'demo', lastReport: t, lastReportAt: Date.now() - m * 6e4 });
+  board.bundleTick(st, [], () => P, Date.now());
+  assert.deepEqual(Object.keys(st.bundles.demo.waits), ['a3']); assert.equal(st.bundles.demo.went.length, 2); assert.equal(st.bundles.demo.went[0].seq, 406);
+  board.bundleTick(st, [R('a3', '⏸ 답 필요', 3)], () => P, Date.now()); assert.ok(st.bundles.demo.waits.a3, '끝났다는 보고가 아니면 그대로');
+  board.bundleTick(st, [R('a3', '✅ 완료\n묶음이 서버에 반영됐습니다', 1)], () => P, Date.now());
+  assert.deepEqual(st.bundles.demo.waits, {}); const v = board.bundleView(P, st); assert.equal(v.items.length, 0); assert.equal(v.went.length, 3);
+  st.bundles.demo.waits.a1 = Object.assign(w('쪽 번호', 60), { kept: true }); board.bundleTick(st, [], () => P, Date.now()); assert.ok(st.bundles.demo.waits.a1, '«아직이에요» 로 되돌린 것은 다시 안 뺌');
+});
+
+test('끝남 카드 — 이미 완료 처리한 다른 방 일의 확인 주소는 뺌', () => {
+  wipe(); edit((s) => { s.completed = { zz: { id: 'zz000001', sessionId: 'zz', name: '쪽 번호', project: 'demo', confirmedAt: new Date().toISOString(), report: '✅ 완료\n## 확인할 곳\n- https://dev.example.com/req — 아래 쪽 번호가 10개까지 나오는지' } }; });
+  const a = { project: 'demo', room: 'zz000002' };
+  board.doneWatchFill(a, { sessionId: 'none', cwd: '/none', lastReport: '✅ 완료\n## 확인할 곳\n- https://dev.example.com/req — 줄을 펼쳐 상태·메모가 모였는지\n- https://dev.example.com/req?p=2 — 다른 화면\n' });
+  assert.equal(a.links.length, 2);
+  const b = { project: 'demo', room: 'zz000002' };
+  board.doneWatchFill(b, { sessionId: 'none', cwd: '/none', lastReport: '✅ 완료\n## 확인할 곳\n- https://dev.example.com/a — 줄 펼치기\n- https://dev.example.com/req — 쪽 번호가 숫자 10개까지 나오는지 확인\n' });
+  assert.deepEqual(b.links.map((l) => l.url), ['https://dev.example.com/a']);
+});

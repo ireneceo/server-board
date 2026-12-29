@@ -17,5 +17,7 @@ board/secrets/
 install-info.json
 setup-plan.md
 board/downloads/
+board/feedback/
+board/feedback-inbox/
 board/fbtriage/
 kit/tools/browse/node_modules/

@@ -39,6 +39,7 @@ function holdReason(marks, report, opt) {
   if (/^[⏸🕓❌]/u.test(first)) return 'not-done';
   if (marks && marks.diff) return 'diff';
   if (marks && marks.left) return 'left';
+  if (o.apply) return o.apply;   // 반영이 안 끝남 — apply.js (D31)
   if (needsNext(marks, report) && !o.nextOk) return 'no-next';
   if (o.split) return o.split;
   if (o.imp === 'high') return 'high';
@@ -48,6 +49,9 @@ const HOLD_TEXT = {
   'not-done': ['끝난 보고가 아님(⏸·🕓·❌)', 'not a finished report (⏸/🕓/❌)'],
   diff: ['맡긴 것과 다르게 한 부분 있음', 'done differently from the request'],
   left: ['남은 일 있음', 'something left undone'],
+  human: ['사람 할 일 남음 — 반영할 명령·단계가 있음', 'a step for a person is left — something to apply'],
+  proposal: ['제안만 하고 아직 안 고침', 'only proposed — not changed yet'],
+  when: ['반영을 누가 언제 하는지 안 적음', 'does not say who applies it and when'],
   'no-next': ['다음 단계 방이 아직 없음', 'next stage not started yet'],
   split: ['여러 일을 한 보고 — 일마다 나눠지지 않음', 'several tasks in one report — not split per task'],
   part: ['함께 맡은 일 중 안 끝난 것 있음', 'some of the tasks in this batch are not finished'],

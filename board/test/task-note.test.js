@@ -25,9 +25,10 @@ for (const lang of ['ko', 'en']) test('상황판 안내 글을 모두 빼고 요
   const st = board.loadState(); st.verifySplit = { demo: { on: true } }; board.saveState(st);
   const by = { by: { name: '민수', role: 'designer', job: 'designer', title: '팀장' }, approvedBy: '__OWNER__', sourceText: 'x' };
   const verify = (await board.verifyStartNote(proj, { task: 'x', title: 'x' })).note;
+  const lane = await board.laneNote(proj), bundle = board.bundleNote(Object.assign({ bundle: true }, proj), {});
   const ck = (c) => board.checkHead({ task: 'x', check: Object.assign({ evidence: '커밋 [abc] «다른 일»' }, c) });
   const notes = {
-    verify, by: board.byNote(by), direct: board.directHeader({ direct: { paths: ['src/a'] } }, proj), lock: board.lockHeader(proj, {}), lockOk: board.lockHeader(proj, by),
+    lane, bundle, laneBundle: bundle + lane + verify, verify, by: board.byNote(by), direct: board.directHeader({ direct: { paths: ['src/a'] } }, proj), lock: board.lockHeader(proj, {}), lockOk: board.lockHeader(proj, by),
     chain: board.chainNote({ chain: { n: 2, of: 3, from: 'abcdef12' }, task: 'x' }), chainLast: board.chainNote({ chain: { n: 2, of: 2 }, task: 'x' }),
     need: ck({ verdict: 'needed' }), redo: ck({ verdict: 'done', redo: true }), go: ck({ verdict: 'done', decided: 'go' }), unsure: ck({ verdict: 'done' }), repeat: ck({ verdict: 'needed', repeat: 2 }),
   };

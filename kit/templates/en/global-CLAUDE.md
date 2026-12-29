@@ -44,6 +44,7 @@
   - Do not delete the test data such a line shows — name it with `[check]`; `[check]` data older than 7 days is removed by the project's own cleanup. Never create it on real customer data.
 - Never call unfinished work done. Write "not verified" for anything you didn't check.
 - Talk to {{OWNER}} in {{LANG}}, with code terms in plain words.
+- **«Change this» means change it and get it applied** — do not stop at explaining or showing a picture (unless only a mock-up was asked for). If a person must run something on the server, prepare the command, post it to `/api/asks` with `"act":true` and `"terminal"`, and report ⏸. A ✅ report carries one line: `[Apply] done — where` / `[Apply] none — why` / `[Apply] later — who · when · bundle number or card title`. The board does not accept «done» when the command is only in the text or nobody is named.
 
 ## Permission denied
 - If a permission is denied, don't get the same result another way. Record it, continue with other unblocked work, and list it under "{{OWNER}} to do" in the report.

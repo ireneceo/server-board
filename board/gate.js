@@ -212,4 +212,4 @@ function nginxSnippet(port) {
 }
 
 function init(h) { H = h; try { key(); testToken(); } catch (_) {} }   // 켜질 때 열쇠·시험 표식 파일을 만들어 둔다(솔루션 시험이 읽음)
-module.exports = { init, handle, decide, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };
+module.exports = { init, isNginx, handle, decide, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };
