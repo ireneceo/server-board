@@ -9005,6 +9005,10 @@ function askLinesTick(rooms) {
     const r = rooms.find((x) => x.id === rec.room);
     if (!r) { rec.state = 'closed'; ch = true; } else if (r.turnOpen || r.lastReportAt > Date.parse(rec.at)) { rec.state = 'pending'; ch = true; }
   }
+  for (const rec of Object.values(st.askLines || {})) if ((rec.state === 'open' || rec.state === 'closed') && !(st.asks || {})[rec.aid]) {
+    const r = rooms.find((x) => x.id === rec.room);
+    if (r && !r.turnOpen && !queued(r) && r.lastReportAt > Date.parse(rec.at) && ASK.saysIn(r.lastReport, rec.seq)) { rec.state = 'pending'; ch = true; }
+  }
   for (const [k, rec] of Object.entries(st.askLines || {})) {
     if (rec.state !== 'pending') continue;
     const at = Date.parse(rec.at), r = rooms.find((x) => x.id === rec.room), sp = k.indexOf('|'), pk = k.slice(0, sp), line = k.slice(sp + 1);

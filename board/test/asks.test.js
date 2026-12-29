@@ -330,3 +330,14 @@ test('끝남 카드 — 이미 완료 처리한 다른 방 일의 확인 주소�
   board.doneWatchFill(b, { sessionId: 'none', cwd: '/none', lastReport: '✅ 완료\n## 확인할 곳\n- https://dev.example.com/a — 줄 펼치기\n- https://dev.example.com/req — 쪽 번호가 숫자 10개까지 나오는지 확인\n' });
   assert.deepEqual(b.links.map((l) => l.url), ['https://dev.example.com/a']);
 });
+
+test('서버 창에서 바로 넣어 답이 안 온 번호 — 방이 «406번 반영됐다» 고 ✅ 하면 들어간 것으로 세고 묶음 대기도 비움', async () => {
+  for (const [t, want] of [['✅ 완료 — 406 묶음이 시험 서버에 반영됐습니다(12-29 20:58).', true], ['✅ #406 is in', true], ['✅ 406 묶음을 만들었습니다', false], ['✅ 406번은 아직 반영됐는지 모릅니다', false], ['✅ 1406 반영됐습니다', false], ['⏸ 406 반영됐습니다', false], ['✅ 406번은 이미 들어갔습니다 — 넣지 않았습니다', false], ['✅ 406번이 반영되면 확인합니다', false], ['✅ 405 는 반영됐습니다. 406 은 다음에 넣습니다', false], ['✅ 406 묶음 만들었습니다. 405 반영됐습니다', false], ['✅ 406 묶음을 만들었고 405 는 반영됐습니다', false], ['✅ 파일 406개에 적용됐습니다', false], ['✅ server.js:406 고침이 반영됐습니다', false], ['✅ 406 반영됐는지 확인 필요', false], ['✅ 406 반영됐나요?', false], ['✅ 406 은 민수 님이 넣으면 반영 완료', false], ['✅ 406 묶음 적용 완료 예정', false], ['✅ 406 will be applied', false], ['✅ 완료\n- 묶음 406번이 서버에 들어갔습니다. 다음은 407', true]]) assert.equal(A.saysIn(t, 406), want, t);
+  setProj({ bundle: true }); wipe(); rooms([['bf000406', '세부 정리']]);
+  const ago = (m) => new Date(Date.now() - m * 6e4).toISOString();
+  say('bf000406', [['u', 'x', 0], ['a', '✅ 완료 — 406 묶음이 시험 서버에 반영됐습니다', 1]]);
+  edit((s) => { s.askLines = { 'demo|b': { seq: 406, room: 'bf000406', rooms: ['bf000406'], rejected: {}, state: 'open', aid: 'gone', at: ago(6e3), madeAt: ago(6e3) } };
+    s.bundles = { demo: { seen: {}, waits: { r1: { name: '문서', items: ['a'], at: ago(7e3) }, r2: { name: '쪽 번호', items: ['b'], at: ago(7e3) } } } }; });
+  await build(); await build(); const st = board.loadState();
+  assert.equal(st.askLines['demo|b'].state, 'done'); assert.deepEqual(st.bundles.demo.waits, {}); assert.equal(st.bundles.demo.went.length, 2);
+});

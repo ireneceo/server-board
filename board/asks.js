@@ -158,6 +158,15 @@ function lineRefuse(rec, o) {
 const REJECT_DEF = /넣지\s*않았|반영(하지|되지)\s*않았|얹을\s*수\s*없|이미\s*(들어|반영|적용)(갔|됐|되었|되어|했)|already\s+(applied|deployed|installed)|\b(rejected|refused|not applied|out of date)\b/i;
 function rejected(text, re) { if (re) { try { if (new RegExp(re, 'i').test(String(text || ''))) return true; } catch (_) { /* 잘못 적은 정규식 — 기본만 */ } } return REJECT_DEF.test(String(text || '')); }
 
+/** 보고가 «406번이 들어갔다» 고 말하나 — 같은 줄에 그 번호와 «반영됐·들어갔·적용됐» · 아직/안 됨·앞으로 할 일은 아님 */
+function saysIn(report, seq) {
+  if (!/^\s*✅/u.test(String(report || '')) || !Number.isFinite(seq)) return false;
+  const n = new RegExp('(?:^|[^\\d.:])' + seq + '(?!\\d|[.:]\\d|\\s*(?:개|줄|건|곳|명|files?\\b|lines?\\b))([^\\n]{0,40})'), yes = /(?:반영|적용)(?:됐|되었|돼\s*있|이?\s*끝났|\s*완료)|들어갔|들어가\s*있|\b(?:is|was|now) (?:in|applied|live)\b/i;
+  const no = /아직|않|못|전입니다|뒤에|나면|으면|예정|확인\s*필요|는지|[?？]|\bnot\b|n['’]t\b|\b(?:once|after|when|if|until|will|to be)\b/i;
+  // 번호와 «반영됐» 이 같은 문장에, 번호 뒤 40자 안에 · 그 사이에 다른 번호가 없어야
+  return String(report).split('\n').some((l) => l.slice(0, 1000).split(/[.!。;·](?=\s|$)|(?<=[?？])/).some((t) => { const m = t.match(n), y = m && m[1].match(yes); return !!y && !/\d{3,}/.test(m[1].slice(0, y.index)) && !no.test(t) && !rejected(t); }));
+}
+
 // ── 4. 묶음 만들기는 한 곳 ──
 /** 보고의 «[묶음 대기] 무엇» 줄 */
 function bundleWaits(report) {
@@ -203,4 +212,4 @@ function sameTopic(a, b, stop) {
   return hit.length >= 2 && hit.length >= 0.5 * Math.min(x.size, y.size) ? hit : null;
 }
 
-module.exports = { ui, normOptions, optionLines, boldQs, key, askIds, answeredBy, guessLine, lineOf, lineAsks, foldLines, lineRefuse, rejected, bundleWaits, batchParts, sameTopic };
+module.exports = { ui, normOptions, optionLines, boldQs, key, askIds, answeredBy, guessLine, lineOf, lineAsks, foldLines, lineRefuse, rejected, saysIn, bundleWaits, batchParts, sameTopic };

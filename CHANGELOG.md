@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-29
+
+- **«Waiting for bundle» also clears when the command was run directly on the server** — if nobody answered the card but the session reports that the numbered bundle is applied, the board now counts it as in.
+
 ## [0.7.2] - 2026-12-29
 
 - **«Done» means applied** — a session that only explains a change, shows a picture, or leaves the server command in its report text is no longer accepted as done. It is asked once to finish the job; if the command is still only in the text, the board posts it as a to-do card. Reports now carry one line saying where it was applied, or who applies it and when.
