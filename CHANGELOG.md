@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.6.103] - 2026-12-29
+
+- **Small tasks no longer vanish next to a batch verification** — with `batch` set to 2–5 in `projects.json`, small tasks waiting behind «🧪 batch verification» could be opened in the same session. That session's text is replaced with the verification checklist when it starts, so those tasks were marked as started but nobody ever did them. Batch verification now always opens on its own; ordinary small tasks are still grouped as before. If you use batch verification together with `batch`, look through tasks that were started along with an earlier verification and queue again any that were not done.
+
 ## [0.6.102] - 2026-12-28
 
 - **Several sessions at once in one project** — until now each project ran one editing session at a time, whatever the tasks were. Set «In parallel» on the project card (2–4) and tasks that change different files run together. Before each task the pre-check estimates which files it will change; a task that touches the same file waits. The board also attaches a guard to every session so it cannot edit, commit, stash or reset files another working session has not committed yet, and builds still run one at a time. Deploys, verification and DB schema work always run alone, and no extra session opens when memory or CPU is short — the line above the queue says why. Default is still one at a time; needs python3 and git.

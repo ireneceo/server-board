@@ -173,6 +173,17 @@ test('끄기 — 끈 순간까지는 계속 막고, 그 뒤 커밋은 안 셈 ·
   await tick([r]); assert.equal(V(), undefined, '다 비면 기록을 지움'); assert.equal(await board.verifyCtx(proj), undefined);
 });
 
+test('묶음 검증은 혼자 연다 — 뒤의 작은 일이 딸려 들어가 사라지지 않음 · 보통 일끼리는 그대로 묶음', () => {
+  reset(); commit('src/wb.js'); const s = board.loadState();
+  board.verifyQueue(s, proj, 'hand');
+  s.queue.push({ qid: 'w1', project: 'demo', title: '버튼 글자', task: '버튼 글자 고쳐 줘' }, { qid: 'w2', project: 'demo', title: '간격', task: '간격 줄여 줘' });
+  const pj = Object.assign({ batch: 3 }, proj), all = () => true, vq = s.queue.find((q) => /^verify:/.test(q.ref || ''));
+  assert.ok(vq); assert.equal(board.withBatch(s, pj, vq, all).batch, undefined, '검증이 맨 앞이어도 혼자');
+  const two = board.withBatch(s, pj, s.queue.find((q) => q.qid === 'w1'), all);
+  assert.deepEqual(two.batch.map((b) => b.qid), ['w1', 'w2'], '보통 일 묶음에 검증이 안 끼고 둘은 묶임');
+  reset();
+});
+
 test('방 시작 글 — 켜졌을 때 보통 일만 · 점검·배포·AI 테스트·묶음·명령·답 이어서는 뺌', async () => {
   reset(); const ok = await board.verifyStartNote(proj, { task: '고쳐 줘', title: '고치기' });
   assert.match(ok.note, /빌드 1번/); assert.match(ok.note, /\[검증함\]/); assert.equal(ok.head, git('rev-parse', 'HEAD'));
