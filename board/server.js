@@ -6118,7 +6118,7 @@ async function buildBoard0(gen) {
   applyTodoWait(rooms, st);
   { const s2 = browseSettle(rooms); if (s2) { st.browseJobs = s2.browseJobs; st.reviewed = s2.reviewed; st.queue = s2.queue; st.browseNudge = s2.browseNudge; } }
   { const s3 = browseFixTick(rooms, projects); if (s3) { st.browseJobs = s3.browseJobs; st.queue = s3.queue; } }
-  { const s5 = askLinesTick(rooms); if (s5) { st.roomMeta = s5.roomMeta; st.askLines = s5.askLines; st.asks = s5.asks; st.queue = s5.queue; st.bundles = s5.bundles; } }   // 명령 줄 · 묶음 보고 · 묶음 대기 (D28)
+  { const s5 = askLinesTick(rooms); if (s5) { st.roomMeta = s5.roomMeta; st.askLines = s5.askLines; st.asks = s5.asks; st.queue = s5.queue; st.bundles = s5.bundles; st.pairs = s5.pairs; } }   // 명령 줄 · 묶음 보고 · 묶음 대기 (D28)
   { const s4 = finishTick(rooms); if (s4) { st.roomMeta = s4.roomMeta; st.chainDone = s4.chainDone; st.queue = s4.queue; } }
   for (const r of rooms) {
     if (r.kind !== 'background' || !r.id || !r.sessionId || r.turnOpen) continue;
@@ -6266,6 +6266,8 @@ async function buildBoard0(gen) {
       inquiries: !!p.inquiries || undefined,   // 들어온 문의 칸을 보일지(문의 읽는 곳이 있는 솔루션)
       deploy: p.prodLabel ? deployState(st, rooms, p.key, now) : null,
       deployCancel: p.prodLabel ? deployCancelable(st, p.key) || undefined : undefined,   // «배포 그만두기» 단추
+      batchTeam: todoTeamOn() && Number(p.batch) > 1 ? Math.min(5, Number(p.batch)) : undefined,   // 팀이 쓰는 서버에서 작은 일 묶기가 켜져 있음을 보임
+      lineSay: lineSayView(p, st),   // 번호 명령 — 새 것 하나만 / 따로
       bundle: bundleView(p, st),   // 📦 묶음을 기다리는 일
       parallel: laneView(p, rooms, st, now),   // 👥 같이 돌기 — 방식·지금 도는 방 크기·서버 여유
       queueHold: (limit ? [limitHoldText(limit)] : []).concat(bookHold(st, rooms, p.key, now) ? [K('🚀 눌러 둔 «배포» 먼저 — 배포가 끝날 때까지 다른 새 일은 시작하지 않아요(급하면 «우선 실행»)', '🚀 The booked deploy goes first — other new work waits until it is done (use «Run first» if urgent)')] : []).concat(st.paused[p.key] && st.paused[p.key].gate && !st.paused.all ? [gateHoldText(st.paused[p.key], st.queue.some((q) => q.qid === st.paused[p.key].gateQid), (st.paused[p.key].gate === 'deploy' || (st.paused[p.key].steps || []).includes('deploy')) && deployBusyElsewhere(st, rooms, p.key, now) ? deployElsewhereName(st, rooms, p.key, now) || K('다른 솔루션', 'another project') : null)] : st.manual ? [K('수동 모드 — 대기 일·자동 이어하기는 멈춰 있어요. «새 일 시키기» 로 시킨 일과 «지금 바로» 고른 일만 해요. 맨 위 «▶ 자동으로 돌아가기» 를 누르면 순서대로', 'Manual mode — queued tasks and auto-resume are paused. Only tasks you start with «New task» or «Run now» run. Press «▶ Back to automatic» at the top to continue in order')] : isPaused(st, p.key) ? [K('⏸ 작업 일시정지 중 — 새 일·자동 이어하기를 시작하지 않아요(배포·개발완료·«우선 실행» 은 예외). «▶ 작업 다시 시작» 을 누르면 순서대로', '⏸ Work paused — no new tasks or auto-resume (deploy, dev-done and «Run now» still work). Press «▶ Restart work» to continue in order')] : [])
@@ -8791,6 +8793,25 @@ function roomMarksView(st, r) {
 
 const lineKey = (project, line) => project + '|' + line;
 const lineAlias = (st, project) => ((st.askLines || {})[lineKey(project, 'bundle')] || {}).shape;   // 줄 이름을 «bundle» 로 적은 카드와 같은 명령 모양이면 같은 줄
+function lineSaid(st, proj, shape) {
+  if (!proj) return undefined;
+  if (proj.bundle !== undefined) return !!proj.bundle;
+  const s = (st.lineSay || {})[lineKey(proj.key, shape)]; return s ? s.yes : undefined;
+}
+/** 주인이 정함 — yes: 이 모양은 새 번호가 앞 번호를 대신함(열린 카드에도 바로) · no: 따로 */
+function lineSay(st, proj, shape, yes, by) {
+  st.lineSay = st.lineSay || {}; st.lineSay[lineKey(proj.key, shape)] = { yes, at: new Date().toISOString(), by };
+  const mine = Object.values(st.asks).filter((a) => a.project === proj.key && a.kind !== 'todo' && (ASK.guessLine(a.terminal) || {}).line === shape);
+  if (yes) {
+    for (const a of mine.filter((x) => !x.line).sort((x, y) => ASK.guessLine(x.terminal).seq - ASK.guessLine(y.terminal).seq)) { const ln = ASK.lineOf(a, true, lineAlias(st, proj.key)); Object.assign(a, { line: ln.line, seq: ln.seq, lineBy: 'say' }); lineNote(st, a); }
+  } else { for (const a of mine) if (a.lineBy === 'say') { delete a.line; delete a.seq; delete a.lineBy; } if (st.askLines) delete st.askLines[lineKey(proj.key, shape)]; }
+}
+/** 솔루션 카드 «번호 명령» 줄 — 정한 것이 있을 때만 */
+function lineSayView(p, st) {
+  if (p.bundle !== undefined) return undefined;
+  const l = Object.entries(st.lineSay || {}).filter(([k]) => k.startsWith(p.key + '|')).map(([k, s]) => ({ shape: k.slice(p.key.length + 1), yes: s.yes }));
+  return l.length ? l : undefined;
+}
 const LINE_WAIT_MS = 6 * 3600e3;
 function lineRec(st, project, line) {
   const r = (st.askLines || {})[lineKey(project, line)]; if (!r) return null;
@@ -8828,11 +8849,16 @@ function repUi(r) {
 }
 /** 옛 판 카드 접기 — 카드(와 «번호가 커지면 앞 것 포함» 으로 정한 솔루션의 ⏸ 보고)를 줄마다 새 판 하나로. 저장하지 않고 매번 셈 */
 function askFold(projects, rooms, st, out) {
-  const bun = Object.fromEntries(projects.map((p) => [p.key, !!p.bundle]));
-  for (const a of out) if (a.kind !== 'todo' && a.kind !== 'seen') { const ln = ASK.lineOf(a, bun[a.project], lineAlias(st, a.project)); if (ln) a.ln = ln; }
+  const P = Object.fromEntries(projects.map((p) => [p.key, p])), said = (k, shape) => lineSaid(st, P[k], shape), open = [];
+  const see = (k, shape, seq, who, card) => { if (P[k] && P[k].bundle === undefined) open.push({ project: k, shape, seq, who, card, open: said(k, shape) === undefined && !(card.ln && card.ln.sure) }); };
+  for (const a of out) if (a.kind !== 'todo' && a.kind !== 'seen') {
+    const ln = ASK.lineOf(a, (shape) => said(a.project, shape), lineAlias(st, a.project)); if (ln) a.ln = ln;
+    const g = a.aid && ASK.guessLine(a.terminal); if (g) see(a.project, g.line, g.seq, a.room || a.aid, a);
+  }
   const has = new Set(out.map((a) => a.room).filter(Boolean));
-  const reps = rooms.filter((r) => bun[r.project] && !has.has(r.id) && repWaits(r))
-    .map((r) => ({ rep: r, project: r.project, room: r.id, roomName: r.name, aid: null, title: r.name, createdAt: r.lastReportAt ? new Date(r.lastReportAt).toISOString() : '', ln: repLine(st, r) })).filter((x) => x.ln);
+  const reps = rooms.filter((r) => P[r.project] && !has.has(r.id) && repWaits(r))
+    .map((r) => ({ rep: r, project: r.project, room: r.id, roomName: r.name, aid: null, title: r.name, createdAt: r.lastReportAt ? new Date(r.lastReportAt).toISOString() : '', ln: repLine(st, r) })).filter((x) => { if (!x.ln) return false; const y = said(x.project, x.ln.shape); if (!y) see(x.project, x.ln.shape, x.ln.seq, x.room, { rep: x.rep }); return !!y; });
+  for (const q of ASK.lineAsks(open)) (q.card.rep || q.card).lineAsk = { shape: q.shape, seqs: q.seqs };
   const { keep, folded } = ASK.foldLines(out.filter((a) => a.ln).concat(reps), st.askLines);
   const kept = new Set(keep);
   for (let i = out.length - 1; i >= 0; i--) if (out[i].ln && !kept.has(out[i])) out.splice(i, 1);
@@ -8851,8 +8877,8 @@ function askLinesTick(rooms) {
   const tell = (r, text, title) => queueRoomMessage(st, r, proj(r.project), T(text), { title });
   // 보고로만 올린 명령도 줄로 셈 — 그 방에 답이 가면 pending, ✅ 면 옛 방을 깨움(카드와 같은 길)
   for (const r of rooms || []) {
-    if (!repWaits(r) || !r.lastReportAt || done[r.sessionId] || !(proj(r.project) || {}).bundle || Object.values(st.asks).some((a) => a.room === r.id && a.line)) continue;
-    const ln = repLine(st, r); if (!ln || ln.line === 'bundle') continue;
+    if (!repWaits(r) || !r.lastReportAt || done[r.sessionId] || Object.values(st.asks).some((a) => a.room === r.id && a.line)) continue;
+    const ln = repLine(st, r); if (!ln || !lineSaid(st, proj(r.project), ln.shape)) continue;
     const k = lineKey(r.project, ln.line), x = (st.askLines || {})[k], at = new Date(r.lastReportAt).toISOString();
     if (x && (x.state === 'pending' || x.seq > ln.seq && x.state !== 'closed' || x.seq === ln.seq && x.room === r.id && x.at === at && x.state !== 'closed')) continue;
     if (x && x.state === 'closed' && x.room === r.id && x.at === at) continue;
@@ -8871,7 +8897,7 @@ function askLinesTick(rooms) {
     if (!(fresh && ok(r))) { rec.state = 'closed'; writeLog({ action: 'ask-line-closed', project: pk, line, seq: rec.seq, room: rec.room }); continue; }   // 안 됨·모름 — 옛 카드가 다시 보임
     rec.state = 'done'; rec.at = iso;
     const old = rooms.filter((x) => x.id !== rec.room && x.sessionId && !done[x.sessionId] && x.status && x.status.superseded === undefined && Object.values(st.asks).some((a) => a.room === x.id && a.project === pk && a.line === line && a.seq < rec.seq));
-    const reps = (proj(pk) || {}).bundle ? rooms.filter((x) => x.project === pk && x.id !== rec.room && x.sessionId && !done[x.sessionId] && !x.turnOpen && !old.includes(x) && repWaits(x) && ((g) => g && g.line === line && g.seq < rec.seq)(repLine(st, x))) : [];
+    const reps = proj(pk) ? rooms.filter((x) => x.project === pk && x.id !== rec.room && x.sessionId && !done[x.sessionId] && !x.turnOpen && !old.includes(x) && repWaits(x) && ((g) => g && g.line === line && g.seq < rec.seq && lineSaid(st, proj(pk), g.shape))(repLine(st, x))) : [];
     for (const a of Object.values(st.asks)) if (a.project === pk && a.line === line && a.seq < rec.seq) delete st.asks[a.aid];
     for (const x of old.concat(reps)) if (!queued(x)) tell(x, K('[상황판 — 새 판이 들어감] 이 방이 올린 명령보다 새 것인 ' + rec.seq + '번이 서버에 들어갔어(방 ' + rec.room + ' 이 확인함). 네 일이 그 안에 들어 있는지 서버·저장소를 읽기로 확인하고, 들어 있으면 카드 없이 ✅ 로 마무리해. 빠져 있으면 무엇이 빠졌는지만 보고해 — 옛 번호를 다시 올리지 마.', '[Board — a newer version is in] #' + rec.seq + ', newer than the command this session posted, is now on the server (confirmed by session ' + rec.room + '). Check read-only whether your work is included; if so finish with ✅ and no card. If not, report only what is missing — do not post the old number again.'), K('새 판 확인: ', 'Check newer version: '));
     writeLog({ action: 'ask-line-done', project: pk, line, seq: rec.seq, room: rec.room, woke: old.concat(reps).map((x) => x.id) });
@@ -8893,7 +8919,7 @@ function askLinesTick(rooms) {
 }
 // 📦 묶음 만들기는 한 곳 — projects.json «bundle» 이 있거나, 같은 줄 명령을 서로 다른 방 2곳이 올린 적이 있는 솔루션만
 //   방은 커밋까지 하고 보고에 «[묶음 대기] 무엇» → 여기 쌓임 → 주인이 카드의 «만들기»(bundle.auto 면 저절로) → 혼자 도는 방 하나가 하나로 만듦
-const bundleOn = (proj, st) => proj.bundle !== false && (!!proj.bundle || Object.entries((st && st.askLines) || {}).some(([k, r]) => k.startsWith(proj.key + '|') && (r.rooms || []).length > 1));
+const bundleOn = (proj, st) => proj.bundle !== false && (!!proj.bundle || Object.entries((st && st.askLines) || {}).some(([k, r]) => k.startsWith(proj.key + '|') && (r.rooms || []).length > 1) || Object.entries((st && st.lineSay) || {}).some(([k, s]) => s.yes && k.startsWith(proj.key + '|')));
 const bundleOpen = (st, key) => Object.entries(st.askLines || {}).find(([k, r]) => { if (!k.startsWith(key + '|')) return false; const s = lineRec(st, key, k.slice(key.length + 1)).state; return s === 'open' || s === 'pending'; }) || null;
 const bundleRoom = (st, id) => ((roomMeta(st, id) || {}).tasks || []).some((t) => /^bdl/.test(t.qid || ''));
 function bundleTick(st, rooms, projOf, now) {
@@ -10294,6 +10320,15 @@ async function handleAction(req, res, url, who) {
     if (x.ok) { saveState(st); cache.at = 0; setTimeout(queueTick, 300); }
     return send(res, x.ok ? 200 : 409, { ok: x.ok, message: x.message });
   }
+  // 번호 명령 — 새 번호가 앞 번호를 대신하나 { project, shape, yes } · 주인만(permit 기본 거절)
+  if (url === '/api/line-say') {
+    const proj = loadProjects().find((p) => p.key === body.project), shape = String(body.shape || '');
+    if (!proj || !shape || shape.length > 200 || typeof body.yes !== 'boolean') return send(res, 400, { ok: false, message: K('솔루션·명령·답이 필요합니다', 'project, shape and yes are required') });
+    if (proj.bundle !== undefined) return send(res, 409, { ok: false, message: K('이 솔루션은 projects.json 의 bundle 값으로 정해져 있어요', 'This project is set by «bundle» in projects.json') });
+    const st = loadState(); lineSay(st, proj, shape, body.yes, actorOf(who) || who.role); saveState(st); cache.at = 0;
+    writeLog({ action: 'ask-line-owner', project: proj.key, shape, yes: body.yes, by: actorOf(who) || who.role });
+    return send(res, 200, { ok: true, message: body.yes ? K('이제 새 번호 하나만 보여요. 새로 시작하는 방은 커밋까지만 하고, 묶음은 솔루션 카드 «📦 묶음 대기» 에서 하나로 만들어요', 'Only the newest number is shown now. New sessions stop at the commit; build one bundle from «📦 Waiting for bundle» on the project card') : K('번호마다 따로 보여요 — 솔루션 카드 «번호 명령» 에서 바꿀 수 있어요', 'Each number is shown separately — change it under «Numbered commands» on the project card') });
+  }
   const mpair = url.match(/^\/api\/asks\/(ask[0-9a-z]+)\/pair$/);
   if (mpair) {
     const st = loadState(), q = st.asks[mpair[1]];
@@ -11410,14 +11445,15 @@ async function handleAction(req, res, url, who) {
     const tasks = (room && (roomMeta(st, room) || {}).tasks) || [];
     const tk = tasks.length === 1 ? tasks[0] : tasks.find((t) => t.qid === body.qid) || (body.task ? tasks.find((t) => nearTitle(t.title, body.task)) : null) || null;
     // 서버 창 명령의 줄 — 같은 줄의 새 번호가 옛 번호를 대신함. 옛 번호·거절된 번호는 받지 않음
-    const ln = ASK.lineOf({ line: body.line ? String(body.line).trim().slice(0, 60) : null, seq: body.seq, terminal: Array.isArray(body.terminal) ? body.terminal : body.terminal ? [body.terminal] : [] }, !!proj.bundle, lineAlias(peekState(), proj.key));
+    const ln = ASK.lineOf({ line: body.line ? String(body.line).trim().slice(0, 60) : null, seq: body.seq, terminal: Array.isArray(body.terminal) ? body.terminal : body.terminal ? [body.terminal] : [] }, (shape) => lineSaid(st, proj, shape), lineAlias(st, proj.key));
+    const bySay = !!(ln && ln.sure && ln.guess && proj.bundle === undefined);   // 주인이 카드 단추로 정한 모양
     if (ln && ln.sure) {
       const no = ASK.lineRefuse(lineRec(st, proj.key, ln.line), { seq: ln.seq, room, retryWhy: body.retryWhy });
       if (no) {
         writeLog({ action: 'ask-line-refused', project: proj.key, room, line: ln.line, seq: ln.seq, why: no.code, by: no.seq });
         return send(res, 409, { ok: false, code: 'LINE', message: no.code === 'rejected' ? (no.n > 1 ? K(ln.seq + '번은 서버가 두 번 거절했어요 — 같은 번호를 다시 올리지 마세요. 서버의 현재 판을 읽기로 확인하고, 필요하면 새 번호로 만들어 올리세요.', 'The server rejected #' + ln.seq + ' twice — do not post it again. Read the current version on the server and make a new number if needed.')
           : K(ln.seq + '번은 서버가 거절했어요 — 먼저 서버의 현재 판을 읽기로 확인하세요. 거절 까닭을 고쳐 같은 번호로 다시 할 수 있으면 "retryWhy":"무엇을 고쳤나" 를 넣어 한 번만 올릴 수 있어요.', 'The server rejected #' + ln.seq + ' — first read the current version on the server. If you fixed the cause, post it once more with "retryWhy":"what you fixed".'))
-          : K(no.seq + '번이 더 새 것이라 ' + ln.seq + '번은 올리지 않았어요' + (no.code === 'done' ? '(이미 들어감)' : '') + ' — 내 일이 ' + no.seq + '번에 들어 있는지 읽기로 확인하고, 들어 있으면 카드 없이 끝내세요.', '#' + no.seq + ' is newer, so #' + ln.seq + ' was not posted' + (no.code === 'done' ? ' (already in)' : '') + ' — check that your work is in #' + no.seq + ' and finish without a card.') });
+          : K(no.seq + '번이 더 새 것이라 ' + ln.seq + '번은 올리지 않았어요' + (no.code === 'done' ? '(이미 들어감)' : '') + ' — 내 일이 ' + no.seq + '번에 들어 있는지 읽기로 확인하고, 들어 있으면 카드 없이 끝내세요.', '#' + no.seq + ' is newer, so #' + ln.seq + ' was not posted' + (no.code === 'done' ? ' (already in)' : '') + ' — check that your work is in #' + no.seq + ' and finish without a card.') + (bySay ? K(' (주인이 «새 번호가 앞 번호를 대신함» 으로 정한 명령이에요. 번호끼리 서로 다른 것이라면 주인에게 솔루션 카드 «번호 명령» 에서 바꿔 달라고 하세요.)', ' (The owner set «a newer number replaces older ones» for this command. If the numbers are unrelated, ask the owner to change «Numbered commands» on the project card.)') : '') });
       }
     }
     // 같은 방·같은 일로 다시 올리면 바꿔 쓴다. 다른 방 질문은 제목이 비슷해도 지우지 않는다 — 병렬 두 방의 질문이 섞이던 원인
@@ -11427,7 +11463,7 @@ async function handleAction(req, res, url, who) {
     }
     const aid = 'ask' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
     st.asks[aid] = { aid, project: proj.key, room, sessionId, roomName, title, question,
-      options: ASK.normOptions(body.options), qid: tk ? tk.qid : undefined, task: tk ? tk.title : undefined, line: ln && ln.sure ? ln.line : undefined, seq: ln && ln.sure ? ln.seq : undefined,
+      options: ASK.normOptions(body.options), qid: tk ? tk.qid : undefined, task: tk ? tk.title : undefined, line: ln && ln.sure ? ln.line : undefined, seq: ln && ln.sure ? ln.seq : undefined, lineBy: bySay ? 'say' : undefined,
       recommend: body.recommend ? String(body.recommend).slice(0, 600) : null, createdAt: new Date().toISOString(),
       //
       terminal: (Array.isArray(body.terminal) ? body.terminal : body.terminal ? [body.terminal] : []).map((c) => String(c).trim().slice(0, 1500)).filter(Boolean).slice(0, 4),
@@ -13997,7 +14033,8 @@ const BATCH_SHAPE_EN = '- Report one block per task (required — the board show
 function withBatch(st, proj, next, ready) {
   const max = Math.max(1, Math.min(5, Number(proj.batch) || 1));
   if (!plainItem(next)) { const h = checkHead(next); return h && !next.resumeSessionId ? { ...next, task: h + next.task } : next; }
-  const items = [next].concat(max > 1 ? st.queue.filter((q) => q.qid !== next.qid && plainItem(q) && ready(q)).slice(0, max - 1) : []);
+  const asker = (q) => (q.by && q.by.user) || '';
+  const items = [next].concat(max > 1 ? st.queue.filter((q) => q.qid !== next.qid && plainItem(q) && asker(q) === asker(next) && ready(q)).slice(0, max - 1) : []);
   if (items.length === 1) { const n = planNote(proj, next), h = checkHead(next); return n || h ? { ...next, task: h + next.task + n } : next; }
   const head = EN ? [
     '[Board — batch of ' + items.length + ' small, separate tasks]',

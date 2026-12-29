@@ -107,10 +107,26 @@ function guessLine(cmds) {
   return null;
 }
 /** 이 카드의 줄 — sure: 접어도 되는 줄(방이 직접 적었거나 솔루션이 «번호가 커지면 앞 것을 포함» 이라고 정함) */
-function lineOf(a, bundle, alias) {
+function lineOf(a, bundle, alias) {   // bundle: true/false 또는 (명령 모양) → 접을까(주인이 모양마다 정한 것)
   if (a.line && Number.isFinite(Number(a.seq)) && a.seq !== null && a.seq !== '') return { line: String(a.line), seq: Number(a.seq), sure: true };
   const g = guessLine(a.terminal);
-  return g ? { line: bundle && alias === g.line ? 'bundle' : g.line, seq: g.seq, sure: !!bundle } : null;
+  if (!g) return null;
+  const on = !!(typeof bundle === 'function' ? bundle(g.line) : bundle);
+  return { line: on && alias === g.line ? 'bundle' : g.line, seq: g.seq, sure: on, guess: true };
+}
+/**
+ * 번호만 다른 같은 모양 명령이 여러 방에 열려 있는데 아무도 «새 번호가 앞 것을 대신하나» 를 정한 적이 없음 — 가장 새 카드에서 한 번 물음(그 전엔 아무것도 숨기지 않음)
+ *  xs: [{ project, shape, seq, who(방), open(아직 안 정함), card }] → [{ project, shape, seqs, card }]
+ */
+function lineAsks(xs) {
+  const g = {}, out = [];
+  for (const x of xs) (g[x.project + '|' + x.shape] = g[x.project + '|' + x.shape] || []).push(x);
+  for (const l of Object.values(g)) {
+    const seqs = [...new Set(l.map((x) => x.seq))].sort((a, b) => a - b);
+    if (seqs.length < 2 || new Set(l.map((x) => x.who)).size < 2 || !l.some((x) => x.open)) continue;
+    out.push({ project: l[0].project, shape: l[0].shape, seqs, card: l.find((x) => x.seq === seqs[seqs.length - 1]).card });
+  }
+  return out;
 }
 /**
  * 같은 줄의 옛 판을 새 판 아래로 접기 — 카드 목록에서 매번 새로 셈(새 카드가 사라지면 옛 카드가 저절로 다시 보임)
@@ -187,4 +203,4 @@ function sameTopic(a, b, stop) {
   return hit.length >= 2 && hit.length >= 0.5 * Math.min(x.size, y.size) ? hit : null;
 }
 
-module.exports = { ui, normOptions, optionLines, boldQs, key, askIds, answeredBy, guessLine, lineOf, foldLines, lineRefuse, rejected, bundleWaits, batchParts, sameTopic };
+module.exports = { ui, normOptions, optionLines, boldQs, key, askIds, answeredBy, guessLine, lineOf, lineAsks, foldLines, lineRefuse, rejected, bundleWaits, batchParts, sameTopic };

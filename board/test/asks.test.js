@@ -189,6 +189,16 @@ test('되돌리기 어려운 결정의 «하기» 버튼 — 주인만 · 팀원
   assert.equal((await req('/api/rooms/bb000001/reply', { aid, pick: 'yes', text: '결정: 네' }, 'terminal')).code, 200, '주인은 됨');
 });
 
+test('옛 판은 카드, 새 판은 보고로만 — 새 판이 들어가면 옛 방을 한 번 깨움', async () => {
+  setProj({ bundle: true }); wipe(); rooms([['bf000401', '옛'], ['bf000402', '새']]);
+  say('bf000401', [['u', 'x', 0], ['a', '⏸ 답 필요', 1]]); const rep = '⏸ 답 필요\n\n! ' + cmd(402)[0] + '\n\n**했어요 라고 답해 주실래요?**';
+  await req('/api/asks', { room: 'bf000401', title: '401 넣기', question: '**«했어요»?**', act: true, terminal: cmd(401), line: 'bundle', seq: 401 });
+  say('bf000402', [['u', 'x', 0], ['a', rep, 2]]); assert.equal(askOf(await build()).length, 0);
+  say('bf000402', [['u', 'x', 0], ['a', rep, 2], ['u', '했어요', 3], ['a', '✅ 완료 — 402 확인', 4]]); await build(); await build();
+  assert.deepEqual(board.loadState().queue.map((q) => q.resumeSessionId), [sid('bf000401')]); assert.equal(askOf(await build()).length, 0);
+  setProj({});
+});
+
 test('위험 여부는 버튼마다 — 선택지·권고 글에만 있어도 그 버튼은 주인만', () => {
   const u = A.ui({ question: '**어느 안으로 할까요?**', options: ['운영 배포 실행', '내일 다시 보기'] });
   assert.deepEqual(u.buttons.map((b) => !!b.danger), [true, false, false]); assert.equal(u.danger, true);
@@ -248,4 +258,53 @@ test('같은 화면을 다루는 두 방 — 한 번 묻고, 묶으면 뒤 방�
 test('같은 질문을 두 방이 그대로 올린 것만 한 장', () => {
   const q = { project: 'demo', title: '상품 4건 옮기기', question: '창고 상품 네 건을 새 분류로 옮기는 일 사진 이름 가격 재고 확인 끝\n**상품 4건을 옮길까요?**' };
   assert.ok(board.sameAsk({ ...q, room: 'a' }, { ...q, room: 'b' })); assert.ok(!board.sameAsk({ ...q, room: 'a' }, { ...q, room: 'b', question: '**분류 이름을 바꿀까요?**' }));
+});
+
+test('줄을 안 적은 서버 — 가장 새 카드에서 한 번 묻고, «네» 면 그 모양만 접음 · «아니요»·바꾸기 · 주인만', async () => {
+  setProj({}); wipe({ lineSay: {} }); rooms([['bf000401', '기본 탭'], ['bf000402', '내 업무 탭'], ['bf000012', '복원 가'], ['bf000013', '복원 나']]);
+  for (const id of ['bf000401', 'bf000402', 'bf000012', 'bf000013']) say(id, [['u', 'x', 0], ['a', '⏸ 답 필요', 1]]);
+  const put = (n, c, o) => req('/api/asks', Object.assign({ room: 'bf000' + n, title: n + ' 넣기', question: '**«했어요» 라고 답해 주실래요?**', act: true, terminal: c || cmd(+n) }, o));
+  await put('401');
+  assert.ok(askOf(await build()).every((a) => !a.lineAsk), '한 장이면 안 물음');
+  await put('401', cmd(400)); assert.ok(askOf(await build()).every((a) => !a.lineAsk), '같은 방이 번호를 바꿔 다시 올린 것은 안 셈');
+  await put('401'); await put('402');
+  await put('012', ['sudo /usr/local/sbin/restore /b/12.tar']); await put('013', ['sudo /usr/local/sbin/restore /b/13.tar']);
+  let q = askOf(await build()); assert.equal(q.length, 4, '답 전엔 아무것도 안 숨김');
+  const by = (n) => q.find((a) => a.room === 'bf000' + n), L = by('402').lineAsk; assert.deepEqual(L.seqs, [401, 402]); assert.equal(by('401').lineAsk, undefined); assert.ok(by('013').lineAsk);
+  assert.equal((await req('/api/line-say', { project: 'demo', shape: L.shape, yes: true })).code, 403, '방은 못 누름');
+  assert.equal((await req('/api/line-say', { project: 'demo', shape: L.shape, yes: true }, 'terminal')).code, 200);
+  let d = await build(); q = askOf(d);
+  assert.deepEqual(q.map((a) => a.room).sort(), ['bf000012', 'bf000013', 'bf000402'], '그 모양만 접힘'); assert.equal(by('402').lineAsk, undefined); assert.equal(by('402').older[0].seq, 401);
+  assert.equal(d.rooms.find((r) => r.id === 'bf000401').status.superseded.seq, 402);
+  assert.deepEqual(d.projects.find((p) => p.key === 'demo').lineSay, [{ shape: L.shape, yes: true }]);
+  const no = await put('401'); assert.equal(no.code, 409); assert.match(no.j.message, /402번이 더 새 것.*번호 명령/s);
+  assert.notEqual(board.bundleNote({ key: 'demo' }, board.loadState()), '', '새 방은 커밋까지만');
+  const keep = board.loadState().asks[by('402').aid]; edit((st) => { delete st.asks[keep.aid]; });
+  assert.ok(askOf(await build()).some((a) => a.room === 'bf000401'), '402 가 빠지면 401 이 다시'); edit((st) => { st.asks[keep.aid] = keep; });
+  // 바꾸기 — 따로 보기로
+  await req('/api/line-say', { project: 'demo', shape: L.shape, yes: false }, 'terminal'); q = askOf(await build());
+  assert.equal(q.length, 4); assert.equal(by('402').lineAsk, undefined, '«아니요» 뒤 다시 안 물음'); assert.equal((await put('401')).code, 200);
+  // projects.json 에 값이 있으면 안 물음
+  setProj({ bundle: false }); edit((st) => { st.lineSay = {}; }); assert.ok(askOf(await build()).every((a) => !a.lineAsk));
+  assert.equal((await req('/api/line-say', { project: 'demo', shape: L.shape, yes: true }, 'terminal')).code, 409);
+  setProj({});
+});
+
+test('⏸ 보고로만 올린 명령 둘(다른 서버 사진 모양) — 묻고, «네» 면 접고, 새 판이 들어가면 옛 방을 한 번 깨움', async () => {
+  setProj({}); wipe({ lineSay: {} }); rooms([['ca000401', '기본 탭'], ['ca000402', '내 업무 탭']]);
+  const rp = (n) => '⏸ 답 필요\n\n' + n + ' 묶음을 시험 서버에 올려 주세요\n\n' + cmd(n)[0] + '\n\n**명령을 넣고 «했어요» 라고 답해 주실래요?**';
+  for (const [i, n] of [401, 402].entries()) say('ca000' + n, [['u', 'x', 0], ['a', rp(n), 1 + i]]);
+  let d = await build(); const R = (n) => d.rooms.find((r) => r.id === 'ca000' + n);
+  assert.deepEqual(R(402).lineAsk.seqs, [401, 402]); assert.equal(R(401).status.code, 'waiting');
+  await req('/api/line-say', { project: 'demo', shape: R(402).lineAsk.shape, yes: true }, 'terminal');
+  d = await build(); assert.equal(R(401).status.superseded.seq, 402); assert.equal(R(402).older[0].seq, 401); assert.equal(R(402).lineAsk, undefined);
+  say('ca000402', [['u', 'x', 0], ['a', rp(402), 2], ['u', '했어요', 3], ['a', '✅ 완료 — 402 확인', 4]]); await build(); await build();
+  assert.deepEqual(board.loadState().queue.map((q) => q.resumeSessionId), [sid('ca000401')]);
+});
+
+test('작은 일 묶기 — 넣은 사람이 다른 일은 한 방에 안 묶음', () => {
+  const q = (qid, u) => ({ qid, project: 'demo', title: qid, task: '문구 고치기 ' + qid, by: u ? { user: u } : undefined });
+  const st = { queue: [q('a', 'kim'), q('b', 'lee'), q('c', 'kim'), q('d')] }, P = { key: 'demo', dir: cwd, batch: 4 };
+  assert.deepEqual(board.withBatch(st, P, st.queue[0], () => true).batch.map((x) => x.qid), ['a', 'c']);
+  assert.equal(board.withBatch(st, P, st.queue[1], () => true).batch, undefined);
 });

@@ -5705,6 +5705,25 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function olderLine(seq, older) {
     return el('div', 'ask-perm', K('지금 실행할 것은 ' + seq + '번 하나 — ', 'Run only #' + seq + ' — ') + older.map(function (x) { return x.seq; }).join('·') + K('번은 이 판이 대신해요(누르지 않아도 됨)', ' replaced by this one'));
   }
+  // 번호만 다른 명령이 여러 방에 — 새 번호가 앞 번호를 대신하는지 주인에게 한 번 물음(답 전엔 숨기지 않음)
+  function lineAskBox(pk, q) {
+    var top = q.seqs[q.seqs.length - 1], old = q.seqs.slice(0, -1).join('·');
+    var b = el('div', 'ask-perm', K('번호만 다른 명령이 같이 있어요(' + q.seqs.join('·') + '). ', 'Commands that differ only by number (' + q.seqs.join(', ') + '). '));
+    b.appendChild(el('b', '', K(top + '번을 실행하면 ' + old + '번은 실행 안 해도 되나요?', 'If you run #' + top + ', can you skip #' + old + '?')));
+    if (!OWN_NOW) return b;
+    var w = el('div', 'ask-bar'); w.style.padding = '6px 0 0';
+    [[true, K('네 — 새 번호 하나만 보기', 'Yes — show only the newest')], [false, K('아니요 — 둘 다 필요해요', 'No — both are needed')]].forEach(function (x) {
+      var n = el('button', 'btn', x[1]); n.type = 'button'; n.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/line-say', { project: pk, shape: q.shape, yes: x[0] }, n); }); w.appendChild(n);
+    });
+    b.appendChild(w); return b;
+  }
+  function lineSayRow(p, v) {
+    v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
+    p.lineSay.forEach(function (x) {
+      var nm = ((x.shape.match(/([\w.-]+)\s+\S*#/) || [])[1] || x.shape).slice(0, 40), t = el('span', null, nm + ' — ' + (x.yes ? K('새 번호 하나만 보기', 'newest only') : K('번호마다 따로', 'each separately'))); t.title = x.shape; v.appendChild(t);
+      var b = el('button', 'btn', x.yes ? K('따로 보기로 바꾸기', 'Show separately') : K('새 번호 하나만 보기로 바꾸기', 'Show newest only')); b.type = 'button'; b.addEventListener('click', function (ev) { ev.stopPropagation(); act('/api/line-say', { project: p.key, shape: x.shape, yes: !x.yes }, b); }); v.appendChild(b);
+    });
+  }
   function deployCancelBtn(key, name) {
     var b = el('button', 'btn', K('✗ 배포 그만두기', '✗ Cancel deploy')); b.type = 'button';
     b.title = K('눌러 둔 배포를 취소합니다 — 운영은 그대로, 돌던 검증·고치기는 계속', 'Cancels the booked deploy — production stays as is; running verification or fixes continue');
@@ -5760,6 +5779,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var asr = askAssignRow(a); if (asr) it.appendChild(asr);
       if (a.act && a.steps && a.steps.length) { var sl = el('ol', 'ask-q'); a.steps.forEach(function (x) { sl.appendChild(richText('li', '', x)); }); it.appendChild(sl); }
       if (a.older && a.older.length) it.appendChild(olderLine(a.ln.seq, a.older));
+      if (a.lineAsk) it.appendChild(lineAskBox(a.project, a.lineAsk));
       if (!special) { var endBox = askEndBox(a, r); if (endBox) it.appendChild(endBox); }
       if (a.act && r) it.appendChild(el('div', 'ask-src', ae.reply
         ? (EN ? 'Send the result with «Reply» — «' + r.name + '» continues in the same conversation' : '결과를 «답하기» 로 보내면 «' + r.name + '» 방이 같은 대화로 이어서 마무리해요')
@@ -8618,6 +8638,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           // 답하는 길도 방이 올린 질문 카드와 같게 — 답하기(같은 방으로 그대로) · 방 열기
           var k = 'rep:' + r.id, bar = el('div', 'ask-bar'), aR = { title: r.name, project: r.project, live: true }, rl = r.id ? pickList(r.btn) : [];
           if (r.older && r.older.length) it.appendChild(olderLine(r.olderSeq, r.older));
+          if (r.lineAsk) it.appendChild(lineAskBox(r.project, r.lineAsk));
           if (rl.length) it.appendChild(decideBox(r.btn.q, null));
           var barAdd = function (label, cls, fn) { var b = el('button', 'btn ' + cls, label); b.addEventListener('click', function () { fn(b); }); bar.appendChild(b); return b; };
           pickBtns(rl, r.btn, aR, r, k, barAdd);
@@ -9081,6 +9102,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         if (p.verify && (OWN_NOW || p.verify.ready || p.verify.on || p.verify.draining)) verifyRow(p, sumRow(K('검증', 'Verify'), []));
         // 👥 같이 돌기 — 개수가 아니라 서버 여유·일 크기로 (D26 ·
         if (p.bundle) bundleRow(p, sumRow(K('📦 묶음 대기', '📦 Waiting for bundle'), []));   // 묶음은 한 곳에서 (D28)
+        if (OWN_NOW && p.batchTeam) sumRow(K('작은 일 묶기', 'Small tasks'), [K('같은 사람이 넣은 작은 일을 ' + p.batchTeam + '개까지 한 방에 · 보고와 완료는 일마다', 'up to ' + p.batchTeam + ' from the same person in one session · reported and closed one by one')]);
+        if (OWN_NOW && p.lineSay) lineSayRow(p, sumRow(K('번호 명령', 'Numbered commands'), []));
         if (OWN_NOW && p.parallel) laneRow(p, sumRow(K('동시 작업', 'In parallel'), []));
         // AI 테스트 켬/끔은 솔루션 정보 칸에서 — 아래 줄엔 단추·진행만
         if (OWN_NOW && data.browseOn) { var aiV = sumRow(K('AI 테스트', 'AI test'), []); aiV.style.cssText = 'display:flex;flex-wrap:wrap;gap:2px 12px;'; aiV.appendChild(browseAutoTestChk(p.key)); aiV.appendChild(browseAutoDoneChk(true)); }

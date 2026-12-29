@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-29
+
+- When the newer numbered command was posted only in a report and the older one as a card, the older session is now also woken once the newer version is in.
+- **No setting needed for «only the newest command»** — in 0.7.0 older numbered commands stepped aside only if the session stated their number or `"bundle"` was set, so on many servers #401 and #402 still sat side by side. Now, when two sessions have posted commands that differ only by number, the newest card (or ⏸ report) asks the final approver once: «If you run #402, can you skip #401?». «Yes» shows only the newest one for that command from then on (new sessions stop at the commit and you build one bundle from the project card); «No» keeps them separate. Nothing is hidden before you answer, and you can change it under «Numbered commands» on the project card. A `"bundle"` value in `projects.json` still wins.
+- **Small tasks from different people are no longer grouped in one session** (`batch`), so one person's report and answers do not mix with another's. Defaults are unchanged: `batch` is 1 and batch verification is off unless you turn them on; when a team uses the board and `batch` is on, the project card says so.
+
 ## [0.7.0] - 2026-12-29
 
 - **Decisions are buttons** — when a session asks you to choose, the card now shows one button per choice (the recommended one highlighted), always «No — leave as is», and a small «Write another answer». The line «Decide: …» at the bottom says exactly what is being decided. Older cards and ⏸ reports get buttons too, read from «Option 1 / Option A» lines in their text. A session that lists choices only in the text is asked to post them as buttons. For hard-to-undo questions (deploying, deleting, paying) only the final approver sees the «do it» buttons, with a confirmation.
