@@ -26,9 +26,9 @@ const state = (queue, rooms, n) => ({ queue, paused: {}, parked: {}, parallel: {
 const R = (touch, x) => Object.assign({ guard: true, touch, sure: true }, x);
 const pick = async (rooms, st) => { board.setLaneTest({ ok: true }); const r = await board.lanePick({ rooms }, proj, st, now, st.queue); return r ? r.q.qid : null; };
 
-test('방식 — 기본 알아서 · 옛 개수 1 → 하나씩, 2~4 → 알아서 · 화면 값이 먼저', () => {
-  assert.equal(LN.mode(proj, {}), 'auto');
-  for (const [v, m] of [[1, 'one'], [0, 'one'], [2, 'auto'], [4, 'auto'], ['one', 'one'], ['auto', 'auto'], [null, 'auto']]) assert.equal(LN.mode({ ...proj, parallel: v }, {}), m, String(v));
+test('방식 — 기본 하나씩 · 사람이 고른 «알아서» 는 그대로 · 옛 개수 1 → 하나씩, 2~4 → 알아서 · 화면 값이 먼저', () => {
+  assert.equal(LN.mode(proj, {}), 'one'); assert.equal(LN.mode(proj, { parallel: { demo: 'auto' } }), 'auto');
+  for (const [v, m] of [[1, 'one'], [0, 'one'], [2, 'auto'], [4, 'auto'], ['one', 'one'], ['auto', 'auto'], [null, 'one'], [true, 'one'], ['x', 'one']]) assert.equal(LN.mode({ ...proj, parallel: v }, {}), m, String(v));
   assert.equal(LN.mode({ ...proj, parallel: 2 }, { parallel: { demo: 1 } }), 'one');
   assert.equal(LN.mode({ ...proj, parallel: 1 }, { parallel: { demo: 'auto' } }), 'auto');
   assert.equal(board.laneBlock({ rooms: [room('r1')] }, proj, { ...state([], {}, 'one') }, now), 'off');

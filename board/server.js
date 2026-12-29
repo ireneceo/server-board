@@ -13382,7 +13382,7 @@ async function queueTick() {
 // ── 👥 같은 솔루션 방 여러 개 (D25 · ──
 //   개수가 아니라 조건으로 (D26 ·
 //     ① 다른 파일 ② 일 크기(가벼움 1 · 보통 2 · 큼 3)만큼 서버 자리 ③ 지금 메모리·CPU·빌드 ④ 혼자 할 일이 아님
-//   st.parallel[key] = 'auto'(기본) | 'one' · st.laneRooms[방 번호] = { solo, touch, sure, size, guard, at, backAt } · 대기 일 q.laneWaitAt·q.laneSkips = 자리가 모자라 밀린 때·번
+//   st.parallel[key] = 'one'(기본) | 'auto' · st.laneRooms[방 번호] = { solo, touch, sure, size, guard, at, backAt } · 대기 일 q.laneWaitAt·q.laneSkips = 자리가 모자라 밀린 때·번
 //   guard = 그 방에 «남의 미커밋 파일 막기» 훅이 붙어 있음 — 없는 방 옆에는 새 방을 열지 않는다
 const LANE_ROOT = path.join(__dirname, '..');
 const LANE_EVENTS = path.join(__dirname, 'log', 'collab', 'events.jsonl');

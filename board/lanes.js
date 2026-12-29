@@ -7,10 +7,11 @@ const MAX = 4;                     // 한 솔루션 안전 상한 — 실제로 
 const ROOM_MB = 500, SEAT_MB = 600, SEAT_MAX = 12;
 const SKIP_MAX = 3, WAIT_MAX_MS = 30 * 60e3;   // 자리가 모자란 큰 일 — 이만큼 밀리면 새 방을 그만 열고 자리를 비움
 
-/** 이 솔루션이 어떻게 도나 — 'auto'(서버 여유·일 크기대로 · 기본) | 'one'(한 번에 하나씩) · 옛 값(개수): 1 → one, 2~4 → auto */
+/** 이 솔루션이 어떻게 도나 — 'one'(한 번에 하나씩 · 기본) | 'auto'(서버 여유·일 크기대로 — 사람이 고른 곳만) · 옛 값(개수): 1 → one, 2~4 → auto
+ */
 function mode(proj, st) {
   const v = [((st && st.parallel) || {})[proj.key], proj.parallel].find((x) => x === 'one' || x === 'auto' || (x !== null && x !== '' && typeof x !== 'boolean' && Number.isFinite(Number(x))));
-  return v === 'one' || (v !== undefined && v !== 'auto' && Number(v) <= 1) ? 'one' : 'auto';
+  return v === 'auto' || Number(v) > 1 ? 'auto' : 'one';
 }
 const auto = (proj, st) => mode(proj, st) === 'auto';
 /** 서버 자리 — 가벼운 일 1 · 보통 2 · 큰 일 3 을 몇까지 같이 받나 · 코어와 메모리(빌드 자리를 뺀 나머지)로 · config.json «laneSeats» 로 바꿈 */

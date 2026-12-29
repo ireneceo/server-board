@@ -3844,7 +3844,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   function laneRow(p, v) {
     var L = p.parallel; v.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;';
     var ps = document.createElement('select'); ps.setAttribute('aria-label', K('동시 작업 방식', 'How tasks run together')); ps.style.maxWidth = '100%';
-    [['auto', K('서버에 맞춰 알아서', 'Automatic (fits the server)')], ['one', K('한 번에 하나씩', 'One at a time')]].forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; o.selected = x[0] === L.mode; ps.appendChild(o); });
+    [['one', K('한 번에 하나씩 (기본)', 'One at a time (default)')], ['auto', K('서버에 맞춰 알아서', 'Automatic (fits the server)')]].forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; o.selected = x[0] === L.mode; ps.appendChild(o); });
     ps.addEventListener('change', function () { act('/api/parallel', { project: p.key, mode: ps.value }, ps); });
     v.appendChild(ps);
     if (L.mode !== 'auto') return;
