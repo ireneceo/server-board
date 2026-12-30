@@ -33,7 +33,7 @@ function open(file) {
       if (!q || !q.qid || q.resumeSessionId || q.handoverFrom || !String(q.task || '').trim()) continue;
       const had = items.get(q.qid), task = String(q.task), title = q.titlePending ? undefined : q.title;
       if (had && had.task === task && (!title || had.title === title) && (!q.saidRaw || had.said === q.saidRaw)) continue;
-      add.push({ k: 'q', qid: q.qid, project: q.project, task, title: title || (had && had.title) || q.title, said: q.saidRaw || (had && had.said) || undefined, at: (had && had.at) || q.createdAt || new Date().toISOString() });
+      add.push({ k: 'q', qid: q.qid, project: q.project, task, title: title || (had && had.title) || q.title, said: q.saidRaw || (had && had.said) || undefined, made: (had ? had.made : !!(q.boardText || q.madeBy)) || undefined, at: (had && had.at) || q.createdAt || new Date().toISOString() });
     }
     put(add);
   }
@@ -53,6 +53,21 @@ function open(file) {
     const r = rooms.get(room), ts = r ? (r.qids || []).map((q) => items.get(q)).filter(Boolean) : [];
     if (!ts.some((x) => x.said)) return of(room);
     return ts.length > 1 ? ts.map((x, i) => (i + 1) + '. ' + (x.said || clean(x.task))).join('\n\n') : ts[0].said;
+  }
+  /** 이 방 일을 모두 상황판이 썼나(버튼·자동) */
+  function made(room) {
+    const r = rooms.get(room), ts = r ? (r.qids || []).map((q) => items.get(q)).filter(Boolean) : [];
+    return ts.length ? ts.every((x) => x.made || MADE_RE.test(clean(x.task))) : !!(r && MADE_RE.test(clean(r.task)));
+  }
+  /** said 와 같지만 상황판이 쓴 글은 뺌(거기에 사람이 덧붙인 말은 남김) — 대화 말풍선용 */
+  function mine(room) {
+    const r = rooms.get(room), ts = r ? (r.qids || []).map((q) => items.get(q)).filter(Boolean) : [];
+    const own = ts.map((x) => {
+      if (x.said) return x.said;
+      const t = clean(x.task); if (!x.made && !MADE_RE.test(t) && !/^\[(?:상황판|Board)/.test(t)) return t;
+      const p = part(t, true); return p ? p.t : '';
+    }).filter(Boolean);
+    return own.length > 1 ? own.map((t, i) => (i + 1) + '. ' + t).join('\n\n') : own[0] || '';
   }
   // 이어서 그 방에 덧붙인 말 — 찾기에만 씀(파일은 접수 기록 log/날짜.log 가 원본, 켤 때 한 번 읽음)
   const after = new Map(), SAY_RE = /"action":"(?:reply-queued|reply|note-queued|note-now)"/;
@@ -116,7 +131,7 @@ function open(file) {
     put(out);
     return out.length;
   }
-  return { queue, start, of, said, say, loadSays, later: (room) => after.get(room) || [], fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
+  return { queue, start, of, said, made, mine, say, loadSays, later: (room) => after.get(room) || [], fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
 }
 const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 /** 찾은 자리 — 0 처음 한 말에 그대로(띄어쓰기·줄바꿈 무시) · 1 처음 한 말에 낱말 모두 · 2 이름·방 번호 · 3 보고 글까지 합쳐서 · -1 없음 (index.html srchRank 와 같게) */
@@ -132,7 +147,7 @@ function rank(q, said, name, rest) {
 /** 화면에 보일 «처음 한 말» — 글자를 바꾸지 않는다(자르면 cut) · 상황판이 AI 에게 쓴 지시문·명령은 빈 값
  *  by: me 사람이 쓴 말 · agent 작업방·상황판이 적은 일 · consult 상의 창이 정리한 글(사람이 쓴 말이 안 남은 옛 일) */
 function view(text, origin, isSaid) {
-  let t = String(text || '').trim(), by = origin === 'agent' || origin === 'board' ? 'agent' : 'me';
+  let t = String(text || '').trim(), by = origin === 'agent' || origin === 'board' || MADE_RE.test(t) ? 'agent' : 'me';
   if (!t || /^\[(상황판|Board)/.test(t) || /^\/\S+\s*$/.test(t)) return undefined;
   const c = t.search(/\n\n\[(?:참고 — 💬 상의 대화 기록|Reference — 💬 chat transcript)/); if (c > 0 && !isSaid) { t = t.slice(0, c).trim(); by = 'consult'; }
   const a = t.match(/^[^\n]{0,160}(?:의 이 질문에 [^\n]* 가 답했어:|answered this question from [^\n]*:)\n[\s\S]*\n\n(?:[^\n]{1,40} 답|[^\n]{1,40}'s answer): ([\s\S]*?)\n\n(?:이 답대로 진행|Proceed according to this answer)/); if (a) { t = a[1].trim(); by = 'me'; }
@@ -142,10 +157,27 @@ function view(text, origin, isSaid) {
 // ── 대화 말풍선 — 방에 들어간 글에서 사람이 쓴 말만
 //   방에는 머리글(규칙 60여 줄)·안내·첨부 설명이 붙어 들어가는데, 말풍선이 그걸 통째로 보여 줬다.
 //   머리글 문구(server.js taskHeader·REPLY_HEADER·NOTE_HEADER·NOW_HEADER·DENY_HEADER·할 일 «했어요/말하기»·다시 꺼낸 일, index.html 답 보내기)를 바꾸면 여기도 — spoken.test.js 가 실제 문구로 대조
+// 상황판이 쓴 일 글인데 «[상황판» 으로 시작하지 않는 것 — 버튼·자동으로 넣은 일
+//   새 일은 대기열에서 made 도장으로 알아본다(server.js madeBy · boardText). 이 문구는 도장 전에 생긴 방과 방 번호 없이 읽는 곳(진행 칸)용 — spoken.test.js 가 실제 문구로 대조
+const MADE_RE = new RegExp('^(?:' + [
+  '상황판 공개판 v[\\d.]+ 내기 \\((?:원본 서버가|주인이) ', 'Release Server Board v[\\d.]+ \\((?:queued automatically|the owner pressed)',
+  '🔧 AI 테스트에서 나온 문제 고치기 \\(원래 방 \\S+ · AI 테스트 방 \\S+\\)\\n\\n<board-data>', '🔧 Fix the problems the AI test found \\(original session \\S+ · AI test session \\S+\\)\\n\\n<board-data>',
+  '작업기록\\([^\\n]*\\)의 이 항목을 진행해 줘:\\n', 'Work on this item from the session log \\([^\\n]*\\):\\n',
+  '\\[(?:배포 준비 — 상황판 실행기|Deploy prep — board runner|운영 배포 연결 준비|Prepare production deploy)\\]',
+  '\\[정기 점검 [^\\]\\n]* — 상황판에서 체크한 것만', '\\[Scheduled check [^\\]\\n]* — only what is ticked on the board',
+  '상황판 새 판 \\S+ 을 받으려는데 이 서버에서 따로 한 ', 'Installing board \\S+ failed because commits made on this server',
+  '상황판 새 판 \\S+ 이 이 서버 자동 시험을 ', 'Board \\S+ failed its self-tests on this server',
+  '상황판을 \\S+ → \\S+ 로 업데이트하면서 설치 때 복사해 둔 틀이', 'The board was updated \\S+ → \\S+ and templates copied out at install changed',
+  '이 서버의 서버 상황판 설치를 마무리한다\\.', 'Finish the Server Board setup on this server\\.',
+  '다른 서버 상황판에서 온 문의를 조사하고 필요하면 고친다\\.\\n', 'Investigate an inquiry sent from another server\'s board and fix it if needed\\.\\n',
+].join('|') + ')');
+// 대기 중에 사람이 덧붙인 말(queueAppend) · 같은 일이라 합쳐진 다른 일
+const PLUS_RE = /\n\n\[(?:[^\]\n]{1,40} 덧붙임 [\d: -]+UTC|Added by [^\]\n]{1,40} [\d: -]+UTC|같은 일이라 합침 — [^\n]*|Merged as the same request — [^\n]*)\]\n/;
 const TASK_AT = /(?:^|\n)\[(?:할 일|Task)\][ \t]*\r?\n/;
 const ATT_RE = /\n*\[📎 [^\n]*\](?:\n- [^\n]*)*/g;
 const ADDED_RE = /\n\n— (?:이어서 [^\n]{1,40} 가 덧붙인 말|[^\n]{1,40} added) \(\d\d:\d\d\) —\n/;
 const SAYS = [   // 상황판 글 속에서 사람이 쓴 자리 [앞, 뒤]
+  [/\n- (?:되살릴 것·까닭\([^\n]{1,40} 말\)|What and why \(owner\)): /, /\n- (?:절차|Procedure): /],
   [/\n\n[^\n:]{1,40}(?: 의 말|'s message): /, null],
   [/\n[^\n:]{1,40} 가 적은 것: |\nWhat [^\n:]{1,40} wrote: /, /\n\n(?:«이어서 할 일\(then\)»|Do NOT do «then»)/],
   [/\n[^\n:]{1,40}(?: 메모|'s note): /, /\n\n(?:이어서 할 일: |Then: )/],
@@ -184,17 +216,28 @@ function onePart(t) {
   s = files(s.replace(LANE_RE, '')).trim();
   return s ? { t: s, re: re && re.slice(0, 160) } : null;
 }
-/** 방에 들어간 글 한 덩이 → { t 사람이 쓴 말, re 무엇에 대한 답 } · { board: 첫 줄 } 상황판이 쓴 지시뿐 · null 붙은 것이 없는 글(그대로 보임) */
-function spoken(text) {
+/** 일 글 하나 — 상황판이 쓴 일이면 사람이 덧붙인 말만(없으면 null) */
+function part(b, made) {
+  if (/^\[(?:상황판|Board)/.test(b)) return onePart(b);   // 묶음·AI 테스트 글엔 다른 일의 원문(덧붙인 말 표시까지)이 자료로 들어 있어 나누지 않음
+  const ps = b.split(PLUS_RE), h = ps[0].trim();
+  if (!made && !MADE_RE.test(h)) return onePart(b);
+  let first = null;
+  { const n = /\n- (?:[^\n:]{1,40} 님 메모|Owner note): ([\s\S]+)$/.exec(h); if (n && /^\[(?:운영 배포 연결 준비|Prepare production deploy)\]/.test(h)) first = { t: n[1].trim() }; }
+  const own = [first].concat(ps.slice(1).map((x) => part(x.trim()))).filter(Boolean);
+  return own.length ? { t: own.map((x) => x.t).join('\n\n'), re: own[0].re } : null;
+}
+/** 방에 들어간 글 한 덩이 → { t 사람이 쓴 말, re 무엇에 대한 답 } · { board: 첫 줄 } 상황판이 쓴 지시뿐 · null 붙은 것이 없는 글(그대로 보임) · made: 대기열 기록이 «상황판이 쓴 일» 이라 함 */
+function spoken(text, made) {
   const s = String(text || '').trim();
   if (/^\[(?:상황판에서 [^\]\n]{0,40}맡긴 일|Task from [^\]\n]{0,40}via the board)\]/.test(s)) {
     const m = TASK_AT.exec(s); if (!m) return null;
     let b = bare(s.slice(m.index + m[0].length)).trim();
     const c = b.search(/\n\n\[(?:참고 — 💬 상의 대화 기록|Reference — 💬 chat transcript)/); if (c > 0) b = b.slice(0, c);
-    return onePart(b) || { board: b.split('\n')[0] };
+    return part(b, made) || { board: b.split('\n')[0] };
   }
+  if (MADE_RE.test(s)) return part(s) || { board: s.split('\n')[0] };   // 머리글 없이 시작하는 방(정기 점검)
   if (!/^\[(?:상황판|Board)/.test(s)) return null;
   const ps = s.split(ADDED_RE).map(onePart).filter(Boolean);
   return ps.length ? { t: ps.map((p) => p.t).join('\n\n'), re: ps[0].re } : { board: s.split('\n')[0] };
 }
-module.exports = { open, clean, bare, rank, view, spoken, files, NOTE_RE };
+module.exports = { open, clean, bare, rank, view, spoken, files, NOTE_RE, MADE_RE };

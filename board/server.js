@@ -255,7 +255,7 @@ const gate = require('./gate');
 /** 상황판이 방에 넣는 글의 머리 — 사람 말이 아님 */
 const BOARD_TAG_RE = /^\[(상황판|Board)/;
 /** 처음 한 말 그대로(화면 머리글) — 방 번호로 · 다른 방이 넣은 일은 사람 말로 보이지 않게 by 로 가름 */
-function saidOf(id) { if (!id) return undefined; const o = ((peekState().roomOrigin || {})[id] || {}).origin, t = ASKED.said(id); return askText.view(t, o && o.k, t !== ASKED.of(id)); }
+function saidOf(id) { if (!id) return undefined; const o = ((peekState().roomOrigin || {})[id] || {}).origin, t = ASKED.said(id); return askText.view(t, ASKED.made(id) ? 'board' : o && o.k, t !== ASKED.of(id)); }
 // 허락 창(예/아니오) 질문 줄
 const PROCEED_Q = K('진행할까요? (Do you want to proceed?)', 'Do you want to proceed?');
 const PROCEED_RE = EN ? /Do you want to proceed\?/ : /진행할까요\?/;
@@ -2080,10 +2080,12 @@ function withAuthors(msgs, id) {
   let first = true;
   msgs = msgs.map((m) => {
     if (!m || !m.sp) return m;
-    const { sp, ...o } = m; let own = sp.t;
-    if (m.task && first) { first = false; const sd = id ? ASKED.said(id) : ''; if (sd && !BOARD_TAG_RE.test(sd) && (sp.board ? /^\[(?:상황판 묶음 배정|Board — batch of)/.test(sp.board) : sd !== ASKED.of(id))) own = askText.files(sd).trim(); }   // 상의에서 넘긴 일·묶음 방은 보관한 원글로
+    let { sp, ...o } = m;
+    if (m.task && first && id && ASKED.made(id)) sp = askText.spoken(m.raw || m.text, true) || sp;
+    let own = sp.t;
+    if (m.task && first) { first = false; const sd = id ? ASKED.mine(id) : ''; if (sd && !BOARD_TAG_RE.test(sd) && (sp.board ? /^\[(?:상황판 묶음 배정|Board — batch of)/.test(sp.board) : sd !== ASKED.of(id))) own = askText.files(sd).trim(); }   // 상의에서 넘긴 일·묶음 방은 보관한 원글로
     if (own) return Object.assign(o, { who: 'owner', text: msgCut(own, 20000), re: sp.re, full: m.raw || m.text, raw: undefined });
-    return m.task ? Object.assign(o, { who: 'system', text: K('(상황판이 쓴 지시) ', '(written by the board) ') + sp.board.slice(0, 300), full: m.raw || m.text, raw: undefined }) : Object.assign(o, { raw: undefined });
+    return m.task || m.who === 'owner' ? Object.assign(o, { who: 'system', text: K('(상황판이 쓴 지시) ', '(written by the board) ') + sp.board.slice(0, 300), full: m.raw || m.text, raw: undefined }) : Object.assign(o, { raw: undefined });
   });
   return msgs.map((m) => (m && m.task ? Object.assign({}, m, au ? { by: au, name: m.name || (au.k === 'owner' || au.k === 'member' ? au.name : undefined), member: m.member || (au.k === 'member' || undefined) } : {}) : m));
 }
@@ -6264,7 +6266,7 @@ async function buildBoard0(gen) {
     pageVer: pageVer(),   // 화면 파일 내용이 바뀌면 열린 탭이 새 화면으로(보는 중엔 안내만 — index.html)
     pageApi: pageApi(),   // 화면이 읽는 자료 모양 번호 — 다르면 옛 화면이 새 자료를 잘못 그리므로 보는 중이라도 바로 새로 고침
     completed,
-    queue: queueOrder(st.queue, projects, Date.now(), st).map((q) => { const sd = q.resumeSessionId || q.gate ? undefined : askText.view(q.saidRaw || askText.clean(q.task), q.origin && q.origin.k, !!q.saidRaw); return sd ? Object.assign({}, q, { said: sd }) : q; }).map((q) => (pinnedItem(q) ? q : inqItem(q) && inqFirstOn(st, q.project) ? { ...q, inqFirst: true } : { ...q, size: taskSize(projects.find((p) => p.key === q.project), q) })).map((q) => { const au = queueAuthor(q); return au ? Object.assign({}, q, { author: au }) : q; }),   // 시작할 순서대로 · size = 금방/보통/큼
+    queue: queueOrder(st.queue, projects, Date.now(), st).map((q) => { const sd = q.resumeSessionId || q.gate ? undefined : askText.view(q.saidRaw || askText.clean(q.task), q.boardText || q.madeBy ? 'board' : q.origin && q.origin.k, !!q.saidRaw); return sd ? Object.assign({}, q, { said: sd }) : q; }).map((q) => (pinnedItem(q) ? q : inqItem(q) && inqFirstOn(st, q.project) ? { ...q, inqFirst: true } : { ...q, size: taskSize(projects.find((p) => p.key === q.project), q) })).map((q) => { const au = queueAuthor(q); return au ? Object.assign({}, q, { author: au }) : q; }),   // 시작할 순서대로 · size = 금방/보통/큼
     agentsOk: agents.ok,
     agentsError: agents.ok ? null : agents.error,
     memory: memInfo(),
@@ -10356,6 +10358,7 @@ async function handleAction(req, res, url, who) {
       const item = { qid, project: proj.key, task, title: qtitle, titlePending: needTitle || undefined, createdAt: new Date().toISOString(), fromPending: body.fromPending ? String(body.fromPending) : undefined,
         notify: body.notify === 'all' ? 'all' : undefined,
         ref: ref || undefined,
+        boardText: body.boardText === true || undefined,   // 화면 단추가 만든 글 — 사람이 쓴 말이 아님(말풍선·카드)
         by: asker.role === 'owner' && !body.by ? undefined : asker,   // 누가 넣었나 — 주인이 직접 넣은 것은 비움(예전과 같음)
         // 방 카드 «넣은 사람» — 주인(사람) · AI 방 · 상황판(안에서 대신 넣음 by 없음). 팀원은 by 로 따로
         origin: isWorker(asker) ? undefined : who.role === 'agent' ? Object.assign({ k: 'agent' }, agentFrom || {}) : asker.role === 'owner' && (who.role !== 'system' || body.by) ? { k: 'owner', name: asker.name || OWNER } : { k: 'board' },
@@ -10726,7 +10729,7 @@ async function handleAction(req, res, url, who) {
     const qid = Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
     const cl0 = v.fix && v.fix.state === 'already' ? (st.checkClosed || []).find((x) => x.qid === v.fix.qid) : null;
     const again0 = v.fix && v.fix.state === 'already' ? { ...((cl0 && cl0.check) || { verdict: 'done', evidence: v.fix.done && v.fix.done.commit }), decided: 'go', decidedAt: new Date().toISOString(), redo: true } : undefined;
-    st.queue.push({ qid, check: again0, project: proj.key, task, title: (K('🔧 AI 테스트 문제 고치기: ', '🔧 Fix AI test problems: ') + name).slice(0, 40), ref: 'browsefix:' + key, by: isOwner(who) ? undefined : { role: who.role, user: who.user, name: who.name }, lock: designerAsker(who) ? { paths: (TEAM.frontPaths[proj.key] || []).slice() } : undefined, createdAt: new Date().toISOString() });
+    st.queue.push({ qid, check: again0, project: proj.key, task, title: (K('🔧 AI 테스트 문제 고치기: ', '🔧 Fix AI test problems: ') + name).slice(0, 40), ref: 'browsefix:' + key, boardText: true, by: isOwner(who) ? undefined : { role: who.role, user: who.user, name: who.name }, lock: designerAsker(who) ? { paths: (TEAM.frontPaths[proj.key] || []).slice() } : undefined, createdAt: new Date().toISOString() });
     v.fix = { qid, state: 'queued', at: new Date().toISOString(), by: isOwner(who) ? 'owner' : who.user };
     saveState(st); cache.at = 0;
     writeLog({ action: 'browse-fix', project: proj.key, key, qid, by: v.fix.by });
@@ -12862,7 +12865,7 @@ const feedback = require('./feedback').create({
     const x = addNotice({ kind: 'feedback', project: 'server', room: null, title, body: '' }); saveNotify();
     const conf = ntfyConf(); if (conf.on) sendNtfy(x, conf).catch(() => {}); sendPushAll(x, { skipOnScreen: true }).catch(() => {}); boardBump();
   },
-  queueTask: (who, title, task) => { const st = loadState(), qid = 'fb' + Date.now().toString(36); st.queue.push({ qid, project: 'server', title, task, createdAt: new Date().toISOString(), by: { role: who.role, user: who.user, name: who.name } }); saveState(st); cache.at = 0; writeLog({ action: 'feedback-to-room', qid }); return { qid }; },
+  queueTask: (who, title, task) => { const st = loadState(), qid = 'fb' + Date.now().toString(36); st.queue.push({ qid, project: 'server', title, task, boardText: true, createdAt: new Date().toISOString(), by: { role: who.role, user: who.user, name: who.name } }); saveState(st); cache.at = 0; writeLog({ action: 'feedback-to-room', qid }); return { qid }; },
 });
 const server = http.createServer(async (req, res) => {
   const ra = req.socket.remoteAddress || '';

@@ -2240,7 +2240,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
           '- If possible, publish a deploy-time file on the production site (e.g. /version.json built_at) so the board can confirm the change.\n' +
           '- Commit the script (the board only presses committed scripts). Test with --dry-run only.\n' +
           '- In the report add a «Board connection values» section: deploy command · dry-run arguments · check URL and field — the owner enters them in the ' + p.name + ' card «Deploy · not connected» box ① (the session does not edit projects.json).' + (n ? '\n- Owner note: ' + n : ''));
-        act('/api/rooms', { project: p.key, task: task, queue: true, name: K('운영 배포 스크립트 만들기', 'Make deploy script') }, qb).then(function (r) { if (r && r.ok) done(); });
+        act('/api/rooms', { project: p.key, task: task, queue: true, boardText: true, name: K('운영 배포 스크립트 만들기', 'Make deploy script') }, qb).then(function (r) { if (r && r.ok) done(); });
       });
       var qr = el('div', 'dsu-act'); qr.appendChild(qb); m.appendChild(qr);
       if (j.connected) {   // 연결 끊기 — 배포 버튼이 «연결 안 됨» 으로 (운영·스크립트는 그대로)
@@ -4946,7 +4946,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
                      '\n\nFirst read the session log and the related docs/code, and follow this project\'s rules (design · review · verification). If a decision is needed, leave it as a question with your recommendation.' : '작업기록(.claude/session-state.md «' + x.section + '»)의 이 항목을 진행해 줘:\n\n' + x.text +
                      '\n\n먼저 작업기록과 관련 문서·코드를 읽고, 이 솔루션 규칙(설계·Fable·검증)대로 한다. 결정이 필요하면 권고와 함께 질문으로 남긴다.';
           qb.textContent = K('넣는 중…', 'Adding…');
-          act('/api/rooms', { project: p.key, task: task, queue: true, fromPending: x.text, name: x.short.slice(0, 40) }, qb).then(function () { qb.textContent = K('대기열에 넣기', 'Add to queue'); });
+          act('/api/rooms', { project: p.key, task: task, queue: true, boardText: true, fromPending: x.text, name: x.short.slice(0, 40) }, qb).then(function () { qb.textContent = K('대기열에 넣기', 'Add to queue'); });
         });
       }
       qb.style.cssText = 'font-size:12px;padding:4px 10px;white-space:nowrap;';

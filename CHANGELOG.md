@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-30
+
+- **Tasks you start with a button no longer look like something you typed** — when a button or the board itself wrote the instructions («Release new version», fixing AI test problems, scheduled checks and others), the chat now shows a one-line notice «written by the board» with the full text one click away. Anything you wrote yourself, including notes added to such a task, still appears under your name.
+
 ## [0.7.6] - 2026-12-30
 
 - **Automatic conversation summaries no longer look like something you said** — when a conversation gets long, Claude summarizes it and carries on, and that summary showed up as a chat bubble under your name. It is now a one-line notice, and the board no longer counts it as your answer to a question or as a new instruction.
