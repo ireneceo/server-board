@@ -5,6 +5,8 @@ const IMPS = ['high', 'mid', 'low'];
 
 function clip(s, n) { s = String(s || '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
+/** 줄에 적힌 번호(대기 일 qid·방 8자리·카드) — 진짜 있는 번호인지는 server.js handedOf 가 봄 */
+function idsIn(t) { return [...new Set(String(t || '').match(/(?<![0-9a-zA-Z])(?=[a-z]*[0-9])[0-9a-z]{8,24}(?![0-9a-zA-Z])/g) || [])].slice(0, 12); }
 /** 보고 글 → { diff, left, stage:{n,of,next} } (없는 것은 빠짐) · 줄 머리에 있을 때만(본문 속 인용은 안 셈) */
 function parseMarks(report) {
   const out = {};
@@ -17,7 +19,7 @@ function parseMarks(report) {
     const m = raw.match(LINE_RE); if (!m) continue;
     const tag = m[1], rest = clip(m[6], 220);
     if (/^(요청과 다|Differs)/i.test(tag)) { if (!out.diff) out.diff = clip(m[6], 320) || '-'; }
-    else if (/^(남은 일|Left)/i.test(tag)) { if (!out.left) out.left = rest || '-'; }
+    else if (/^(남은 일|Left)/i.test(tag)) { if (!out.left) out.left = rest || '-'; (out.leftIds = out.leftIds || []).push(idsIn(m[6])); }
     else {
       const n = Number(m[2] || m[4]), of = Number(m[3] || m[5]);
       if (!(n >= 1 && of >= 1 && n <= of && of <= 20) || out.stage) continue;
@@ -38,7 +40,7 @@ function holdReason(marks, report, opt) {
   const first = String(report || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
   if (/^[⏸🕓❌]/u.test(first)) return 'not-done';
   if (marks && marks.diff) return 'diff';
-  if (marks && marks.left) return 'left';
+  if (marks && marks.left && !o.handed) return 'left';   // 다른 방·대기열·카드로 넘긴 것은 완료해도 됨 (D34)
   if (o.apply) return o.apply;   // 반영이 안 끝남 — apply.js (D31)
   if (needsNext(marks, report) && !o.nextOk) return 'no-next';
   if (o.split) return o.split;
@@ -55,8 +57,7 @@ const HOLD_TEXT = {
   'no-next': ['다음 단계 방이 아직 없음', 'next stage not started yet'],
   split: ['여러 일을 한 보고 — 일마다 나눠지지 않음', 'several tasks in one report — not split per task'],
   part: ['함께 맡은 일 중 안 끝난 것 있음', 'some of the tasks in this batch are not finished'],
-  high: ['중요도 높음 — 직접 확인', 'high importance — check it yourself'],
-  recheck: ['점검에서 다시 꺼낸 일', 'pulled back out by the audit']
+  high: ['중요도 높음 — 직접 확인', 'high importance — check it yourself']
 };
 
 function normImp(v) { return IMPS.includes(v) ? v : undefined; }

@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { loadBoard } = require('./sandbox');
 const A = require('../apply');
+const FM = require('../finish-marks');
 
 const { board, sb } = loadBoard();
 test.after(() => sb.cleanup());
@@ -82,15 +83,29 @@ test('바꿔 달라는 일인데 파일을 하나도 안 고침 — 보고 글�
   assert.equal(A.check('✅ 완료', { task: '왜 안 되는지 확인해 줘', noEdit: true }), null);
 });
 
-test('완료로 넘어가 숨은 일 — 업데이트 뒤 한 번 찾아 «다시 볼 끝난 일» 로 · 맡긴 것·오래된 것·점검 방은 뺌', async () => {
-  const now = Date.now(), at = (d) => new Date(now - d * 864e5).toISOString(), reps = {
-    1: ['✅ 완료\n서버 창에서 반영해 주세요.\nsudo put-app 7', 2, '탭'], 2: ['⏸ 답 필요\n**할까요?**', 3, '문서'], 3: ['✅ 완료\n[남은 일] 휴대폰 화면', 1, '폰'], 4: ['✅ 완료\n[남은 일] 대기열에 넣었습니다', 1, '넘김'],
-    5: ['⏸ 답 필요', 45, '옛 일'], 6: ['⏸ 답 필요', 1, '정기 점검 12/01 00:00'], 7: ['✅ 완료 — 끝', 1, '끝난 일'], 8: ['✅ 완료\n이런 식으로 변경하면 돼요', 1, '색'] };
-  const st = { completed: {}, recheck: {}, roomMeta: {}, queue: [], asks: {} };
-  for (const [n, [report, d, name]] of Object.entries(reps)) st.completed['s' + n] = { id: 'dd00000' + n, sessionId: 's' + n, name, project: 'demo', confirmedAt: at(d), report };
-  board.hiddenScan(st, () => ({ key: 'demo', dir: cwd }), now);
-  assert.deepEqual(Object.fromEntries(Object.entries(st.recheck).map(([k, v]) => [k, v.kind])), { s1: 'apply', s2: 'waiting', s3: 'partial' });
-  assert.equal(Object.keys(st.completed).length, 8, '완료 기록은 그대로');
+test('남은 일을 둔 채 ✅ — 방마다 한 번만 되돌려 줌 · 넘긴 번호가 진짜면 끝난 일 · 다시 보고하면 표지가 풀림 (D34)', async () => {
+  const live = (f) => edit((s) => { s.leftLive = new Date(0).toISOString(); if (f) f(s); }), rep = '✅ 완료 — 탭을 바꿨습니다.\n[남은 일] 휴대폰 화면 맞추기';
+  start(); live(); say('a', rep, 1);
+  await build(); let d = await build(); await build();
+  assert.equal(room(d).fm.hold, 'left'); assert.equal(myQ().length, 1); assert.match(myQ()[0].task, /남은 일을 끝내거나 넘기고 다시 보고/); assert.match(myQ()[0].task, /휴대폰 화면 맞추기/);
+  // 또 번호 없이 오면 두 번째는 안 보냄 · 완료로도 안 받음
+  edit((s) => { s.queue = []; s.roomMeta[id].leftAsked = new Date(T0 + 2 * 60e3).toISOString(); });
+  say('u', '[상황판 — 남은 일]', 3); say('a', rep, 4); await build(); d = await build(); assert.equal(myQ().length, 0); assert.equal(room(d).fm.hold, 'left');
+  // 끝까지 하고 표지 없이 다시 보고 → 풀림
+  say('u', '마저 해', 5); say('a', '✅ 완료 — 휴대폰 화면까지 맞췄습니다.', 6); await build(); d = await build();
+  assert.ok(!(room(d).fm || {}).hold, '붙어 있던 표지가 풀림'); assert.equal(myQ().length, 0);
+  // 없는 번호·작업기록에 적음은 넘김이 아님 · 줄마다 번호가 있어야 함
+  const st = { queue: [{ qid: 'my9aaaa1' }], qStarted: { my9bbbb2: {} }, asks: { todomy9c3: {} }, roomMeta: { cafe0009: {} }, completed: {} }, h = (t) => board.handedOf(st, 'cafe0001', FM.parseMarks('✅ 완료\n' + t));
+  for (const t of ['[남은 일] 폰 → 넘김: my9aaaa1', '[남은 일] 폰 → 넘김: `my9bbbb2`', '[남은 일] 폰 → 넘김: todomy9c3', '**[남은 일]** 폰 → 방 cafe0009 가 함']) assert.equal(h(t), true, t);
+  for (const t of ['[남은 일] 폰', '[남은 일] 폰 → 넘김: my9zzzz9', '[남은 일] 대기열의 새 방이 합니다', '[남은 일] 작업기록에 적음', '[남은 일] 폰 → 넘김: cafe0001', '[남은 일] 폰 → 넘김: my9aaaa1\n[남은 일] 글자 크기']) assert.equal(h(t), false, t);
+  // 넘긴 번호가 있으면 되돌리지 않고 완료로 받음 · 표지가 붙어 남지도 않음
+  start(); live((s) => { s.queue = [{ qid: 'my9aaaa1', project: 'demo', task: '폰 화면', title: '폰 화면', createdAt: new Date().toISOString() }]; }); say('a', rep + ' → 넘김: my9aaaa1', 1);
+  await build(); d = await build(); assert.ok(!room(d).fm.hold); assert.equal(room(d).fm.handed, true); assert.equal(myQ().length, 0); assert.equal((board.loadState().roomMeta[id].seen || {}).left, undefined);
+  // 업데이트 전 보고·팀원 방은 되돌리지 않음
+  start(); edit((s) => { s.leftLive = new Date().toISOString(); }); say('a', rep, 1); await build(); await build(); assert.equal(myQ().length, 0);
+  start(); live((s) => { s.roomBy = { [id]: { user: 'm1' } }; }); say('a', rep, 1); await build(); await build(); assert.equal(myQ().length, 0); live((s) => { s.roomBy = {}; });
+  // 옛 «↩ 다시 볼 끝난 일» 기록은 치움
+  edit((s) => { s.recheck = { x: {} }; }); await build(); assert.equal(board.loadState().recheck, undefined);
 });
 
 test('하지 말라고 적은 명령·지우거나 멈추는 명령은 카드의 붙여 넣을 명령이 되지 않음', () => {

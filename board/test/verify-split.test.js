@@ -129,9 +129,9 @@ test('묶음 방이 잠깐 섰을 때(«진행 중 —»·일시정지)는 끝�
   const front = board.verifyView(board.loadState(), proj); assert.equal(front.batch.front, true); assert.equal(front.batch.room, undefined);
   await openBatch('dddd0009'); const qid = V().batch.qid;
   const mid = room('dddd0009', '진행 중 — 결과 파일을 확인하고 이어 갑니다.');
-  await tick([r, mid]); commit('src/k10.js'); await tick([r, mid]);
+  await tick([r, mid]); const k10 = commit('src/k10.js'); await tick([r, mid]);
   assert.equal(V().batch.qid, qid); assert.equal(V().last, undefined); assert.equal(board.loadState().queue.length, 0);
-  const pass = room('dddd0009', '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD'));
+  const pass = room('dddd0009', '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + git('rev-parse', 'HEAD') + '\n도중 커밋 확인: ' + k10);
   { const s = board.loadState(); s.parked = { 's-dddd0009': { id: 'dddd0009', sessionId: 's-dddd0009', project: 'demo' } }; board.saveState(s); }
   await tick([r, mid], clock + VSP.STALL_MS * 2); assert.equal(V().batch.qid, qid, '일시정지로 멈춘 방은 오래돼도 그대로');
   assert.equal(board.verifyView(board.loadState(), proj).batch.parked, true);
@@ -192,7 +192,7 @@ test('방 시작 글 — 켜졌을 때 보통 일만 · 점검·배포·AI 테�
   reset(false); assert.equal((await board.verifyStartNote(proj, { task: 'a', title: 'b' })).note, '');
 });
 
-test('배포 누름 — 묶음 먼저 → 통과하면 이어서 · 검증 방이 커밋했으면 한 번 더 · 통과 못 하면 멈춤', async () => {
+test('배포 누름 — 묶음 먼저 → 통과하면 이어서 · 검증 중 고친 것까지 다시 안 묻고 · 확인 안 한 도중 커밋은 다시 검증 · 통과 못 하면 멈춤', async () => {
   const press = async (rep, during) => {
     reset(); commit('src/d.js'); await tick([]);
     assert.equal(await board.verifyDeployStart(proj, { by: '__OWNER__' }), true);
@@ -204,8 +204,16 @@ test('배포 누름 — 묶음 먼저 → 통과하면 이어서 · 검증 방�
   };
   let x = await press((h) => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + h);
   assert.deepEqual(x.did, ['demo:verify-continue']); assert.ok(x.st.queue.some((q) => q.gate === 'deploy' && q.runner));
-  x = await press((h) => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + h, () => commit('src/fix.js'));
-  assert.deepEqual(x.did, ['demo:verify-stop']); assert.ok(!x.st.queue.some((q) => q.gate === 'deploy')); assert.ok(Object.values(x.st.asks).some((a) => /한 번 눌러 이어서/.test(a.title)));
+  // 검증 중 커밋을 모두 확인했다고 적음 → 묻지 않고 이어서 (D35)
+  let fix; x = await press((h) => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + h + '\n도중 커밋 확인: ' + fix.slice(0, 9), () => { fix = commit('src/fix.js'); });
+  assert.deepEqual(x.did, ['demo:verify-continue']); assert.ok(x.st.queue.some((q) => q.gate === 'deploy' && q.runner)); assert.equal(V().last.commits, 1); assert.equal(await blocked(), false);
+  assert.ok(!Object.values(x.st.asks).some((a) => /한 번 눌러/.test(a.title)));
+  // 다른 방 커밋이 끼었는데 안 적음(또는 줄이 없음) → 기준은 시작 커밋까지만 · 배포 안 나가고 새 검증이 따라감 · 사람에게 안 물음
+  for (const line of [() => '\n도중 커밋 확인: ' + fix.slice(0, 9), () => '', () => '\n도중 커밋 확인: 없음', (o) => '\n도중 커밋 확인: ' + fix.slice(0, 9) + ' (다른 방 ' + o.slice(0, 9) + ' 는 확인 못 함)']) {
+    let head0; x = await press((h) => '✅\n1 | 통과 | 됨\n검증 기준 커밋: ' + h + line(h), () => { head0 = git('rev-parse', 'HEAD'); fix = commit('src/fix.js'); commit('src/other.js'); });
+    assert.equal(V().mark.commit, head0); assert.ok(V().last.unseen >= 1); assert.equal(await blocked(), true); assert.equal((await gate('button')).ok, false);
+    assert.ok(!x.st.queue.some((q) => q.gate === 'deploy')); assert.equal(x.st.deployAuto.demo.verifyN, 2); assert.ok(V().batch && V().batch.why === 'deploy'); assert.equal(x.st.deployAuto.demo.pending.fixQid, V().batch.qid);
+  }
   x = await press((h) => '✅\n1 | 문제 | 깨짐\n검증 기준 커밋: ' + h);
   assert.deepEqual(x.did, ['demo:verify-stop']); assert.ok(!x.st.queue.some((q) => q.gate === 'deploy'));
   reset(); commit('src/d.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
@@ -245,12 +253,13 @@ test('배포 버튼 상태 — 눌러 둔 예약을 단계마다 보여 줌 · �
   assert.equal(ds().phase, 'bookstop'); assert.match(ds().why, /통과 못 함/); assert.equal(ds().passed, false);
   assert.equal(ds([], Date.now() + 13 * 3600e3), null, '12시간 뒤 지움');
   edit((s) => { s.deployRuns = { demo: { result: 'ok', at: new Date(Date.now() + 1000).toISOString(), end: new Date(Date.now() + 2000).toISOString() } }; }); assert.equal(ds().phase, 'done');
-  // 검증 방이 코드를 고침 → «한 번 더»
-  reset(); edit((s) => { s.deployRuns = {}; }); commit('src/book2.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' });
-  edit((s) => { const v = s.verifySplit.demo; delete v.batch; v.mark = { commit: git('rev-parse', 'HEAD') }; v.last = { qid: s.deployAuto.demo.pending.fixQid, raised: true, commits: 2, room: 'bbbb0002' }; });
-  await board.verifyDeployStep(proj, 'demo', []);
-  assert.deepEqual([ds().phase, ds().passed], ['bookstop', true]);
-  await board.verifyDeployStart(proj, { by: '__OWNER__' }); assert.equal(ds().phase, 'booked', '다시 누르면 새 예약');
+  const passed = () => Object.values(board.loadState().asks).filter((a) => /묶음 검증 통과/.test(a.title));
+  const card = { aid: 'askold', project: 'demo', byDoctor: true, title: 'Demo 묶음 검증 통과 — «배포» 한 번 눌러 이어서' };
+  reset(); edit((s) => { s.deployRuns = {}; s.asks.askold = card; });
+  await tick([]); assert.equal(passed().length, 1, '새 일이 없으면 그대로');
+  commit('src/book3.js'); await tick([]); assert.equal(passed().length, 0, '검증 전 일이 생기면 빠짐');
+  edit((s) => { s.asks.askold = card; });
+  await board.verifyDeployStart(proj, { by: '__OWNER__' }); assert.equal(ds().phase, 'booked'); assert.equal(passed().length, 0, '다시 누르면 빠짐');
   // 막힘 고치기 예약
   reset(); edit((s) => { s.deployAuto.demo = { pressedAt: new Date().toISOString(), pending: { kind: 'unblock', fixQid: 'fx1' } }; s.queue = [{ qid: 'fx1', project: 'demo' }]; });
   assert.deepEqual([ds().kind, ds().step], ['unblock', 'queue']);
@@ -395,6 +404,11 @@ test('눌러 둔 배포가 먼저 — 대기열에 선 방은 안 기다림 · �
   assert.equal(board.deployState(board.loadState(), [busy], 'demo', Date.now()).step, 'soon');
   let did = []; await board.verifyDeployStep(proj, 'demo', did); assert.deepEqual(did, ['demo:verify-continue']);
   assert.equal(hold([busy]), null, '배포가 시작되면 일시정지가 대신 막음');
+  // 끈 솔루션에서도 도중 커밋을 안 적으면 안 나가고 새 검증 (Fable 완료 검증 ①)
+  reset(); commit('src/off1.js'); edit((s) => { Object.assign(s.verifySplit.demo, { on: false, until: git('rev-parse', 'HEAD') }); });
+  await board.verifyDeployStart(proj, { by: '__OWNER__' }); await openBatch('abcd0007'); commit('src/off2.js');
+  await tick([room('abcd0007', pass())]); assert.equal(V().last.unseen, 1); assert.equal(await blocked(), true); assert.equal((await gate('button')).ok, false);
+  await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, []); assert.ok(V().batch, '새 검증');
   // 막힘 고치는 방 — 일하는 동안 막고, 🕓 로 쉬면 풂 · 끈 솔루션에서 못 보고 지나간 차례의 커밋도 셈
   reset(); edit((s) => { s.deployAuto.demo = { pressedAt: new Date().toISOString(), pending: { kind: 'unblock', fixQid: 'fx9' } }; s.qStarted.fx9 = { id: 'abcd0009', at: new Date().toISOString() }; });
   assert.ok(hold([room('abcd0009', '', { alive: true, turnOpen: true })])); assert.equal(hold([room('abcd0009', '🕓 나중에 — 할 일', { alive: true, status: { code: 'later' } })]), null);
@@ -411,11 +425,11 @@ test('눌러 둔 배포가 먼저 — 대기열에 선 방은 안 기다림 · �
     await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, []); assert.equal(V().batch, undefined, '일하는 중엔 묶음도 안 넣음');
     await tick([room('abcd0005', '✅ 완료')]); await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, []); assert.ok(V().batch, '끝나면 새 검증');
   }
-  // 끈 솔루션 — 기록이 다 비어도 눌러 둔 배포가 결과를 읽기 전엔 안 지움(커밋했으면 «한 번 더»)
-  reset(); commit('src/bk4.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' }); await openBatch('abcd0006'); commit('src/bk5.js');
+  // 끈 솔루션 — 기록이 다 비어도 눌러 둔 배포가 결과를 읽기 전엔 안 지움
+  reset(); commit('src/bk4.js'); await board.verifyDeployStart(proj, { by: '__OWNER__' }); await openBatch('abcd0006'); const bk5 = commit('src/bk5.js');
   edit((s) => { Object.assign(s.verifySplit.demo, { on: false, until: git('rev-parse', 'HEAD') }); });
-  const p6 = room('abcd0006', pass()); await tick([p6]); await tick([p6]); assert.ok(V(), '안 지움');
-  await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, ['demo:verify-stop']);
+  const p6 = room('abcd0006', pass() + '\n도중 커밋 확인: ' + bk5); await tick([p6]); await tick([p6]); assert.ok(V(), '안 지움');
+  await board.verifyDeployStep(proj, 'demo', did = []); assert.deepEqual(did, ['demo:verify-continue']);
   await tick([p6]); assert.equal(V(), undefined, '읽은 뒤엔 지움');
   reset();
 });

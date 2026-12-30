@@ -38,6 +38,9 @@ test('방·찾기 — AI 이름이 달라도 처음 한 말이 실려 가고, �
     assert.equal(r.name, '기본 탭 정하기'); assert.equal(r.said.t, words);
     await new Promise((ok) => board.server.listen(0, '127.0.0.1', ok));
     const j = await new Promise((ok) => http.get({ host: '127.0.0.1', port: board.server.address().port, path: '/api/board/search?q=' + encodeURIComponent('미완료 탭이 먼저'), agent: false, headers: { 'x-test-sock': 'terminal', host: 'localhost:8800' } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => ok(JSON.parse(b))); }));
+    const get = (p) => new Promise((ok) => http.get({ host: '127.0.0.1', port: board.server.address().port, path: p, agent: false, headers: { 'x-test-sock': 'terminal', host: 'localhost:8800' } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => ok({ code: res.statusCode, j: JSON.parse(b) })); }));
+    assert.equal((await get('/api/board/said/ee000001')).j.said.t, words); assert.equal((await get('/api/board/said/ee00ffff')).code, 404);
+    assert.match(j.roomHit.ee000001, /미완료 탭이 먼저/);
     assert.equal(j.roomRank.ee000001, 0); assert.equal(j.items[0].rk, 3); assert.equal(j.nSaid, 0);
   } finally { board.server.closeAllConnections(); board.server.close(); delete process.env.FAKE_AGENTS; sb.cleanup(); }
 });
@@ -49,4 +52,19 @@ test('상의에서 넘긴 일의 첫 말 · 방에 나중에 덧붙인 말도 �
   assert.equal(A.said('ab'), '내가 친 말'); assert.equal(K.open(f).said('ab'), '내가 친 말', '다시 켜도'); assert.equal(fs.readFileSync(f, 'utf8').trim().split('\n').length, 3);
   A.say({ action: 'note-now', by: 'owner:x', id: 'ab', text: '묶음 대기가 여전히 나와요\n\n[📎 첨부 1개]' }); A.say({ action: 'reply', by: 'agent:zz', id: 'ab', text: '방이 쓴 말' }); A.say({ action: 'reply', id: 'ab', text: '[상황판 재개] x' });
   assert.deepEqual(A.later('ab'), ['묶음 대기가 여전히 나와요']); fs.rmSync(f, { force: true });
+});
+
+test('제목 = 요약 · 요청은 그 아래 열기 — 원문을 제목 자리에 넣지 않는다 (D33)', () => {
+  assert.ok(!/saidHead/.test(html)); assert.ok(html.includes('btn.appendChild(titleHead(r.name))'));
+  // 목록 줄엔 «넣은 요청» 을 깔지 않는다 — 방은 열면 맨 위(.detail 안), 대기 일은 제목을 누르면
+  assert.ok(!/row\.appendChild\(sf0\)/.test(html)); assert.ok(html.indexOf('d.appendChild(sf0)') > html.indexOf('d.appendChild(foldBtn());')); assert.ok(html.indexOf('d.appendChild(sf0)') < html.indexOf("d.appendChild(el('div', 'rmeta', r.status.hint))"));
+  assert.ok(html.includes('titleSaid(top, titleHead(')); assert.ok(!/it\.appendChild\(sf[dl]\)/.test(html));
+  assert.equal(K.view('가'.repeat(900), 'owner', false, 1e6).t.length, 900);
+  const { board, sb } = loadBoard(); try {
+    const c = board.titleClean;
+    assert.equal(c('생각…\n«발주 승인 절차 추가 · 알림»\n'), '발주 승인 절차 추가 · 알림');
+    assert.equal(c('제목: **요청함 «미완료» 먼저 보이기.**'), '요청함 «미완료» 먼저 보이기');
+    const long = ['요청함 기본 탭 바꾸기', '완료 목록 검색 고치기', '휴대폰 화면 단추 겹침 고치기', '알림 소리 끄기 설정 넣기와 안내'].join(' · ');
+    assert.equal(c(long), long.slice(0, long.lastIndexOf(' · '))); assert.equal(c('가'.repeat(80)), ''); assert.equal(c('</요청>'), ''); assert.equal(c(''), '');
+  } finally { sb.cleanup(); }
 });

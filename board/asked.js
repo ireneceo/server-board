@@ -146,13 +146,14 @@ function rank(q, said, name, rest) {
 }
 /** 화면에 보일 «처음 한 말» — 글자를 바꾸지 않는다(자르면 cut) · 상황판이 AI 에게 쓴 지시문·명령은 빈 값
  *  by: me 사람이 쓴 말 · agent 작업방·상황판이 적은 일 · consult 상의 창이 정리한 글(사람이 쓴 말이 안 남은 옛 일) */
-function view(text, origin, isSaid) {
+function view(text, origin, isSaid, max) {
+  const lim = max || 600;
   let t = String(text || '').trim(), by = origin === 'agent' || origin === 'board' || MADE_RE.test(t) ? 'agent' : 'me';
   if (!t || /^\[(상황판|Board)/.test(t) || /^\/\S+\s*$/.test(t)) return undefined;
   const c = t.search(/\n\n\[(?:참고 — 💬 상의 대화 기록|Reference — 💬 chat transcript)/); if (c > 0 && !isSaid) { t = t.slice(0, c).trim(); by = 'consult'; }
   const a = t.match(/^[^\n]{0,160}(?:의 이 질문에 [^\n]* 가 답했어:|answered this question from [^\n]*:)\n[\s\S]*\n\n(?:[^\n]{1,40} 답|[^\n]{1,40}'s answer): ([\s\S]*?)\n\n(?:이 답대로 진행|Proceed according to this answer)/); if (a) { t = a[1].trim(); by = 'me'; }
   const at = t.search(/\n+\[📎/); if (at > 0) t = t.slice(0, at).trim();
-  return { t: t.length > 600 ? t.slice(0, 600) : t, cut: t.length > 600 || undefined, by };
+  return { t: t.length > lim ? t.slice(0, lim) : t, cut: t.length > lim || undefined, by };
 }
 // ── 대화 말풍선 — 방에 들어간 글에서 사람이 쓴 말만
 //   방에는 머리글(규칙 60여 줄)·안내·첨부 설명이 붙어 들어가는데, 말풍선이 그걸 통째로 보여 줬다.

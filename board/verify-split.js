@@ -24,7 +24,7 @@ function conf(proj) {
 
 /** 보고 줄 읽기 — 줄 머리에 있을 때만 · 코드 묶음 안은 안 셈(finish-marks 와 같은 규칙) */
 function parse(report) {
-  const o = { rows: [] }; let code = false;
+  const o = { rows: [], mid: [] }; let code = false;
   for (const raw of String(report || '').split('\n')) {
     if (/^\s*```/.test(raw)) { code = !code; continue; }
     if (code) continue;
@@ -33,6 +33,7 @@ function parse(report) {
     if ((m = l.match(/^\[(검증함|Verified)\]\s*[:：—-]?\s*(.*)$/i))) o.verified = m[2].trim().slice(0, 300) || '-';
     else if ((m = l.match(/^\[(검증 전|Not verified yet)\]\s*[:：—-]?\s*(.*)$/i))) o.pending = m[2].trim().slice(0, 300) || '-';
     else if ((m = l.match(/^(?:검증 기준 커밋|Verified up to commit)\s*[:：]\s*([0-9a-f]{7,40})\b/i))) o.commit = m[1].toLowerCase();
+    else if ((m = l.match(/^(?:도중 커밋 확인|Commits during verification)\s*[:：]\s*(.*)$/i))) { const w = m[1].toLowerCase().split(/[\s,]+/).filter(Boolean); o.mid = w.every((x) => HASH.test(x)) ? w : []; }   // 해시만 있을 때만 — «abc1234 는 확인 못 함» 같은 글을 확인함으로 읽지 않게
     else if ((m = l.match(/^(\d{1,2})\s*\|\s*(통과|문제|pass|problem)\s*\|\s*(.*)$/i))) o.rows.push({ n: +m[1], ok: /통과|pass/i.test(m[2]), text: m[3].trim().slice(0, 300) });
   }
   return o;
@@ -145,8 +146,11 @@ async function settleBatch(git, dir, c, v, r, now) {
   if (out.problems) return fail('problems');
   if ((b.ids || []).some((_, i) => !p.rows.some((x) => x.n === i + 1))) return fail('missing-rows');
   if (!p.commit) return fail('no-commit');
-  const full = await git(dir, ['rev-parse', '--verify', '-q', p.commit + '^{commit}']);
+  let full = await git(dir, ['rev-parse', '--verify', '-q', p.commit + '^{commit}']);
   if (!full || !(await isAnc(git, dir, b.head, full)) || !(await isAnc(git, dir, full, head))) return fail('bad-commit');
+  const during = await commits(git, dir, c, b.head, full); if (!during) return fail('git');
+  out.commits = during.length; out.unseen = during.filter((h) => !p.mid.some((m) => h.startsWith(m))).length;
+  if (out.unseen) { full = b.head; if (!v.on) v.until = head; }   // 끈 솔루션은 until 까지만 세므로 빠진 커밋이 들어오게
   v.mark = { commit: full, at: new Date(now).toISOString(), room: r.id }; out.raised = true;
   delete v.failHead; delete v.failWhy;
   // 기준 안으로 들어간 방은 장부에서 뺌(기준 뒤 커밋은 저절로 다시 검증 전) · 일하는 중인 방은 그대로

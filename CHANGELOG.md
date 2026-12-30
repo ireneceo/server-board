@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-30
+
+- **Sessions no longer finish with work left over** — a session that reports ✅ while something is still undone is sent back once to finish it or hand it to another session, naming where it went. Work that was really handed over counts as done. The «↩ Finished tasks to look at again» box is gone.
+- **Titles are summaries again, and your request is inside the session** — since 0.7.2 the title line showed the request text itself, which made lists hard to scan. Sessions, queued tasks and done items are now titled with a summary that covers everything you asked for (several tasks in one session get one combined title), and what you wrote is kept out of the list: open a session and «Show the original request» is at the top, in full (for a queued task, click its title; for a done item, expand it). Search still looks in what you wrote first and now always shows the matching part.
+- **A deploy continues by itself after batch verification, including fixes made on the way** — when you press «Deploy» and some work is still unverified, the board verifies it first. **What changes for you:** if verification had to fix code, the board used to stop and ask you to press «Deploy» once more; now it goes on and ships those fixes too. Commits that landed during verification count as verified only when the session lists them as checked; if any is missing, the board verifies again, and stops with the reason if they stay unchecked. Clearing a separate deploy block that changed code still asks for one more press.
+- **The «verification passed — press Deploy» card no longer lingers** — a card left from an earlier version goes away once you press «Deploy» or new unverified work appears.
+- **Fewer false «two sessions on the same screen» cards** — the board now asks only when both titles name the same screen, not when they merely touch the same folder or mention the same project. Each pair is asked about once, sessions already being merged are left out, and a merge still waiting in the queue is no longer cancelled after two hours.
+- **What you wrote is shown exactly as you wrote it** — symbols such as ■, ✅ or 🚀 in your own messages and requests were replaced by line icons or dropped. They now stay as typed.
+
 ## [0.7.7] - 2026-12-30
 
 - **Tasks you start with a button no longer look like something you typed** — when a button or the board itself wrote the instructions («Release new version», fixing AI test problems, scheduled checks and others), the chat now shows a one-line notice «written by the board» with the full text one click away. Anything you wrote yourself, including notes added to such a task, still appears under your name.

@@ -255,6 +255,36 @@ test('같은 화면을 다루는 두 방 — 한 번 묻고, 묶으면 뒤 방�
   assert.equal(A.sameTopic('버튼 색 고치기', '안내 글 고치기'), null); assert.equal(board.LN.pick([{ q: { qid: 'a' }, topic: '업무 화면' }, { q: { qid: 'b' }, touch: { paths: ['z'], sure: true } }], [], 9).q.qid, 'b');
 });
 
+test('같은 화면 카드 — 폴더만 겹치면 안 묻고, 앞뒤가 바뀌어도·묶는 중에도 다시 안 물음 · 자리가 없어 못 전한 묶기는 취소 안 함', async () => {
+  const pairs = async () => (await build()).asks.filter((a) => a.kind === 'pair');
+  const two = [['be000001', 'Drive 반영 켜기', 'busy'], ['be000002', '드라이브 원본 연결 설계', 'busy']];
+  setProj({ parallel: 'auto' }); wipe({ pairs: {}, laneRooms: { be000001: { touch: ['docs', 'src/services'] }, be000002: { touch: ['docs'] } } }); rooms(two);
+  for (const n of ['be000001', 'be000002', 'be000003']) say(n, [['u', 'x', 0]]);
+  assert.equal((await pairs()).length, 0, '폴더만 겹침');
+  edit((s) => { s.asks.askold1 = { aid: 'askold1', kind: 'pair', pair: ['be000001', 'be000002'], project: 'demo', title: 't', question: '**묶을까요?**', options: [], terminal: [], createdAt: new Date().toISOString() }; });
+  assert.equal((await pairs()).length, 0, '이미 떠 있던 헛카드도 빠짐');
+  // 다른 솔루션 이름은 겹친 낱말로 안 셈
+  { const pj = JSON.parse(fs.readFileSync(PJ, 'utf8')); fs.writeFileSync(PJ, JSON.stringify(pj.concat({ key: 'workapp', name: 'WorkApp', dir: '/none' })));
+    rooms([['be000001', 'WorkApp 겹친 두 방 묶기 · 반복 표시 해결', 'busy'], ['be000002', 'WorkApp 배포 안내 의미 설명 · 반복 표시 확인', 'busy']]);
+    assert.equal((await pairs()).length, 0, '솔루션 이름'); fs.writeFileSync(PJ, JSON.stringify(pj)); }
+  // 앞뒤만 바뀐 같은 두 방
+  rooms([['be000001', '업무 화면 기본 탭 정하기', 'busy'], ['be000002', '업무 화면 기본 탭 순서', 'busy']]);
+  edit((s) => { s.pairs = { 'be000002|be000001': { at: new Date().toISOString(), state: 'done' }}; });
+  assert.equal((await pairs()).length, 0, '앞뒤가 바뀌어도 안 물음');
+  edit((s) => { s.pairs = {}; }); assert.equal((await pairs()).length, 1);
+  // 묶는 중인 방은 셋째 방과도 안 물음
+  rooms([['be000001', '업무 화면 기본 탭 정하기', 'busy'], ['be000002', '업무 화면 기본 탭 순서', 'busy'], ['be000003', '업무 화면 기본 탭 색', 'busy']]);
+  const long = new Date(Date.now() - 3 * 3600e3).toISOString(), PJS = () => JSON.parse(fs.readFileSync(PJ, 'utf8'));
+  edit((s) => { s.asks = {}; s.pairs = { 'be000001|be000002': { at: long, state: 'merge', mergeAt: long } }; s.queue = [{ qid: 'replyx', project: 'demo', title: '묶기 전 정리', resumeSessionId: sid('be000002'), task: '멈춰 줘', createdAt: long }]; });
+  assert.deepEqual((await pairs()).filter((a) => a.pair.includes('be000001') || a.pair.includes('be000002')), []);
+  await board.mergeTick(await build(), PJS(), Date.now());
+  assert.equal(board.loadState().pairs['be000001|be000002'].state, 'merge', '대기열에 있는 동안은 취소 안 함');
+  edit((s) => { s.queue = []; }); await board.mergeTick(await build(), PJS(), Date.now());
+  assert.equal(board.loadState().pairs['be000001|be000002'].state, 'merge', '전한 때부터 2시간');
+  await board.mergeTick(await build(), PJS(), Date.now() + 3 * 3600e3);
+  assert.equal(board.loadState().pairs['be000001|be000002'].state, 'done');
+});
+
 test('같은 질문을 두 방이 그대로 올린 것만 한 장', () => {
   const q = { project: 'demo', title: '상품 4건 옮기기', question: '창고 상품 네 건을 새 분류로 옮기는 일 사진 이름 가격 재고 확인 끝\n**상품 4건을 옮길까요?**' };
   assert.ok(board.sameAsk({ ...q, room: 'a' }, { ...q, room: 'b' })); assert.ok(!board.sameAsk({ ...q, room: 'a' }, { ...q, room: 'b', question: '**분류 이름을 바꿀까요?**' }));

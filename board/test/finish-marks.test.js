@@ -105,40 +105,15 @@ test('새 일 — 중요도·단계 칸이 대기 일에 · 이상한 값은 버
   assert.equal(board.loadState().roomMeta.dddd0001.imp, 'low');
 });
 
-test('↩ 다시 볼 끝난 일 — 들여오기 · 이어서 하기(같은 대화로 대기) · 괜찮아요(완료 기록 그대로)', async () => {
-  const sid1 = 'eeee0001-0000-0000-0000-000000000000', sid2 = 'eeee0002-0000-0000-0000-000000000000';
-  const st = board.loadState(); st.queue = []; st.recheck = {};
-  st.completed[sid1] = { sessionId: sid1, id: 'eeee0001', name: '다르게 한 일', project: 'demo', confirmedAt: '2026-12-15T00:00:00Z', report: '✅ x' };
-  st.completed[sid2] = { sessionId: sid2, id: 'eeee0002', name: '남은 일', project: 'demo', confirmedAt: '2026-12-15T00:00:00Z', report: '✅ y' };
-  board.saveState(st);
-  fs.writeFileSync(path.join(sb.dir, 'log', 'recheck-import.json'), JSON.stringify([{ sid: sid1, kind: 'diff', why: '버튼 이름 그대로', left: '이름 바꾸기' }, { sid: sid2, kind: 'next', why: '2단계 안 생김' }, { sid: 'ffffffff-0000-0000-0000-000000000000', kind: 'diff', why: '완료 목록에 없음' }]));
-  assert.equal(board.recheckImport(), 2);
-  assert.equal(board.recheckImport(), 0);   // 파일은 .done 으로
-  let list = board.recheckList(board.loadState());
-  assert.equal(list.length, 2);
-  const [c1, j1] = await call('/api/recheck/' + sid1 + '/resume', {});
-  assert.equal(c1, 200, JSON.stringify(j1));
-  const s1 = board.loadState();
-  const q = s1.queue.find((x) => x.resumeSessionId === sid1);
-  assert.ok(q, '같은 대화로 이어서 하는 대기 일');
-  assert.match(q.task, /버튼 이름 그대로/); assert.match(q.task, /이름 바꾸기/);
-  assert.equal(board.recheckList(s1).find((x) => x.sid === sid1).state, 'queued');
-  const [c1b] = await call('/api/recheck/' + sid1 + '/resume', {});
-  assert.equal(c1b, 409);   // 두 번 안 넣음
-  const [c2, j2] = await call('/api/recheck/' + sid2 + '/ok', {});
-  assert.equal(c2, 200, JSON.stringify(j2));
-  const s2 = board.loadState();
-  assert.equal(s2.recheck[sid2], undefined);
-  assert.ok(s2.completed[sid2], '완료 기록은 그대로');
-  // 이어서 한 방이 다시 완료되면 칸에서 빠짐
-  s2.completed[sid1].confirmedAt = new Date(Date.now() + 1000).toISOString(); board.saveState(s2);
-  board.finishTick([]);
-  assert.equal(board.loadState().recheck[sid1], undefined);
+test('↩ 다시 볼 끝난 일 — 주소가 없어짐 (D34)', async () => {
+  const [c] = await call('/api/recheck/eeee0001-0000-0000-0000-000000000000/ok', {}); assert.equal(c, 404);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /다시 볼 끝난 일/);
   board.server.close();
 });
 
 test('일 머리글에 표지 규칙 · AI 테스트 글에 처음 요청', () => {
   const h = board.taskHeader();
+  assert.match(h, /남은 일을 둔 채 ✅ 로 끝내지 않는다[\s\S]*넘김: </);
   assert.match(h, /\[요청과 다름\]/); assert.match(h, /\[단계 M\/N\]/); assert.match(h, /"chain":\{"stage"/);
   const t = board.browseCheckTask({ key: 'demo', name: 'Demo' }, { id: 'aaaa0001', name: '일', claims: '', asked: '처음 요청 원문' }, [{ url: 'https://x/1' }]);
   assert.match(t, /처음 맡긴 일\(대조용\)/); assert.match(t, /처음 요청 원문/); assert.match(t, /\[요청과 다름\]/);

@@ -33,7 +33,7 @@ test('상황판이 쓴 글·단추만 누름은 사람 말이 아님 · 터미�
 });
 test('서버 글 속 자리 표시가 바뀌지 않았는지', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  for (const x of ["가 적은 것: '", "메모: '", '\\n\\n이어서 할 일: ', '\\n\\n«이어서 할 일(then)»', '\\n\\n상황판은 이 카드를', '\\n\\n할 것: 질문이면', "'먼저 처음 요청과", '가 덧붙인 말 (', '오류는 5초 뒤 다시.']) assert.ok(src.includes(x), x);
+  for (const x of ["가 적은 것: '", "메모: '", '\\n\\n이어서 할 일: ', '\\n\\n«이어서 할 일(then)»', '\\n\\n상황판은 이 카드를', '\\n\\n할 것: 질문이면', '가 덧붙인 말 (', '오류는 5초 뒤 다시.']) assert.ok(src.includes(x), x);
 });
 test('화면으로 가는 말풍선 — 긴 머리글에 밀려 잘리지 않음 · 남긴 말도 «__OWNER__» · 판정용 글은 그대로', () => {
   const f = path.join(sb.root, 'sp.jsonl'), long = '가'.repeat(7000) + '끝';

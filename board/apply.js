@@ -72,13 +72,4 @@ function edited(jsonl, dir) {
   for (const m of s.matchAll(/"name":"(?:Edit|Write|NotebookEdit|MultiEdit)","input":\{[^}]{0,80}?"file_path":"([^"]+)"/g)) if (m[1].startsWith(dir)) return true;
   return /git (?:-C \S+ )?commit|sed -i|write_text|writeFileSync|open\([^)\n]{0,200}['"]w/.test(s);
 }
-/** 이미 완료 목록으로 간 일이 정말 끝났었나 — { kind, why, left } 또는 null. handed: 다른 방·대기열이 맡았다고 적은 것은 뺌 */
-function hidden(c, marks, needsNext, opt) {
-  const rep = String(c.report || ''), first = clip(rep.split('\n').find((x) => x.trim()) || '', 180), handed = (t) => /대기열|다른\s*방|새\s*방|저절로|다음\s*배포|맡고\s*있|이미\s*(?:있는|올라가)[^\n]{0,40}카드|queue|another session|existing card/i.test(String(t || ''));
-  if (/^\s*[⏸❌🕓]/u.test(rep)) return { kind: 'waiting', why: first };
-  const x = check(rep, opt); if (x && x.why !== 'when') return { kind: x.why === 'proposal' ? 'proposal' : 'apply', why: x.line || first, left: x.cmds[0] };
-  if (marks && marks.left && !handed(marks.left)) return { kind: 'partial', why: first, left: marks.left };
-  if (needsNext && !handed(marks.stage && marks.stage.next)) return { kind: 'next', why: first, left: marks.stage.next };
-  return null;
-}
-module.exports = { cardCmds, read, check, norm, edited, hidden };
+module.exports = { cardCmds, read, check, norm, edited };
