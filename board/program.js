@@ -274,7 +274,7 @@ function roomTalk(file, roomName) {
   const textOf = (m) => typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('\n') : '';
   for (const line of talkLines(file)) {
     let o; try { o = JSON.parse(line); } catch (_) { continue; }
-    if (!o || o.isSidechain || o.isMeta || !o.message) continue;
+    if (!o || o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) continue;   // 요약은 사람 말이 아님
     let t = textOf(o.message).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
     if (!t) continue;
     if (o.type === 'user' && o.message.role === 'user') {

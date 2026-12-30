@@ -686,6 +686,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .msg.owner { align-self: flex-end; background: var(--me-bg); color: var(--me-text); border-bottom-right-radius: 4px; }
   .msg.claude { align-self: flex-start; background: var(--gray-bg); border-bottom-left-radius: 4px; }
   .msg.system { align-self: center; background: transparent; color: var(--muted); font-size: 12px; border: 1px dashed var(--line); max-height: 80px; overflow: hidden; }
+  .chat > .msg { flex-shrink: 0; }
   .typing { color: var(--muted); font-size: 13px; font-style: italic; }
   .flow { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--gray-bg); font-size: 13px; }
   .flow .fl-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }

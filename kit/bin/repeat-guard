@@ -77,7 +77,7 @@ def user_texts(path):
                     d = json.loads(line)
                 except Exception:
                     continue
-                if d.get('type') != 'user' or d.get('isMeta'):
+                if d.get('type') != 'user' or d.get('isMeta') or d.get('isCompactSummary'):  # 자동 요약은 사람 말이 아님
                     continue
                 c = (d.get('message') or {}).get('content')
                 if isinstance(c, list):

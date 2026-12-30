@@ -1155,6 +1155,8 @@ function cmdGist(cmd) {
   else what = c ? K('명령 ', 'command ') + c : K('명령', 'command');
   return what + (files.length ? ' — ' + files.join(', ') : '');
 }
+const isSummary = (o) => !!(o && o.isCompactSummary);
+const SUMMARY_SAY = () => K('(대화가 길어져 Claude 가 앞 내용을 요약하고 이어서 일함)', '(The conversation got long, so Claude summarized it and carried on)');
 /** 방이 이번 차례에 마지막으로 쓴 글 한 줄 — «무엇을 하려는지» 를 방 자기 말로 */
 function lastSayOf(evs) {
   for (const o of evs) {
@@ -1162,7 +1164,7 @@ function lastSayOf(evs) {
     if (o.type === 'user') {
       const c = o.message && o.message.content;
       const isResult = Array.isArray(c) && c.some((b) => b && b.type === 'tool_result');
-      if (!isResult && textOf(o.message).trim() && !o.isMeta) return null;   // 새 지시 — 그 앞 말은 지난 차례
+      if (!isResult && textOf(o.message).trim() && !o.isMeta && !isSummary(o)) return null;   // 새 지시 — 그 앞 말은 지난 차례
       continue;
     }
     if (o.type !== 'assistant') continue;
@@ -1232,6 +1234,7 @@ function flowOf(o) {
     const errs = blocks.filter((b) => b && b.type === 'tool_result' && b.is_error);
     if (errs.length) return [{ k: 'err', t: K('명령 오류: ', 'Command error: ') + cut(typeof errs[0].content === 'string' ? errs[0].content : textOf({ content: errs[0].content }), 140), at }];
     if (blocks.some((b) => b && b.type === 'tool_result')) return [];
+    if (isSummary(o)) return [{ k: 'say', t: SUMMARY_SAY(), at }];
     if (o.isMeta) return [];
     const t = textOf(m).trim();
     if (!t || (t.startsWith('<') && !t.startsWith('<bash-input>'))) return [];
@@ -1852,7 +1855,7 @@ function readTranscriptRaw(file) {
       for (let i = tail.length - 1; i >= 0; i--) {
         if (!tail[i].includes('"user"')) continue;
         let o; try { o = JSON.parse(tail[i]); } catch (_) { continue; }
-        if (o.isSidechain || o.type !== 'user' || !o.message) continue;
+        if (o.isSidechain || o.type !== 'user' || !o.message || isSummary(o)) continue;
         const t = textOf(o.message).trim();
         if (!t) continue;   // 명령 결과(tool_result)
         if (o.isMeta && !GRACE_RE.test(t)) continue;   // 경고 자체가 isMeta 줄 — 그 뒤 훅 알림(Stop hook feedback 등)은 사람 말이 아니다
@@ -1870,7 +1873,7 @@ function readTranscriptRaw(file) {
         if (o.type === 'user') {
           if (!t) continue;   // 명령 결과
           if (o.isMeta && /^Stop hook feedback/i.test(t)) { hook = true; continue; }
-          if (o.isMeta) continue;
+          if (o.isMeta || isSummary(o)) continue;
           break;
         }
         if (o.type === 'assistant' && hook && t && STATUS_HEAD_RE.test(firstLine(t))) {
@@ -2094,6 +2097,7 @@ function msgLine(lineBuf, out) {
     const m = o.message;
     if (!m) return;
     if (o.type === 'user' && m.role === 'user') {
+      if (isSummary(o)) { out.push({ who: 'system', at: o.timestamp || null, text: SUMMARY_SAY() }); return; }
       let t = textOf(m).trim();
       // «/개발시작» 같은 명령은 펼쳐진 원문(수십 줄)이 들어온다 — 명령 이름만 남긴다
       const cmd = t.match(/<command-name>([^<]+)<\/command-name>/);
@@ -8411,7 +8415,7 @@ function turnReports(file) {
     const t = textOf(o.message).trim();
     if (!t) continue;
     if (o.type === 'user') {
-      if (o.isMeta || t.startsWith('<') || /^Stop hook feedback/i.test(t)) continue;   // 훅·배경 일 알림은 사람 말이 아님
+      if (o.isMeta || isSummary(o) || t.startsWith('<') || /^Stop hook feedback/i.test(t)) continue;   // 훅·배경 일 알림은 사람 말이 아님
       break;
     }
     if (o.type === 'assistant' && STATUS_HEAD_RE.test(firstLine(t))) out.unshift({ text: t, at: Date.parse(o.timestamp) || null });
@@ -15422,7 +15426,7 @@ function lastUserText(cwd, sessionId) {
     const lines = readSlice(transcriptPath(cwd, sessionId), true, 1024 * 1024).split('\n').reverse();
     for (const l of lines) {
       let j; try { j = JSON.parse(l); } catch (_) { continue; }
-      if (j.type !== 'user' || !j.message || j.isMeta) continue;
+      if (j.type !== 'user' || !j.message || j.isMeta || isSummary(j)) continue;
       const t = textOf(j.message).trim();
       if (t && !t.startsWith('<')) return t;
     }

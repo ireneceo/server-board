@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-30
+
+- **Automatic conversation summaries no longer look like something you said** — when a conversation gets long, Claude summarizes it and carries on, and that summary showed up as a chat bubble under your name. It is now a one-line notice, and the board no longer counts it as your answer to a question or as a new instruction.
+- **Notice lines are readable again in long conversations** — in a long chat the small notice lines were squeezed until their text disappeared.
+
 ## [0.7.5] - 2026-12-29
 
 - **Chat bubbles show what you wrote** — the first bubble in a session used to start with the rules the board adds for the AI, pushing your own words out of sight. Bubbles now show only your words (attachments as file names, answers with the question they belong to); messages you sent while a session was working appear under your name instead of as a notice. The full text the session received is one click away.

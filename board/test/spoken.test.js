@@ -45,3 +45,17 @@ test('화면으로 가는 말풍선 — 긴 머리글에 밀려 잘리지 않음
   assert.equal(out[2].who, 'system'); assert.equal(out[2].full, undefined); assert.equal(out[3].text, '터미널 말');
   assert.equal(raw[1].who, 'system'); assert.match(raw[0].text, /^\[상황판에서/); assert.ok(out.every((m) => !m.sp && !m.raw));
 });
+test('대화가 길어져 Claude 가 만든 요약 — 사람 말풍선도, 답도, 새 지시도 아님 (2026-12-30)', () => {
+  const f = path.join(sb.root, 'sum.jsonl'), at = (n) => new Date(Date.now() - 60000 + n * 1000).toISOString();
+  const SUM = 'This session is being continued from a previous conversation that ran out of context.';
+  const L = (type, text, n, x) => JSON.stringify(Object.assign({ type, timestamp: at(n), message: { role: type, content: type === 'user' ? text : [{ type: 'text', text }] } }, x));
+  const flag = { isCompactSummary: true, isVisibleInTranscriptOnly: true };
+  fs.writeFileSync(f, [L('user', say, 0), L('assistant', '✅ 완료 — 앞 보고', 1), L('user', SUM, 2, flag), L('user', '<artifact-content-authored-by-others/>\n' + SUM, 3, flag), L('assistant', '✅ 완료 — 뒤 보고', 4)].join('\n') + '\n');
+  const raw = board.readMessages(f), out = board.withAuthors(raw, 'dddd5555');
+  assert.deepEqual(out.map((m) => m.who), ['owner', 'claude', 'system', 'system', 'claude']);
+  assert.ok(!JSON.stringify(out).includes('being continued')); assert.match(out[2].text, /요약/);
+  assert.equal(raw.filter((m) => m.who === 'owner').length, 1, '«답했음» 판정이 세는 사람 말');
+  assert.deepEqual(board.turnReports(f).map((x) => x.text), ['✅ 완료 — 앞 보고', '✅ 완료 — 뒤 보고'], '요약은 차례를 끊지 않음');
+  const fl = board.flowParse(fs.readFileSync(f, 'utf8'));
+  assert.equal(fl.filter((e) => e.k === 'user').length, 1); assert.ok(!JSON.stringify(fl).includes('being continued'));
+});
