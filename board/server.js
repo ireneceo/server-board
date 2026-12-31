@@ -8750,6 +8750,12 @@ function applyProj(proj, st) {
   return { key: proj.key, noDeploy: !proj.routineDeploy && !proj.manualDeploy || undefined, bundle: bundleOn(proj, st) || undefined, deploy: sh.length ? sh : undefined };
 }
 const APPLY_BACK_MS = 14 * 864e5;
+function roomMoved(r) {
+  const f = transcriptPath(r.cwd, r.sessionId); if (!f) return false;
+  const a = ((agentsShared.v || {}).list || []).find((x) => x && x.id === r.id);
+  if (a && a.status === 'busy' && !/^busy/.test(r.rawStatus || '')) return true;
+  const t = readTranscript(f); return t.readable && t.lastActivity !== r.lastActivity;
+}
 /** 끝난 방마다 — 반영이 안 끝난 ✅ 는 한 번 돌려주고, 다시 와도 명령만 있으면 상황판이 카드로 올림 */
 function applyTick(st, rooms, projOf, now, tell, queued, done) {
   if (!st.applySince) { st.applyLive = new Date(now).toISOString(); st.applySince = new Date(now - APPLY_BACK_MS).toISOString(); return true; }   // 처음 — 지난 2주 끝난 방은 🟠 표시만(되묻지 않음)
@@ -8773,7 +8779,7 @@ function applyTick(st, rooms, projOf, now, tell, queued, done) {
     const x = applyOf(st, r.id, r.lastReport, r.lastReportAt);
     // 남은 일을 둔 채 ✅ — 넘긴 번호가 없으면 방마다 한 번만 되돌려 «끝까지 하거나 넘기고 다시 보고» (D34 · 팀원 방은 표지만)
     { const mk = FM.parseMarks(r.lastReport);
-      if (mk.left && !m.leftAsked && r.lastReportAt > Date.parse(st.leftLive) && !handedOf(st, r.id, mk) && !(st.roomBy || {})[r.id] && !queued(r)) {
+      if (mk.left && !m.leftAsked && r.lastReportAt > Date.parse(st.leftLive) && !handedOf(st, r.id, mk) && !(st.roomBy || {})[r.id] && !queued(r) && !roomMoved(r)) {
         m.leftAsked = new Date(now).toISOString(); ch = true;
         const both = !old && x && !x.card && !m.applyAsked; if (both) m.applyAsked = m.leftAsked;
         tell(r, leftBack(mk) + (both ? '\n\n' + applyBack(x, bundleBusy(st, p)) : ''), K('남은 일까지 하고 다시 보고: ', 'Finish what is left and report again: '));
@@ -8782,7 +8788,7 @@ function applyTick(st, rooms, projOf, now, tell, queued, done) {
       } }
     { const lt = APPLY.read(r.lastReport); if (lt.mark === 'later' && m.handAt !== r.lastReportAt && laterHanded(st, r.id, lt.markText)) { m.handAt = r.lastReportAt; ch = true; } }   // 넘긴 카드가 나중에 빠져도 다시 «반영 대기» 로 안 돌아감
     if (!x) { if (m.applyAsked) { delete m.applyAsked; ch = true; } continue; }
-    if (old || x.card || queued(r) || (x.why === 'wait' && (x.soft || !(r.lastReportAt > Date.parse(st.waitLive))))) continue;
+    if (old || x.card || queued(r) || (x.why === 'wait' && (x.soft || !(r.lastReportAt > Date.parse(st.waitLive)))) || roomMoved(r)) continue;
     if (!m.applyAsked) {
       m.applyAsked = new Date(now).toISOString(); ch = true;
       // 묶음 솔루션에서 다른 방이 일하는 중·이미 되물음 — 방마다 묶음을 만들지 않게 «묶음 대기» 에 담음 (D28·D36)
@@ -8916,7 +8922,7 @@ function finishTick(rooms) {
     if (byBoard >= mk.stage.of - 1) continue;
     if ((st.roomBy || {})[r.id]) continue;   // 팀원 방 — 승인 없이 넣지 않음(카드에 «다음 단계 방 없음» 만)
     projects = projects || loadProjects();
-    const proj = projects.find((p) => p.key === r.project); if (!proj) continue;
+    const proj = projects.find((p) => p.key === r.project); if (!proj || roomMoved(r)) continue;
     const qid = 'stg' + now.toString(36) + Math.random().toString(36).slice(2, 5);
     const n = mk.stage.n + 1, of = mk.stage.of;
     st.queue.push({ qid, project: proj.key, task: stageTask(r, m, mk), title: K('이어서 ' + n + '/' + of + '단계: ', 'Stage ' + n + '/' + of + ': ') + String(r.name || '').replace(/^(이어서 \d+\/\d+단계|Stage \d+\/\d+): /, '').slice(0, 40), createdAt: new Date(now).toISOString(),
@@ -9069,7 +9075,7 @@ function askLinesTick(rooms) {
   for (const r of rooms || []) {
     if (r.kind !== 'background' || !r.id || !r.sessionId || r.turnOpen || r.pendingReply || done[r.sessionId] || typeof r.lastReport !== 'string' || !/^\s*(✅|⏸|❌)/u.test(r.lastReport)) continue;
     const m = roomMeta(st, r.id), ps = roomParts(st, r.id, r.lastReport);
-    if (ps && !m.splitAsked && !queued(r) && ps.some((x) => x.state === 'missing') && proj(r.project)) {
+    if (ps && !m.splitAsked && !queued(r) && ps.some((x) => x.state === 'missing') && proj(r.project) && !roomMoved(r)) {
       m.splitAsked = iso; ch = true;
       tell(r, K('[상황판 — 일마다 나눠서 다시 보고] 이 방은 일 ' + ps.length + '개를 같이 맡았는데 보고가 일마다 나뉘지 않아 받지 않았어(빠진 칸: ' + ps.filter((x) => x.state === 'missing').map((x) => x.n + '. ' + x.title).join(' · ') + '). 새로 일하지 말고 같은 내용을 다시 보고해:\n' + BATCH_SHAPE, '[Board — report again, one block per task] This session has ' + ps.length + ' tasks but the report was not split per task, so it was not accepted (missing: ' + ps.filter((x) => x.state === 'missing').map((x) => x.n + '. ' + x.title).join(' · ') + '). Do no new work; report the same content again:\n' + BATCH_SHAPE_EN), K('일마다 다시 보고: ', 'Report per task: '));
       writeLog({ action: 'batch-split-asked', room: r.id, name: r.name, missing: ps.missing || ps.filter((x) => x.state === 'missing').map((x) => x.n) });

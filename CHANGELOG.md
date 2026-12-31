@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.7.11] - 2026-12-31
+
+- **A session you just continued is no longer asked to report again** — if you sent a follow-up while the board was still reading the session list, the board could act on the old report and queue «finish what is left», «apply it and report again» or a next stage for a session that was already working. It now skips that session and looks again on the next refresh.
+- **More «not on the test server yet» reports are recognized** — a bare «It is not live yet.» right after the result, a second line that refers to the first, and sentences that also mention production («not on the test server yet, production with the next deploy») now show «Waiting to be applied» instead of «Done».
+- **No more pause on unusual link lines** — a report line with many broken links in a row could hold up the board for over a second.
+
 ## [0.7.10] - 2026-12-31
 
 - **Fewer false «Waiting to be applied» labels** — finished work was sometimes labelled «Waiting to be applied» because its report used similar words for something else: a check note about what you see «after you apply» something on the screen, a note that a project has not been deployed to production yet, or a sentence such as «the plan has not gone up yet». Those sessions now stay «Done». Reports that say the change is not on the test server yet are still caught.

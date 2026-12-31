@@ -7,7 +7,10 @@ const http = require('http');
 const A = require('../apply');
 const { loadBoard } = require('./sandbox');
 
+// 앞 시험의 버튼이 0.3초 뒤로 예약한 대기열 처리가 다음 시험 도중에 돌면, 옛 방 목록을 든 채 새 상태에 되묻기를 넣음(40번에 1번 «2건») — 여기선 대기열 처리를 안 쓰므로 예약하지 않는다
 const { board, sb } = loadBoard({ config: { team: { memberAnswers: 'project', members: [{ user: 'mem', name: '팀원', role: 'member', projects: ['demo'] }, { user: 'rev', name: '검토', role: 'reviewer', projects: ['demo'] }] } } });
+const later = global.setTimeout; global.setTimeout = (fn, ...a) => (fn === board.queueTick ? { unref() {} } : later(fn, ...a));
+test.beforeEach(() => board.buildBoard());   // 만드는 중이던 화면이 끝난 뒤에 상태를 바꿈
 test.after(() => { delete process.env.FAKE_AGENTS; sb.cleanup(); });
 const cwd = path.join(sb.root, 'proj'), PJ = path.join(sb.home, 'dev-server', 'projects.json');
 const setProj = (x) => fs.writeFileSync(PJ, JSON.stringify([Object.assign({ key: 'demo', name: 'Demo', dir: cwd, stateFile: 'session-state.md' }, x)]));
@@ -47,6 +50,22 @@ test('판정 — 걸려야 할 것과 걸리면 안 되는 것', () => {
   assert.equal(why('시험 서버에는 아직 안 올라갔습니다.\n[반영] 끝남 — 시험 서버'), undefined, '[반영] 줄이 이김');
   assert.equal(why('[반영] 나중에 — 담당자 · 403 묶음', { bundle: true }), 'wait'); assert.equal(why('[반영] 나중에 — 다음 배포 때'), undefined);
   assert.equal(why('고쳤습니다.', { bundle: true, edited: true }), 'wait', '반영 단계가 있는데 카드·묶음·[반영] 이 없음'); assert.equal(why('고쳤습니다.', { bundle: true, edited: true, cards: ['sudo x'] }), undefined); assert.equal(why('고쳤습니다.', { edited: true }), undefined);
+});
+
+test('판정 — 서버 이름 없는 한마디 · 운영 말이 섞인 문장 · 긴 줄에서 멈추지 않음 (0.7.10 뒤)', () => {
+  const why = (t) => (A.check(t, { task: '바꿔 줘' }) || {}).why;
+  for (const t of ['✅ Done — updated the colour. It is not live yet.', "✅ Done — new header.\nIt isn't live yet.", '✅ 완료 — 버튼 색\n아직 안 올라갔습니다.', '✅ 버튼 색을 고쳤습니다.\n화면에는 아직 안 올라갔습니다.', '✅ 완료\n가\n나\n시험 서버에는 아직 반영되지 않았고 운영은 다음 배포 때', '✅ 완료\n가\n나\n운영은 다음 배포 때고, 시험 서버에는 아직 안 올라갔습니다.']) assert.equal(why(t), 'wait', t);
+  for (const t of ['✅ 운영 배포 준비\n아직 안 올라갔습니다.', '✅ 완료 — 1장 그대로 둠\n요금제가 아직 올라가지 않았습니다.', '✅ 완료\n가\n나\n아직 안 올라갔습니다.', '✅ 완료\n가\n나\n시험 서버에는 올렸고 운영 서버에는 아직 안 올라갔습니다.', '✅ 완료\n가\n나\n시험 서버에 반영했지만, 운영은 아직 반영되지 않았습니다.']) assert.equal(why(t), undefined, t);
+  for (const u of ['http://a-', 'http://a- ', '아직 안 ', '고, ']) { const t0 = process.hrtime.bigint(); A.read('✅ 완료\n' + u.repeat(Math.floor(2000 / u.length))); assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 300, '느림: ' + u); }
+});
+
+test('방 목록을 셈하는 사이 사람이 이어서 시킨 방에는 되묻지 않음', async () => {
+  setProj({}); wipe({ waitLive: new Date().toISOString() }); rooms(['ab000009', '색 바꾸기']); say('ab000009', [['a', REP, 1]]); await build(); assert.equal(board.loadState().queue.length, 0);
+  // 방 목록을 만든 뒤 상황판이 처음 쉬는 틈(setImmediate)에 끼어듦
+  const gap = async (fn) => { const si = global.setImmediate; let n = 0; global.setImmediate = (f, ...a) => { if (!n++) { global.setImmediate = si; fn(); } return si(f, ...a); }; try { board.resetAgentsCache(); await board.buildBoard(); } finally { global.setImmediate = si; } assert.equal(n, 1); };
+  await gap(() => { edit((s) => { s.waitLive = iso(-9); }); say('ab000009', [['a', REP, 1], ['u', '이어서 해 줘', 2]]); });
+  assert.deepEqual(board.loadState().queue.map((q) => q.title), []);
+  say('ab000009', [['a', REP, 1], ['u', '이어서 해 줘', 2], ['a', REP, 3]]); await build(); assert.equal(board.loadState().queue.length, 1, '다시 멈추면 그때 되물음');
 });
 
 test('실사례 — «반영 대기» · 완료로 안 넘어감 · 방에 한 번 되묻기 · 다시 반영 끝남이면 풀림', async () => {
@@ -126,7 +145,7 @@ test('팀원·중간 컨펌자가 누르면 묶음 대기에만 — 묶음 만�
 test('다른 일로 넘긴 «나중에» 는 끝남 · 번호 없는 «나중에» 는 반영 대기 · 그 번호가 들어가면 풀림', async () => {
   setProj({}); wipe({ queue: [{ qid: 'my9aaaa1', project: 'demo', task: 'x', title: 'x', createdAt: iso(1) }] }); rooms(['af000001', '가'], ['af000002', '나']);
   say('af000001', [['a', '✅ 완료\n[반영] 나중에 — 다음 방 · 대기열 my9aaaa1', 1]]); say('af000002', [['a', '✅ 완료\n[반영] 나중에 — 담당자 · 403 묶음', 1]]);
-  let d = await build(); assert.equal(room(d, 'af000001').status.label, '끝남'); assert.equal(room(d, 'af000002').status.label, '반영 대기'); assert.equal(board.loadState().queue.length, 1, '되묻지 않음');
+  let d = await build(); assert.equal(room(d, 'af000001').status.label, '끝남'); assert.equal(room(d, 'af000002').status.label, '반영 대기'); assert.deepEqual(board.loadState().queue.map((q) => q.qid + ' ' + q.title + ' ' + (q.resumeSessionId || '')), ['my9aaaa1 x '], '되묻지 않음');
   edit((s) => { s.queue = []; }); assert.equal(room(await build(), 'af000001').status.label, '끝남', '넘긴 일이 시작돼 빠져도');
   edit((s) => { s.askLines = { 'demo|b': { state: 'done', seq: 404, at: iso(9), rooms: [] } }; }); d = await build(); assert.equal(room(d, 'af000002').status.label, '끝남');
 });

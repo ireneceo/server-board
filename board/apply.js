@@ -17,11 +17,20 @@ const YET_RE = /아직|\byet\b/i;
 const YET_PLACE_RE = /(?:시험|테스트|개발|스테이징|검수)\s*(?:서버|사이트|환경)|서버(?:에|에는|엔)(?=\s)|\b(?:test|dev|staging)\s+(?:server|site)|\b(?:the|your) server\b/i;
 const YET_NEG_RE = /(?:안|못)\s*(?:올라|올렸|올린|올림|들어갔|들어간|반영|적용|배포)|(?:올라가|올리|들어가|(?:반영|적용|배포)(?:하|되)?)지(?:는|도)?\s*(?:않(?!은|는\s)|못)|(?:반영|적용|배포)\s*(?:안\s*(?:됨|됐|했|함)|전(?:입니다|이에요|이고|이라|임|\s*[.)]?\s*$))|\bnot (?:yet )?(?:been )?(?:applied|deployed|live|uploaded)\b|\b(?:is|are|has|have)n['’]t (?:been )?(?:applied|deployed|live)\b/i;
 const YET_OUT_RE = /운영|이번\s*배포|공개|GitHub|스토어|production|\bstore\b/i;
-const YET_LINK_RE = /https?:\/\/\S+[^\n]*?[—–-]\s*(?:⚠\uFE0F?\s*)?(?:시험\s*서버에?\s*)?(?:(?:반영(?:한|된)?|적용(?:된)?)\s*(?:뒤|후|되면)|after (?:it is )?(?:applied|deployed))/iu;   // 확인할 곳 — «반영 뒤 …가 보임» · «적용한 뒤» 는 쓰는 사람이 화면에서 적용하는 말이라 안 셈(방 7c3d20bf)
-const YET_BARE_RE = /반영|적용|배포|고쳤|고친|바꿨|바꾼|수정|커밋|appl|deploy|fix|chang/i;   // 서버 이름이 없을 때 — «글 8편은 아직 올라가지 않습니다»·«요금제가 아직 올라가지 않았습니다» 는 코드 얘기가 아님
-function notYet(raw, n) {
-  if (YET_LINK_RE.test(raw) && !YET_OUT_RE.test(raw)) return raw;
-  return raw.split(/(?<=[.!?。])\s+/).find((t) => { const s = t.replace(/«[^»]*»/g, ' '); return YET_RE.test(s) && YET_NEG_RE.test(s) && !YET_OUT_RE.test(s) && (YET_PLACE_RE.test(s) || (n <= 2 && YET_BARE_RE.test(raw) && !YET_OUT_RE.test(raw))); });
+const YET_LINK_RE = /[—–-]\s{0,9}(?:⚠\uFE0F?\s*)?(?:시험\s*서버에?\s*)?(?:(?:반영(?:한|된)?|적용(?:된)?)\s*(?:뒤|후|되면)|after (?:it is )?(?:applied|deployed))/iu;   // 주소 뒤쪽만 잘라서 봄(yetLink) — 한 정규식으로 이으면 «http://a-» 가 되풀이된 줄에서 1.5초 멈춤 · 확인할 곳 — «반영 뒤 …가 보임» · «적용한 뒤» 는 쓰는 사람이 화면에서 적용하는 말이라 안 셈(방 7c3d20bf)
+const YET_BARE_RE = /반영|적용|배포|고쳤|고친|바꿨|바꾼|수정|커밋|appl|deploy|fix|chang|updat|commit|push|merg|releas/i;   // 서버 이름이 없을 때 — «글 8편은 아직 올라가지 않습니다»·«요금제가 아직 올라가지 않았습니다» 는 코드 얘기가 아님
+const YET_ONLY_RE = /^[\s>*_✅-]*(?:(?:단|다만|but|however),?\s+)?(?:(?:아직|yet)\s|(?:it(?:['’]s|\s+is(?:n['’]t)?|\s+has(?:n['’]t)?)|this\s+is(?:n['’]t)?|not)\s)/iu;   // «아직 안 올라갔습니다.»·«It is not live yet.» — 무엇이인지 안 쓴 한마디는 방금 한 일 얘기
+const YET_CUT_RE = /(?<=[가-힣](?:고|며|지만|는데|은데))[\s,]+|[,;]\s*|\s+(?:and|but|while)\s+/i;
+const yetLink = (raw) => { const i = raw.search(/https?:\/\/\S/i); return i >= 0 && YET_LINK_RE.test(raw.slice(i + 8)); };
+/** 이 줄이 «아직 안 올라감» 인가 — 그 문장 · head = 첫 줄(둘째 줄일 때 같이 봄) */
+function notYet(raw, n, head) {
+  if (yetLink(raw) && !YET_OUT_RE.test(raw)) return raw;
+  const top = n <= 2 ? (n === 2 ? head + '\n' : '') + raw : '', topOk = !!top && !YET_OUT_RE.test(top), bare = topOk && YET_BARE_RE.test(top);
+  return raw.split(/(?<=[.!?。])\s+/).find((t) => {
+    const s = t.replace(/«[^»]*»/g, ' '); if (!YET_RE.test(s) || !YET_NEG_RE.test(s)) return false;
+    if (YET_OUT_RE.test(s)) return s.split(YET_CUT_RE).some((c) => YET_RE.test(c) && YET_NEG_RE.test(c) && YET_PLACE_RE.test(c) && !YET_OUT_RE.test(c));   // «시험 서버에는 아직 반영되지 않았고 운영은 다음 배포 때» — 운영 말이 없는 마디만
+    return YET_PLACE_RE.test(s) || bare || (topOk && s.length < 60 && YET_ONLY_RE.test(s));
+  });
 }
 // 바꿔 달라는 일인데 이 방이 솔루션 파일을 하나도 안 고쳤나(opt.noEdit) — 보고 글이 무엇이라 하든 그림·설명뿐
 const CHANGE_RE = /바꿔|바꾸|변경|고쳐|고치|수정|추가해|넣어|만들어|없애|빼\s*줘|삭제|옮겨|줄여|키워|\b(?:change|fix|add|remove|make|move)\b/i;
@@ -34,13 +43,13 @@ const NEVER_RE = /(?:실행|입력|붙여\s*넣|사용|쓰|넣|돌리)[^.\n]{0,1
 const RISKY_RE = /\brm\s+(?:-\S+\s+)*-\S*[rRf]|\b(?:mkfs|dd|shred|wipefs|shutdown|reboot|poweroff|userdel|fdisk|parted)\b|\b(?:drop|truncate)\s+(?:table|database)|\bsystemctl\s+(?:stop|disable|mask)\b|--force\b|reset\s+--hard/i;
 /** 보고에서 — { mark, markText, cmds, ask, prop } */
 function read(report) {
-  const o = { cmds: [] }; let prev = '', code = false, past = false, n = 0;
+  const o = { cmds: [] }; let prev = '', head = '', code = false, past = false, n = 0;
   for (const long of String(report || '').split('\n')) {
     const raw = long.slice(0, 2000), never = NEVER_RE.test(raw); if (never) { o.never = true; if (code) past = true; }
     if (/^\s*```/.test(raw)) { if (!code) past = PAST_RE.test(prev) || NEVER_RE.test(prev); code = !code; continue; }
     const m = !code && raw.match(MARK_RE);
     if (m) { if (!o.mark) { o.markText = clip(m[1], 240); o.mark = DONE_RE.test(o.markText) ? 'ok' : o.markText.length >= 6 && WHEN_RE.test(o.markText) ? 'later' : 'empty'; } continue; }
-    if (!code && raw.trim()) { n++; const y = !o.notyet && notYet(raw, n); if (y) o.notyet = clip(y.replace(/^[\s>*#✅-]+/u, ''), 200); }
+    if (!code && raw.trim()) { n++; const y = !o.notyet && notYet(raw, n, head); if (n === 1) head = raw; if (y) o.notyet = clip(y.replace(/^[\s>*#✅-]+/u, ''), 200); }
     const c = raw.match(CMD_RE);
     if (c) { if (!(never || (code ? past : PAST_RE.test(raw.replace(c[1], '')) || PAST_RE.test(prev) || NEVER_RE.test(prev)))) o.cmds.push(c[1].replace(/`.*$/, '').trim()); }
     else if (!code) {
