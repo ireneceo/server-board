@@ -16,11 +16,12 @@ const PROD_RE = /운영|production/i;
 const YET_RE = /아직|\byet\b/i;
 const YET_PLACE_RE = /(?:시험|테스트|개발|스테이징|검수)\s*(?:서버|사이트|환경)|서버(?:에|에는|엔)(?=\s)|\b(?:test|dev|staging)\s+(?:server|site)|\b(?:the|your) server\b/i;
 const YET_NEG_RE = /(?:안|못)\s*(?:올라|올렸|올린|올림|들어갔|들어간|반영|적용|배포)|(?:올라가|올리|들어가|(?:반영|적용|배포)(?:하|되)?)지(?:는|도)?\s*(?:않(?!은|는\s)|못)|(?:반영|적용|배포)\s*(?:안\s*(?:됨|됐|했|함)|전(?:입니다|이에요|이고|이라|임|\s*[.)]?\s*$))|\bnot (?:yet )?(?:been )?(?:applied|deployed|live|uploaded)\b|\b(?:is|are|has|have)n['’]t (?:been )?(?:applied|deployed|live)\b/i;
-const YET_OUT_RE = /운영|공개|GitHub|스토어|production|\bstore\b/i;
-const YET_LINK_RE = /https?:\/\/\S+[^\n]*?[—–-]\s*(?:⚠\uFE0F?\s*)?(?:시험\s*서버에?\s*)?(?:(?:반영|적용)(?:한|된)?\s*(?:뒤|후|되면)|after (?:it is )?(?:applied|deployed))/iu;   // 확인할 곳 — «반영 뒤 …가 보임»
+const YET_OUT_RE = /운영|이번\s*배포|공개|GitHub|스토어|production|\bstore\b/i;
+const YET_LINK_RE = /https?:\/\/\S+[^\n]*?[—–-]\s*(?:⚠\uFE0F?\s*)?(?:시험\s*서버에?\s*)?(?:(?:반영(?:한|된)?|적용(?:된)?)\s*(?:뒤|후|되면)|after (?:it is )?(?:applied|deployed))/iu;   // 확인할 곳 — «반영 뒤 …가 보임» · «적용한 뒤» 는 쓰는 사람이 화면에서 적용하는 말이라 안 셈(방 7c3d20bf)
+const YET_BARE_RE = /반영|적용|배포|고쳤|고친|바꿨|바꾼|수정|커밋|appl|deploy|fix|chang/i;   // 서버 이름이 없을 때 — «글 8편은 아직 올라가지 않습니다»·«요금제가 아직 올라가지 않았습니다» 는 코드 얘기가 아님
 function notYet(raw, n) {
   if (YET_LINK_RE.test(raw) && !YET_OUT_RE.test(raw)) return raw;
-  return raw.split(/(?<=[.!?。])\s+/).find((t) => { const s = t.replace(/«[^»]*»/g, ' '); return YET_RE.test(s) && YET_NEG_RE.test(s) && !YET_OUT_RE.test(s) && (n <= 2 || YET_PLACE_RE.test(s)); });
+  return raw.split(/(?<=[.!?。])\s+/).find((t) => { const s = t.replace(/«[^»]*»/g, ' '); return YET_RE.test(s) && YET_NEG_RE.test(s) && !YET_OUT_RE.test(s) && (YET_PLACE_RE.test(s) || (n <= 2 && YET_BARE_RE.test(raw) && !YET_OUT_RE.test(raw))); });
 }
 // 바꿔 달라는 일인데 이 방이 솔루션 파일을 하나도 안 고쳤나(opt.noEdit) — 보고 글이 무엇이라 하든 그림·설명뿐
 const CHANGE_RE = /바꿔|바꾸|변경|고쳐|고치|수정|추가해|넣어|만들어|없애|빼\s*줘|삭제|옮겨|줄여|키워|\b(?:change|fix|add|remove|make|move)\b/i;

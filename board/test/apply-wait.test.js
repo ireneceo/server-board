@@ -37,6 +37,13 @@ test('판정 — 걸려야 할 것과 걸리면 안 되는 것', () => {
   for (const t of ['시험 서버에는 아직 안 올라갔습니다.', '커밋했고 아직 개발서버에 반영되지 않았습니다.', '테스트 서버는 아직 반영 전입니다.', '- https://dev.example.com/a — 반영 뒤 회색인지', 'It is not deployed to the test server yet.', "It isn't live on the dev server yet."]) assert.equal(why(t), 'wait', t);
   for (const t of ['운영 서버에는 아직 안 올라갔습니다.', '운영 반영: 다음 배포 때', '공개판에는 아직 안 올라갔습니다.', '«시험 서버에는 아직 안 올라갔습니다» 줄을 읽습니다.', '첨부 칸에 넣었지만 서버에 아직 올라가지 않은 파일은 남지 않습니다.', '시험 서버에 올렸습니다.', '서버에서 아직 확인하지 못했습니다.', '```\n시험 서버에는 아직 안 올라갔습니다\n```', '- https://dev.example.com/a — 운영 반영 뒤 확인']) assert.equal(why(t), undefined, t);
   assert.equal(A.check('✅ 고쳤습니다. 아직 반영 전입니다.', { task: '바꿔 줘' }).why, 'wait', '첫 줄은 서버 이름이 없어도');
+  assert.equal(why('운영 반영: 다음 배포 때.\n\n**확인할 곳**\n- https://dev.example.com/dashboard — 적용한 뒤 «준비 끝» 띠, «나중에»를 누른 뒤 체크리스트의 «세팅 초안 만들기» 줄을 보시면 됩니다. [as=owner ws=1]'), undefined);
+  assert.equal(A.check('✅ 완료 — 이 경우엔 안 멈추고 있어서 고쳤습니다.\n\n**⚠ WorkApp는 아직 배포되지 않았습니다. «운영 배포»를 한 번 더 눌러야 나갑니다.** 검증하던 방이 코드를 고쳤기 때문입니다.', { task: '바꿔 줘' }), null);
+  assert.equal(A.check('✅ 완료 — 1장 그대로 둠\n- 오늘 서버를 다시 봤는데 아직 올라가지 않았습니다. 메모리 8GB 입니다.', { task: '점검' }), null, '요금제 얘기 (방 9b0696a0)');
+  assert.equal(why('이 일은 개발서버에서는 끝났지만 아직 커밋되지 않아 이번 배포에 들어가지 않습니다.'), undefined, '운영 배포에서 빠진 것 (방 115c37a4)');
+  assert.equal(A.check('✅ 색을 고쳤지만 아직 안 올라갔습니다.', { task: '바꿔 줘' }).why, 'wait');
+  for (const t of ['- https://dev.example.com/a — 적용 뒤 회색인지', '- https://dev.example.com/a — 적용된 뒤 회색인지', '- https://dev.example.com/a — 반영한 뒤 회색인지']) assert.equal(why(t), 'wait', t);
+  assert.equal(A.check('✅ «운영 현황» 칸을 고쳤습니다. 시험 서버에는 아직 안 올라갔습니다.', { task: '바꿔 줘' }).why, 'wait', '서버 이름이 있으면 같은 줄의 운영 말과 무관');
   assert.equal(why('시험 서버에는 아직 안 올라갔습니다.\n[반영] 끝남 — 시험 서버'), undefined, '[반영] 줄이 이김');
   assert.equal(why('[반영] 나중에 — 담당자 · 403 묶음', { bundle: true }), 'wait'); assert.equal(why('[반영] 나중에 — 다음 배포 때'), undefined);
   assert.equal(why('고쳤습니다.', { bundle: true, edited: true }), 'wait', '반영 단계가 있는데 카드·묶음·[반영] 이 없음'); assert.equal(why('고쳤습니다.', { bundle: true, edited: true, cards: ['sudo x'] }), undefined); assert.equal(why('고쳤습니다.', { edited: true }), undefined);

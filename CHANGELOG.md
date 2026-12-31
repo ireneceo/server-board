@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.10] - 2026-12-31
+
+- **Fewer false «Waiting to be applied» labels** — finished work was sometimes labelled «Waiting to be applied» because its report used similar words for something else: a check note about what you see «after you apply» something on the screen, a note that a project has not been deployed to production yet, or a sentence such as «the plan has not gone up yet». Those sessions now stay «Done». Reports that say the change is not on the test server yet are still caught.
+
 ## [0.7.9] - 2026-12-31
 
 - **«Waiting to be applied» instead of «Done»** — a session could report «✅ done … not on the test server yet» and the board still showed «Done» with «✓ Mark done», while the check link opened the old screen. Such work is now shown in amber as «Waiting to be applied». Its main button is «🚚 Apply to the test server»: the session carries on, and if a person must run a command it appears as a card at the top (projects with `"bundle"` build one bundle). It is left out of AI completion, AI tests and «Mark all done», and its check links say «Still the old screen». It clears when the change is in. Work waiting for a bundle stays in this state until that bundle is confirmed in, not just until the command card is posted. Sessions that finished before the update are only labelled, not woken.
