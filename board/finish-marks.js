@@ -5,8 +5,14 @@ const IMPS = ['high', 'mid', 'low'];
 
 function clip(s, n) { s = String(s || '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
-/** 줄에 적힌 번호(대기 일 qid·방 8자리·카드) — 진짜 있는 번호인지는 server.js handedOf 가 봄 */
-function idsIn(t) { return [...new Set(String(t || '').match(/(?<![0-9a-zA-Z])(?=[a-z]*[0-9])[0-9a-z]{8,24}(?![0-9a-zA-Z])/g) || [])].slice(0, 12); }
+/** 줄에 적힌 번호(대기 일 qid·방 8자리·카드) — 진짜 있는 번호인지는 server.js handedOf 가 봄
+ */
+const ID_RE = /(?<![0-9a-zA-Z])[0-9a-z]{8,24}(?![0-9a-zA-Z])/g;
+const HANDED_RE = /(?:넘김|넘긴 곳|handed(?: over)? to)(.*)$/i;
+function idsIn(t) {
+  const s = String(t || ''), after = (s.match(HANDED_RE) || [])[1] || '';
+  return [...new Set((s.match(ID_RE) || []).filter((x) => /[0-9]/.test(x)).concat(after.match(ID_RE) || []))].slice(0, 12);
+}
 /** 보고 글 → { diff, left, stage:{n,of,next} } (없는 것은 빠짐) · 줄 머리에 있을 때만(본문 속 인용은 안 셈) */
 function parseMarks(report) {
   const out = {};
@@ -53,6 +59,7 @@ const HOLD_TEXT = {
   left: ['남은 일 있음', 'something left undone'],
   human: ['사람 할 일 남음 — 반영할 명령·단계가 있음', 'a step for a person is left — something to apply'],
   proposal: ['제안만 하고 아직 안 고침', 'only proposed — not changed yet'],
+  wait: ['반영 대기 — 아직 서버에 안 올라감', 'waiting to be applied — not on the server yet'],
   when: ['반영을 누가 언제 하는지 안 적음', 'does not say who applies it and when'],
   'no-next': ['다음 단계 방이 아직 없음', 'next stage not started yet'],
   split: ['여러 일을 한 보고 — 일마다 나눠지지 않음', 'several tasks in one report — not split per task'],
@@ -69,4 +76,4 @@ function normChain(c) {
   return { n, of, from };
 }
 
-module.exports = { parseMarks, needsNext, holdReason, HOLD_TEXT, normImp, normChain, IMPS };
+module.exports = { idsIn, parseMarks, needsNext, holdReason, HOLD_TEXT, normImp, normChain, IMPS };

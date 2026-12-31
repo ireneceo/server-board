@@ -63,7 +63,7 @@ test('판정 — 걸려야 할 것과 걸리면 안 되는 것', () => {
   for (const t of ['! bash /srv/x.sh', '- `sudo systemctl reload app`', '서버에서 이 명령으로 반영하세요.', '```\nsudo /usr/local/sbin/put 7\n```', 'Please run this in the server terminal.']) assert.equal(why(t), 'human', t);
   for (const t of ['서버 창에서 실행했습니다: `sudo reload app`', '이미 실행한 명령:\n```\nsudo reload app\n```', 'sudo 가 필요 없습니다.', '«서버 창에 넣어 주세요» 안내를 뺐습니다.', '되돌리려면 아래를 실행하세요.\n```\nsudo undo x\n```', '운영에는 아직 반영하지 않았습니다.', '운영 반영: 다음 배포 때', 'Fixed! All tests pass.', '[반영] 끝남 — 시험 서버\nsudo reload app', '[반영] 나중에 — 상황판 묶음 방 · 403 묶음 때']) assert.equal(why(t), undefined, t);
   assert.equal(why('[반영] 나중에'), 'when'); assert.equal(why('[반영]'), 'when');
-  assert.equal(why('운영 반영: 다음 배포 때', { noDeploy: true }), 'when'); assert.equal(why('[묶음 대기] 탭'), 'when'); assert.equal(why('[묶음 대기] 탭', { bundle: true }), undefined);
+  assert.equal(why('운영 반영: 다음 배포 때', { noDeploy: true }), 'when'); assert.equal(why('[묶음 대기] 탭'), 'when'); assert.equal(why('[묶음 대기] 탭', { bundle: true }), 'wait', '들어갈 때까지 반영 대기 (D36)');
   assert.equal(why('! ./go/deploy-x.sh --auto', { deploy: ['deploy-x.sh'] }), undefined, '운영 배포는 배포 버튼');
   assert.equal(why('! bash x.sh', { cards: ['! bash x.sh'] }), undefined); assert.equal(A.check('⏸ 답 필요\nsudo x y'), null);
 });
@@ -98,6 +98,9 @@ test('남은 일을 둔 채 ✅ — 방마다 한 번만 되돌려 줌 · 넘긴
   const st = { queue: [{ qid: 'my9aaaa1' }], qStarted: { my9bbbb2: {} }, asks: { todomy9c3: {} }, roomMeta: { cafe0009: {} }, completed: {} }, h = (t) => board.handedOf(st, 'cafe0001', FM.parseMarks('✅ 완료\n' + t));
   for (const t of ['[남은 일] 폰 → 넘김: my9aaaa1', '[남은 일] 폰 → 넘김: `my9bbbb2`', '[남은 일] 폰 → 넘김: todomy9c3', '**[남은 일]** 폰 → 방 cafe0009 가 함']) assert.equal(h(t), true, t);
   for (const t of ['[남은 일] 폰', '[남은 일] 폰 → 넘김: my9zzzz9', '[남은 일] 대기열의 새 방이 합니다', '[남은 일] 작업기록에 적음', '[남은 일] 폰 → 넘김: cafe0001', '[남은 일] 폰 → 넘김: my9aaaa1\n[남은 일] 글자 크기']) assert.equal(h(t), false, t);
+  st.queue.push({ qid: 'myaxbxfz' });
+  for (const t of ['[남은 일] 서버·아이폰 만들기, 그다음 안드로이드 → 넘김: myaxbxfz', '[남은 일] 폰 → 넘김: `myaxbxfz` (대기열)', '[Left undone] phone → handed to: myaxbxfz']) assert.equal(h(t), true, t);
+  for (const t of ['[남은 일] 폰 → 넘김: myaxbxfy', '[남은 일] 폰 → 넘김: constructor', '[Left undone] phone → handed to: another session tomorrow, notification settings', '[남은 일] myaxbxfz 화면 고치기']) assert.equal(h(t), false, t);
   // 넘긴 번호가 있으면 되돌리지 않고 완료로 받음 · 표지가 붙어 남지도 않음
   start(); live((s) => { s.queue = [{ qid: 'my9aaaa1', project: 'demo', task: '폰 화면', title: '폰 화면', createdAt: new Date().toISOString() }]; }); say('a', rep + ' → 넘김: my9aaaa1', 1);
   await build(); d = await build(); assert.ok(!room(d).fm.hold); assert.equal(room(d).fm.handed, true); assert.equal(myQ().length, 0); assert.equal((board.loadState().roomMeta[id].seen || {}).left, undefined);

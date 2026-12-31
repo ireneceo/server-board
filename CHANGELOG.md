@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-31
+
+- **«Waiting to be applied» instead of «Done»** — a session could report «✅ done … not on the test server yet» and the board still showed «Done» with «✓ Mark done», while the check link opened the old screen. Such work is now shown in amber as «Waiting to be applied». Its main button is «🚚 Apply to the test server»: the session carries on, and if a person must run a command it appears as a card at the top (projects with `"bundle"` build one bundle). It is left out of AI completion, AI tests and «Mark all done», and its check links say «Still the old screen». It clears when the change is in. Work waiting for a bundle stays in this state until that bundle is confirmed in, not just until the command card is posted. Sessions that finished before the update are only labelled, not woken.
+- **Asked once: go back to «One at a time»?** — 0.6.105 made «One at a time» the default for «In parallel» again, but projects where «Automatic» had been picked stayed on it without a word. After this update the board asks once for each such project. Projects set in `projects.json` are not asked.
+- **In projects with `"bundle"`, only one session is asked to build** — when several finish with «not on the server yet», the others go to «📦 Waiting for bundle» so they do not each create a number.
+- **Handover numbers made only of letters are accepted** — a task number such as `myaxbxfz` after «handed to:» was not recognized, so the session was sent back although it had handed the work over.
+
 ## [0.7.8] - 2026-12-30
 
 - **Sessions no longer finish with work left over** — a session that reports ✅ while something is still undone is sent back once to finish it or hand it to another session, naming where it went. Work that was really handed over counts as done. The «↩ Finished tasks to look at again» box is gone.

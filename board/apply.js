@@ -13,6 +13,15 @@ const PROP_RE = /(?:이렇게|이런\s*식으로|이대로|아래처럼|다음�
 const PROP_TASK_RE = /시안|제안|추천|조사|검토|알아봐|찾아봐|방법|어떻게|왜\s|의견|계획|설계|정리해|확인해|점검|고치지\s*(?:말|않)|mock-?up|proposal|suggest|research|review|investigate|how (?:to|can|do)|plan\b|design\b/i;
 const LATER_RE = /반영[^.\n]{0,24}(?:나중|다음\s*배포|다음에|이후)|(?:production|applied?|deploy\w*)[^.\n]{0,30}(?:next deploy|later)/i;
 const PROD_RE = /운영|production/i;
+const YET_RE = /아직|\byet\b/i;
+const YET_PLACE_RE = /(?:시험|테스트|개발|스테이징|검수)\s*(?:서버|사이트|환경)|서버(?:에|에는|엔)(?=\s)|\b(?:test|dev|staging)\s+(?:server|site)|\b(?:the|your) server\b/i;
+const YET_NEG_RE = /(?:안|못)\s*(?:올라|올렸|올린|올림|들어갔|들어간|반영|적용|배포)|(?:올라가|올리|들어가|(?:반영|적용|배포)(?:하|되)?)지(?:는|도)?\s*(?:않(?!은|는\s)|못)|(?:반영|적용|배포)\s*(?:안\s*(?:됨|됐|했|함)|전(?:입니다|이에요|이고|이라|임|\s*[.)]?\s*$))|\bnot (?:yet )?(?:been )?(?:applied|deployed|live|uploaded)\b|\b(?:is|are|has|have)n['’]t (?:been )?(?:applied|deployed|live)\b/i;
+const YET_OUT_RE = /운영|공개|GitHub|스토어|production|\bstore\b/i;
+const YET_LINK_RE = /https?:\/\/\S+[^\n]*?[—–-]\s*(?:⚠\uFE0F?\s*)?(?:시험\s*서버에?\s*)?(?:(?:반영|적용)(?:한|된)?\s*(?:뒤|후|되면)|after (?:it is )?(?:applied|deployed))/iu;   // 확인할 곳 — «반영 뒤 …가 보임»
+function notYet(raw, n) {
+  if (YET_LINK_RE.test(raw) && !YET_OUT_RE.test(raw)) return raw;
+  return raw.split(/(?<=[.!?。])\s+/).find((t) => { const s = t.replace(/«[^»]*»/g, ' '); return YET_RE.test(s) && YET_NEG_RE.test(s) && !YET_OUT_RE.test(s) && (n <= 2 || YET_PLACE_RE.test(s)); });
+}
 // 바꿔 달라는 일인데 이 방이 솔루션 파일을 하나도 안 고쳤나(opt.noEdit) — 보고 글이 무엇이라 하든 그림·설명뿐
 const CHANGE_RE = /바꿔|바꾸|변경|고쳐|고치|수정|추가해|넣어|만들어|없애|빼\s*줘|삭제|옮겨|줄여|키워|\b(?:change|fix|add|remove|make|move)\b/i;
 const NOCHANGE_RE = /시안|제안|추천|조사|알아봐|찾아봐|방법|의견|확인|점검|검토|설계|계획|어떻게|왜|고치지\s*(?:말|않)|[?？]|mock-?up|propos|suggest|research|review|check|how\b|why\b/i;
@@ -24,12 +33,13 @@ const NEVER_RE = /(?:실행|입력|붙여\s*넣|사용|쓰|넣|돌리)[^.\n]{0,1
 const RISKY_RE = /\brm\s+(?:-\S+\s+)*-\S*[rRf]|\b(?:mkfs|dd|shred|wipefs|shutdown|reboot|poweroff|userdel|fdisk|parted)\b|\b(?:drop|truncate)\s+(?:table|database)|\bsystemctl\s+(?:stop|disable|mask)\b|--force\b|reset\s+--hard/i;
 /** 보고에서 — { mark, markText, cmds, ask, prop } */
 function read(report) {
-  const o = { cmds: [] }; let prev = '', code = false, past = false;
+  const o = { cmds: [] }; let prev = '', code = false, past = false, n = 0;
   for (const long of String(report || '').split('\n')) {
     const raw = long.slice(0, 2000), never = NEVER_RE.test(raw); if (never) { o.never = true; if (code) past = true; }
     if (/^\s*```/.test(raw)) { if (!code) past = PAST_RE.test(prev) || NEVER_RE.test(prev); code = !code; continue; }
     const m = !code && raw.match(MARK_RE);
     if (m) { if (!o.mark) { o.markText = clip(m[1], 240); o.mark = DONE_RE.test(o.markText) ? 'ok' : o.markText.length >= 6 && WHEN_RE.test(o.markText) ? 'later' : 'empty'; } continue; }
+    if (!code && raw.trim()) { n++; const y = !o.notyet && notYet(raw, n); if (y) o.notyet = clip(y.replace(/^[\s>*#✅-]+/u, ''), 200); }
     const c = raw.match(CMD_RE);
     if (c) { if (!(never || (code ? past : PAST_RE.test(raw.replace(c[1], '')) || PAST_RE.test(prev) || NEVER_RE.test(prev)))) o.cmds.push(c[1].replace(/`.*$/, '').trim()); }
     else if (!code) {
@@ -46,7 +56,7 @@ function read(report) {
   return o;
 }
 const norm = (s) => String(s || '').replace(/^\s*!\s*/, '').replace(/\s+/g, ' ').trim();
-/** ✅ 보고가 받아들여지는가 — null 이면 됨, 아니면 { why:'human'|'proposal'|'when', cmds, line }
+/** ✅ 보고가 받아들여지는가 — null 이면 됨, 아니면 { why:'human'|'proposal'|'when'|'wait', cmds, line } · wait = 반영 대기(soft 는 되묻지 않음 · D36)
  *  opt.noDeploy 상황판에 배포 명령이 없는 솔루션(«다음 배포 때» 를 해 줄 곳이 없음) · opt.bundle 상황판이 «[묶음 대기]» 를 모으는 솔루션 · opt.deploy 운영 배포 스크립트 이름들(카드로 올리지 않는 명령)
  *  opt.task 처음 맡긴 말 · opt.cards 그 방이 올렸던 카드의 명령들 · opt.carded 이 차례에 카드를 올림 */
 function check(report, opt) {
@@ -55,13 +65,18 @@ function check(report, opt) {
   r.cmds = r.cmds.filter((c) => !(o.deploy || []).some((s) => c.includes(s)));
   if (r.mark === 'ok') return null;
   if (r.mark === 'empty') return { why: 'when', cmds: r.cmds, line: r.markText };
-  if (r.mark === 'later') return r.cmds.length && !o.carded && !r.cmds.every((c) => (o.cards || []).some((x) => norm(x) === norm(c))) ? { why: 'human', cmds: r.cmds, line: r.ask || r.markText } : null;
+  if (r.mark === 'later') {
+    if (r.cmds.length && !o.carded && !r.cmds.every((c) => (o.cards || []).some((x) => norm(x) === norm(c)))) return { why: 'human', cmds: r.cmds, line: r.ask || r.markText };
+    return r.notyet || ((o.noDeploy || o.bundle) && !/운영|공개판|production/i.test(r.markText)) ? { why: 'wait', cmds: [], line: r.markText, later: r.markText, soft: true } : null;   // 넘긴 곳이 있으니 되묻지 않고 «반영 대기» 로만
+  }
   const left = r.cmds.filter((c) => !(o.cards || []).some((x) => norm(x) === norm(c)));
   if ((left.length || (r.ask && !r.cmds.length)) && !o.carded) return { why: 'human', cmds: left, line: r.ask || left[0] };
-  if (waits) return o.bundle ? null : { why: 'when', cmds: [], line: '' };   // 모으는 곳이 없으면 그대로 사라짐
+  if (waits) return o.bundle ? { why: 'wait', cmds: [], line: '', waits: true, soft: true } : { why: 'when', cmds: [], line: '' };   // 모으는 곳이 없으면 그대로 사라짐
+  if (r.notyet) return { why: 'wait', cmds: [], line: r.notyet, soft: !!o.carded };
   if (r.prop && String(o.task || '').trim() && !/^\s*\//.test(o.task) && !PROP_TASK_RE.test(String(o.task || ''))) return { why: 'proposal', cmds: [], line: r.prop };
   if (o.noEdit && CHANGE_RE.test(String(o.task || '')) && !NOCHANGE_RE.test(String(o.task || '').slice(0, 600)) && !HANDED_RE.test(report)) return { why: 'proposal', cmds: [], line: '' };
   if (r.later && o.noDeploy) return { why: 'when', cmds: [], line: r.later };
+  if (o.bundle && o.edited && String(o.task || '').trim() && !NOCHANGE_RE.test(String(o.task || '').slice(0, 600)) && !o.carded && !(o.cards || []).length) return { why: 'wait', cmds: [], line: '', none: true };   // 사람이 묶음을 넣어야 반영되는 솔루션인데 카드도 «[묶음 대기]» 도 «[반영]» 도 없음
   return null;
 }
 /** 카드에 올려도 되는 명령만 — 보고에 «실행하지 마세요» 가 있거나 지우거나 멈추는 명령이면 비움(사람이 보고를 읽고 판단) */
