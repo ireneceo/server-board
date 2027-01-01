@@ -140,8 +140,32 @@ test('묶음 방이 잠깐 섰을 때(«진행 중 —»·일시정지)는 끝�
   // 정말 죽은 방
   begin('cccc0008'); commit('src/k8.js'); const r8 = room('cccc0008', '✅ 완료'); await tick([r8]);
   { const s = board.loadState(); board.verifyQueue(s, proj, 'hand'); board.saveState(s); }
-  await openBatch('dddd0008'); const dead = room('dddd0008', '진행 중 — 빌드');
+  await openBatch('dddd0008'); const dead = room('dddd0008', '진행 중 — 빌드'), gone = board.loadState(); gone.completed['s-dddd0008'] = { id: 'dddd0008', sessionId: 's-dddd0008', project: 'demo' }; board.saveState(gone);   // 사람이 완료 처리한 방
   await tick([r8, dead], clock + VSP.STALL_MS + 5000); assert.equal(V().last.fail, 'not-done'); assert.equal(await blocked(), true);
+  { const s = board.loadState(); delete s.completed['s-dddd0008']; board.saveState(s); }
+});
+
+test('보고 없이 끊긴 묶음 방 — 실패로 치지 않고 깨움(두 번) · 자동 점검이 방금 세운 순간은 멈춤이 아님 · 눌러 둔 배포는 그대로 (2026-12-31 WorkApp)', async () => {
+  const edit = (fn) => { const s = board.loadState(); fn(s); board.saveState(s); }, off = { code: 'off' };
+  reset(); edit((s) => { s.stopInfo = {}; s.laterResume = {}; }); begin('cccc0018'); commit('src/k18.js'); const r = room('cccc0018', '✅ 완료'); await tick([r]);
+  edit((s) => board.verifyQueue(s, proj, 'hand')); await openBatch('dddd0018'); const qid = V().batch.qid;
+  const mid = room('dddd0018', '이제 순찰 결과만 남았습니다.', { status: off }), t = clock + VSP.STALL_MS + 5000;
+  // ① 62분째 검사하던 방을 자동 점검이 막 세움 → 아직 아무것도 안 함
+  edit((s) => { s.stopInfo = { 's-dddd0018': { by: 'doctor-release', at: new Date(t - 2000).toISOString() } }; });
+  await tick([r, mid], t); assert.equal(V().batch.qid, qid); assert.equal(V().last, undefined); assert.equal(board.loadState().queue.length, 0);
+  // ② 정말 조용히 끊김 → 같은 방을 깨움(대기열) · 묶음은 살아 있음
+  edit((s) => { s.stopInfo = {}; });
+  await tick([r, mid], t); assert.equal(V().batch.qid, qid); assert.equal(V().last, undefined);
+  let q = board.loadState().queue; assert.equal(q.length, 1); assert.equal(q[0].resumeSessionId, 's-dddd0018');
+  await tick([r, mid], t + VSP.STALL_MS); assert.equal(V().batch.qid, qid, '깨우기가 줄 서 있는 동안은 기다림'); assert.equal(board.loadState().queue.length, 1);
+  { const keep = JSON.stringify(board.loadState()); await tick([r, mid], t + VSP.STALL_MS * 3); assert.equal(V().last.fail, 'not-done', '세 시간 넘게 시작 못 하면 끝내고 알림'); board.saveState(Object.assign(board.loadState(), JSON.parse(keep))); }
+  edit((s) => { s.queue = []; });
+  await tick([r, mid], t + VSP.WAKE_AGAIN_MS + 5000); assert.equal(V().batch.wakes.length, 2); edit((s) => { s.queue = []; });
+  // ③ 두 번 깨워도 그대로면 새 검증으로 한 번 바꿈 — 눌러 둔 배포도 따라감
+  edit((s) => { s.deployAuto = { demo: { n: 0, pressedAt: new Date(t).toISOString(), pending: { kind: 'verify', fixQid: qid } } }; });
+  await tick([r, mid], t + VSP.WAKE_AGAIN_MS * 2 + 10000);
+  assert.equal(V().last.fail, 'stuck'); assert.notEqual(V().batch.qid, qid); assert.equal(board.loadState().deployAuto.demo.pending.fixQid, V().batch.qid);
+  edit((s) => { s.deployAuto = {}; s.laterResume = {}; }); reset();
 });
 
 test('묶음 도중 새로 끝난 일은 안 본 것 — 기준이 앞서 가도 막힘', async () => {

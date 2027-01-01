@@ -6,12 +6,15 @@
   deploy-busy                    배포 중(준비 방 포함)이면 0 + «key<TAB>이름<TAB>run|prep<TAB>시작<TAB>준비 방» · 아니면 1
   deploy-busy --run              배포 명령이 실제로 도는 것만
   deploy-busy wait [초]          배포가 끝날 때까지 기다림(기본 2시간) — 끝나면 0 · 시간 넘으면 75
+  deploy-busy --verify           배포 중이거나 묶음 검증 방이 도는 중(검증은 6시간까지)이면 0 + 같은 꼴(verify)
+  deploy-busy wait --verify [초] 위가 끝날 때까지 — 밤 순찰·전체 검사가 스위트 사이마다 (2026-12-31 · 검증과 겹치면 요청 한도·시험 계정을 나눠 써 검증이 떨어짐)
   deploy-busy match <폴더>       표준 입력의 명령이 무거운 검사면 0 + 그 토막 · 아니면 1
 
 배포 안에서 부르면(조상이 배포 명령) 늘 «아님» — 배포 자신의 검사는 막지 않는다. 읽기 오류는 «아님»(작업을 세우지 않음).
 쓰는 곳: mem-slot-guard(실행 전 검사) · mem-slot(자리표) · 시험: bash bin/deploy-busy.test.sh
 """
 import json, os, re, sys, time
+from datetime import datetime
 
 BOARD = os.environ.get("DEPLOY_BUSY_BOARD") or os.path.join(os.path.expanduser("~"), "dev-server", "board")
 PROJECTS = os.environ.get("DEPLOY_BUSY_PROJECTS") or os.path.join(os.path.dirname(BOARD), "projects.json")
@@ -75,6 +78,19 @@ def busy(run_only=False):
             return (k, name(k, ps), "prep", p.get("at") or "", p.get("gateRoom") or "")
     return None
 
+VERIFY_MAX = 6 * 3600
+def verifying():
+    """묶음 검증 방이 일하는 중인 솔루션 — 시작했고(qStarted) 결과가 아직 안 읽힘(batch 가 남음) · 방이 멈춰 있어도 상황판이 깨우므로 6시간까지는 도는 것으로 봄"""
+    st = jread(os.path.join(BOARD, "state.json")) or {}
+    for k, v in (st.get("verifySplit") or {}).items():
+        q = ((v or {}).get("batch") or {}).get("qid")
+        s = (st.get("qStarted") or {}).get(q) if q else None
+        if not s: continue
+        try: age = time.time() - datetime.fromisoformat(str(s.get("at")).replace("Z", "+00:00")).timestamp()
+        except ValueError: continue
+        if 0 <= age < VERIFY_MAX: return (k, name(k, projects()), "verify", s.get("at") or "", s.get("id") or "")
+    return None
+
 def rules(cwd):
     yes, no = [], []
     try:
@@ -102,9 +118,10 @@ def main(a):
         if hit: print(hit)
         return 0 if hit else 1
     if a[:1] == ["wait"]:
-        end = time.time() + (int(a[1]) if len(a) > 1 and a[1].isdigit() else 7200)
-        def held():   # 실행 전 검사와 같은 범위 — 준비 중이면 그 솔루션 폴더에서만
-            b = busy()
+        ver = "--verify" in a; a = [x for x in a if x != "--verify"]
+        end = time.time() + (int(a[1]) if len(a) > 1 and a[1].isdigit() else VERIFY_MAX if ver else 7200)
+        def held():   # 실행 전 검사와 같은 범위 — 준비·검증 중이면 그 솔루션 폴더에서만
+            b = busy() or (verifying() if ver else None)
             if not b or b[2] == "run": return bool(b)
             d = next((str(p.get("dir") or "").rstrip("/") for p in projects() if p["key"] == b[0]), "")
             return not d or (os.getcwd() + "/").startswith(d + "/")
@@ -112,7 +129,7 @@ def main(a):
             if time.time() > end: print("[deploy-busy] 배포가 아직 안 끝남 — 시작하지 않음", file=sys.stderr); return 75
             time.sleep(10)
         return 0
-    b = busy("--run" in a)
+    b = busy("--run" in a) or (verifying() if "--verify" in a else None)
     if not b: return 1
     print("\t".join(b)); return 0
 

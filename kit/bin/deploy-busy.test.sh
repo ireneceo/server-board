@@ -45,4 +45,12 @@ echo '{"paused":{"pos":{"gate":"deploy","gateRoom":"aaaa1111","at":"2026-12-26T1
 ok "같은 솔루션" "$(hook $T/pos "$HC")" 2
 ok "다른 솔루션" "$(hook $T/work "$HC")" 0
 ok "준비 방" "$(CLAUDE_JOB_DIR=/x/jobs/aaaa1111 hook $T/pos "$HC")" 0
+echo "6. 묶음 검증이 도는 중 — --verify 로 물을 때만"
+now=$(date -u +%FT%TZ); st() { echo '{"verifySplit":{"pos":{"batch":{"qid":"v1"}}},"qStarted":{"v1":{"id":"bbbb2222","at":"'$1'"}}}' > $T/board/state.json; }
+st $now; $B/deploy-busy >/dev/null; ok "보통 물음엔 아님" $? 1
+ok "--verify" "$($B/deploy-busy --verify | cut -f1,3)" "$(printf 'pos\tverify')"
+( cd $T/pos && $B/deploy-busy wait --verify 0 2>/dev/null ); ok "그 폴더는 기다림" $? 75
+( cd $T/work && $B/deploy-busy wait --verify 0 ); ok "다른 폴더는 안 기다림" $? 0
+st $(date -u -d '-7 hours' +%FT%TZ); $B/deploy-busy --verify >/dev/null; ok "6시간 넘은 검증은 안 셈" $? 1
+echo '{"verifySplit":{"pos":{"batch":null}},"qStarted":{}}' > $T/board/state.json; $B/deploy-busy --verify >/dev/null; ok "검증이 끝나면 아님" $? 1
 echo; echo "통과 $pass · 실패 $fail"; [ $fail = 0 ]

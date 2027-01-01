@@ -119,6 +119,12 @@ wait
 ok "낮은 일 한 번만" "$(grep -c '^L ' $O)" 1
 ok "작업방 일은 낮은 일 끝난 뒤" "$(awk '$1=="H"{print ($2>=4)}' $O)" 1
 
+echo "12-2. 횟수를 다 써도 배포가 뜨면 비킨다 — 배포가 끝난 뒤 처음부터"
+O=$T/o122; printf '#!/bin/bash\n[ "$1" = match ] && { cat >/dev/null; exit 0; }\n[ -e %s ] && printf "k\\tDEP\\trun\\n"\n' "$T/dep.on" > $T/busy; chmod +x $T/busy
+( MEM_SLOT_DEPLOY_BUSY=$T/busy MEM_SLOT_PREEMPT_MAX=0 $M run LOW3 100 --low -- bash -c "echo L >> $O; sleep 5; echo E >> $O" 2>/dev/null ) & sleep 2.5
+touch $T/dep.on; sleep 3; rm $T/dep.on; wait
+ok "배포에 비킨 뒤 다시 돎(시작 2 · 끝 1)" "$(grep -c L $O)/$(grep -c E $O)" "2/1"
+
 echo "13. 중요 방(⭐) 일은 줄에서 보통 작업방 일보다 앞"
 O=$T/o13; echo r-top > $T/hi.rooms
 ( $M run BIG 500 -- bash -c "sleep 3" 2>/dev/null ) & sleep .5

@@ -95,7 +95,7 @@ async function check(proj, ctx) {
   const dirty = await git(c.dir, ['status', '--porcelain', '--'].concat(rels));
   add('scripts-committed', dirty === '', dirty === '' ? D.K('배포 스크립트 커밋됨', 'Deploy scripts committed') : D.K('배포 스크립트에 커밋 안 된 변경: ', 'Deploy scripts have uncommitted changes: ') + String(dirty || '?').split('\n').map((x) => x.trim()).join(', ') +
     D.K(' — 작업방이 이 파일을 고치다 멈춘 것. 그 일을 끝내 커밋하거나 되돌려야 풀림(다시 눌러도 같음)', ' — a session stopped mid-edit on this file. It unblocks once that work is committed or reverted (pressing again does not help)'));
-  const subj = await git(c.dir, ['log', '-1', '--format=%s']);
+  const subj = await git(c.dir, ['log', '-1', '--format=%s'].concat(ctx.commit ? [ctx.commit] : []));
   add('head-not-wip', subj !== null && !WIP_RE.test(subj), subj === null ? D.K('git 을 읽지 못함', 'Could not read git') : WIP_RE.test(subj) ? D.K('마지막 커밋이 자동 저장(wip) 커밋', 'HEAD is an auto-save (wip) commit') : D.K('마지막 커밋: ', 'HEAD: ') + subj.slice(0, 80));
   if (ctx.behind === 0) add('new-commits', false, D.K('운영 배포 뒤 새 커밋 없음 — 나갈 것 없음', 'No new commits since the production deploy — nothing to ship'));
   else add('new-commits', true, ctx.behind == null ? D.K('운영 표식 모름 — 새 커밋 수 확인 못 함', 'Production marker unknown — commit count not checked') : D.K('나갈 커밋 ', 'Commits to ship: ') + ctx.behind);
@@ -140,6 +140,10 @@ async function start(proj, opts) {
   if (!dry && (D.memAvailableMb() || 0) < c.minMemMb) return { ok: false, memWait: true, need: c.minMemMb, avail: D.memAvailableMb() || 0, err: D.K('남은 메모리 ' + D.memAvailableMb() + 'MB < ' + c.minMemMb + 'MB', 'Free memory ' + D.memAvailableMb() + 'MB < ' + c.minMemMb + 'MB') };
   // 자리 잡기 — 기다림 없이 그 자리에서(같은 순간 두 번 불러도 한 번만) (Fable 완료 검증 ①)
   if (running.has(proj.key)) return { ok: false, err: D.K('배포 잠금 있음', 'Deploy lock held') };
+  const pin = !dry && opts.pin && opts.pin.commit;
+  if (pin && (!/^[0-9a-f]{40}$/.test(pin) || (await git(c.dir, ['merge-base', '--is-ancestor', pin, 'HEAD'])) === null)) return { ok: false, err: D.K('고정한 커밋이 지금 역사에 없음(' + String(pin).slice(0, 9) + ')', 'the pinned commit is not in the current history (' + String(pin).slice(0, 9) + ')') };
+  if (pin && (await git(c.dir, ['diff', '--name-only', pin, '--'].concat(c.scripts.map((f) => path.relative(c.dir, f))))) !== '') return { ok: false, err: D.K('배포를 누른 뒤 배포 스크립트가 바뀜 — 다시 눌러 주세요', 'deploy scripts changed after the press — press again') };
+  if (running.has(proj.key)) return { ok: false, err: D.K('배포 잠금 있음', 'Deploy lock held') };
   const runId = 'dep' + Date.now().toString(36);
   running.set(proj.key, { runId, starting: true });
   if (!dry) {
@@ -150,14 +154,14 @@ async function start(proj, opts) {
   fs.mkdirSync(logDir(), { recursive: true });
   const logFile = path.join(logDir(), proj.key + '-' + new Date().toISOString().replace(/[:.]/g, '-') + (dry ? '-dry' : '') + '.log');
   const fd = fs.openSync(logFile, 'a');
-  const commit = await git(c.dir, ['rev-parse', 'HEAD']);
+  const commit = pin || await git(c.dir, ['rev-parse', 'HEAD']);
   const before = c.marker && !dry ? await D.readProdMarker(c.marker) : null;
   const args = dry ? c.dry : c.args;
   // 환경 정리 — 상황판 프로세스의 것 중 실행에 필요한 것만 (설정·비밀은 솔루션 스크립트가 스스로 읽음)
   const env = {};
   for (const k of ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TZ', 'SSH_AUTH_SOCK']) if (process.env[k]) env[k] = process.env[k];
-  env.TERM = 'dumb'; env.DEPLOY_BY = 'dev-board'; env.DEPLOY_VIA = opts.via;
-  fs.writeSync(fd, `# dev-board deploy runner · ${new Date().toISOString()} · ${proj.key} · via=${opts.via} · by=${opts.by} · ${dry ? 'DRY-RUN · ' : ''}${c.script} ${args.join(' ')} · HEAD ${commit}\n`);
+  env.TERM = 'dumb'; env.DEPLOY_BY = 'dev-board'; env.DEPLOY_VIA = opts.via; if (pin) env.DEPLOY_PIN_COMMIT = pin;
+  fs.writeSync(fd, `# dev-board deploy runner · ${new Date().toISOString()} · ${proj.key} · via=${opts.via} · by=${opts.by} · ${dry ? 'DRY-RUN · ' : ''}${c.script} ${args.join(' ')} · ${pin ? 'PIN' : 'HEAD'} ${commit}\n`);
   let child;
   const exitFile = logFile.replace(/\.log$/, '') + '.exit';
   //   sh 는 스크립트의 종료 코드를 그대로 돌려준다(exit $rc — 지켜보는 finish() 도 같은 값) · 파일 경로는 인자로(스크립트 환경에 안 샘) · tmp→mv 로 반쯤 쓴 파일 없음 (Fable 설계 판정 ①)
@@ -166,7 +170,7 @@ async function start(proj, opts) {
   if (!child.pid) { fs.closeSync(fd); release(); return { ok: false, err: D.K('배포 스크립트를 띄우지 못함', 'Could not start the deploy script') }; }
   fs.closeSync(fd);
   const run = { runId, key: proj.key, at: new Date().toISOString(), via: opts.via, by: opts.by, dry, command: c.script + ' ' + args.join(' '), commit, pid: child.pid,
-    markerBefore: before && before.at ? before.at : null, log: logFile, exitFile, scriptsHash: scriptsHash(c), result: 'running' };
+    markerBefore: before && before.at ? before.at : null, log: logFile, exitFile, scriptsHash: scriptsHash(c), pinned: pin ? { at: opts.pin.at } : undefined, result: 'running' };
   if (!dry) fs.writeFileSync(lockPath(), JSON.stringify({ key: proj.key, runId, pid: child.pid, procStart: procStart(child.pid), at: run.at, log: logFile, exitFile }));
   saveRun(proj.key, run);
   D.writeLog({ action: 'deploy-run-start', project: proj.key, runId, via: opts.via, by: opts.by, dry, pid: child.pid, commit: commit && commit.slice(0, 9) });
@@ -181,6 +185,7 @@ async function start(proj, opts) {
   child.on('error', (e) => D.writeLog({ action: 'deploy-run-spawn-error', project: proj.key, err: String(e.message || e) }));
   return { ok: true, runId, log: logFile };
 }
+function pinLine(file) { try { const m = fs.readFileSync(file, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').match(/^.{0,40}\[pin\]\s+([0-9a-f]{40})\s*$/m); return m ? m[1] : null; } catch (_) { return null; } }
 function tailOf(file, n) {
   try { const s = fs.readFileSync(file, 'utf8'); return s.replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((x) => x.trim()).slice(-n).join('\n'); } catch (_) { return ''; }
 }
@@ -266,13 +271,17 @@ async function finish(proj, c, run, code, sig, timedOut) {
     if (run.result === 'unknown') run.why = !run.markerBefore ? D.K('배포 전 운영 표식을 못 읽어 바뀐 것을 확인 못 함', 'could not read the production marker before deploying, so the change is unconfirmed')
       : D.K('종료 코드 0 인데 운영 표식이 이번 배포 시각으로 안 바뀜', 'exit 0 but the production marker did not move to this deploy');
   }
+  const shipped = run.dry ? null : pinLine(run.log);
+  if (run.result === 'ok' && run.pinned && shipped !== run.commit) { run.result = 'unknown'; run.why = D.K('고정한 커밋 ' + run.commit.slice(0, 9) + ' 이 나갔는지 확인 못 함 — 스크립트 기록: ' + (shipped ? shipped.slice(0, 9) : '없음'), 'could not confirm that the pinned commit ' + run.commit.slice(0, 9) + ' shipped — script log says ' + (shipped ? shipped.slice(0, 9) : 'nothing')); }
   if (timedOut) run.why = D.K(c.timeoutMin + '분 넘어 멈춤 — 운영이 반쯤 바뀌었을 수 있음', 'stopped after ' + c.timeoutMin + ' min — production may be half-changed');
   run.tail = tailOf(run.log, 25);
   if (run.result === 'fail' || run.result === 'unknown' || run.result === 'dry-fail') run.cause = causeOf(run.log, { timedOut });
   const st = D.loadState();
   if (run.result === 'ok') {
     st.deployScriptHash = st.deployScriptHash || {}; st.deployScriptHash[proj.key] = scriptsHash(c);
-    st.deployDoneAt = st.deployDoneAt || {}; st.deployDoneAt[proj.key] = run.at;
+    st.deployDoneAt = st.deployDoneAt || {}; st.deployDoneAt[proj.key] = (run.pinned && run.pinned.at) || run.at;
+    st.deployedCommit = st.deployedCommit || {};   // 고정 배포면 운영 시각 뒤가 아니라 «고정한 때» 뒤가 안 나간 것 — cut
+    if (shipped && run.markerAfter) st.deployedCommit[proj.key] = { commit: shipped, marker: run.markerAfter, cut: (run.pinned && run.pinned.at) || undefined }; else delete st.deployedCommit[proj.key];
   }
   D.saveState(st);
   // 잠금은 끝까지 나간 것(성공·실패·시험)만 푼다 — «모름» 은 주인이 확인할 때까지 그대로 (Fable 3절)

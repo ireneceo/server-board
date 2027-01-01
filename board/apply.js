@@ -97,4 +97,16 @@ function edited(jsonl, dir) {
   for (const m of s.matchAll(/"name":"(?:Edit|Write|NotebookEdit|MultiEdit)","input":\{[^}]{0,80}?"file_path":"([^"]+)"/g)) if (m[1].startsWith(dir)) return true;
   return /git (?:-C \S+ )?commit|sed -i|write_text|writeFileSync|open\([^)\n]{0,200}['"]w/.test(s);
 }
-module.exports = { cardCmds, read, check, norm, edited };
+/** 화면이 바뀔 수 있는 고침을 마지막으로 한 때(ms · 없으면 0) — 기록 문서(.md)와 커밋만 한 것은 세지 않음 */
+function lastEdit(jsonl, dir) {
+  let at = 0;
+  for (const l of String(jsonl || '').split('\n')) {
+    if (!l.includes('"tool_use"')) continue;
+    const files = [...l.matchAll(/"name":"(?:Edit|Write|NotebookEdit|MultiEdit)","input":\{[^}]{0,80}?"file_path":"([^"]+)"/g)].map((m) => m[1]);
+    if (!files.some((f) => f.startsWith(dir) && !/\.md$/i.test(f)) && !/sed -i|write_text|writeFileSync|open\([^)\n]{0,200}['"]w/.test(l)) continue;
+    let t = NaN; try { t = Date.parse(JSON.parse(l).timestamp); } catch (_) { /* 끊긴 줄 */ }
+    if (t > at) at = t;
+  }
+  return at;
+}
+module.exports = { cardCmds, read, check, norm, edited, lastEdit };

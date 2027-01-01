@@ -88,6 +88,17 @@ test('멈춘 방의 «기다렸다 검사» 는 끝내고, 살아 있는 방의 
   assert.deepEqual(await board.checksBefore(proj), [], '끝나면 배포가 이어짐');
 });
 
+test('밤 전체 검사의 자식 검사는 비켜 주는 일 — 배포가 안 기다림 · 자리표를 안 거치는 검사와 작업방 순찰은 기다림 (2026-12-31 WorkApp 45분 기다리다 그만둠)', () => {
+  const low = [/nightly-patrol\.sh/, /full-sweep\.sh/], pm = new Map([
+    [10, 1, 'bash /x/e2e/full-sweep.sh'], [11, 10, 'timeout 1200 node scripts/e2e/run.js --suite booking'], [12, 11, 'node scripts/e2e/run.js --suite booking'],
+    [13, 12, 'bash /x/bin/mem-slot run workapp-chrome 1500 -- node /x/e2e/run.js --suite booking'], [14, 13, 'node /x/e2e/run.js --suite booking'],
+    [15, 10, 'node scripts/deploy-gate-preview.js'], [16, 15, 'node scripts/health-check.js'],
+    [20, 1, 'node scripts/e2e/run.js --suite patrol'], [21, 20, 'bash /x/bin/mem-slot run workapp-chrome 1500 -- node run.js']].map(([p, ppid, cmd]) => [p, { ppid, cmd }]));
+  for (const p of [11, 12, 14]) assert.equal(heavy.yields(p, low, pm), true, String(p));
+  for (const p of [16, 20, 999]) assert.equal(heavy.yields(p, low, pm), false, String(p));
+  assert.ok(heavy.procMap().get(process.pid).ppid > 0);
+});
+
 test('어디서 멈췄나 — 게이트 번호와 걸린 줄 · 검사 우회 말은 카드에 안 나옴', () => {
   const log = path.join(sb.root, 'a.log');
   fs.writeFileSync(log, '[18:02:10] Safety gate (6/10): 앞 게이트...\n[18:03:00] Safety gate (7/10): 회귀 테스트 (health-check 전체)...\n' + 'x\n'.repeat(200) +

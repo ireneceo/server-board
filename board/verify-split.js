@@ -34,6 +34,7 @@ function parse(report) {
     else if ((m = l.match(/^\[(검증 전|Not verified yet)\]\s*[:：—-]?\s*(.*)$/i))) o.pending = m[2].trim().slice(0, 300) || '-';
     else if ((m = l.match(/^(?:검증 기준 커밋|Verified up to commit)\s*[:：]\s*([0-9a-f]{7,40})\b/i))) o.commit = m[1].toLowerCase();
     else if ((m = l.match(/^(?:도중 커밋 확인|Commits during verification)\s*[:：]\s*(.*)$/i))) { const w = m[1].toLowerCase().split(/[\s,]+/).filter(Boolean); o.mid = w.every((x) => HASH.test(x)) ? w : []; }   // 해시만 있을 때만 — «abc1234 는 확인 못 함» 같은 글을 확인함으로 읽지 않게
+    else if ((m = l.match(/^(?:고친 커밋|Commits fixed here)\s*[:：]\s*(.*)$/i))) { const w = m[1].toLowerCase().split(/[\s,]+/).filter(Boolean); if (/^(없음|none)$/.test(w.join(' '))) o.fixed = []; else if (w.length && w.every((x) => HASH.test(x))) o.fixed = w; }   // 못 읽으면 undefined — 고침이 있는지 모르니 범위를 넓히는 쪽
     else if ((m = l.match(/^(\d{1,2})\s*\|\s*(통과|문제|pass|problem)\s*\|\s*(.*)$/i))) o.rows.push({ n: +m[1], ok: /통과|pass/i.test(m[2]), text: m[3].trim().slice(0, 300) });
   }
   return o;
@@ -60,14 +61,16 @@ async function isAnc(git, dir, a, b) { return (await git(dir, ['merge-base', '--
  * 검증 전 커밋 — { ok, n, outside, list, head } · git 실패는 { ok:false } (부르는 쪽이 막음).
  * wait(묶음이 아직 안 본 일)가 있어도 막는다 — 8개 넘게 밀려 기준만 앞서 가는 경우.
  * 빼는 것: 스스로 검증한 방([검증함])의 범위. 단 검증 안 된 다른 방의 범위와 겹치는 커밋은 빼지 않는다(남의 커밋을 검증됨으로 세지 않게).
+ * pin = 배포를 누를 때 고정한 커밋 — 그 뒤 커밋은 안 셈(이번 배포에 안 나감) · 그 뒤 커밋만 가진 끝난 일도 안 막음.
  */
-async function pending(git, dir, c, v) {
+async function pending(git, dir, c, v, pin) {
   if (!v || !v.mark) return { ok: true, n: 0, outside: 0, wait: 0, list: [] };
-  const wait = waits(v).length;
   const head = await git(dir, ['rev-parse', 'HEAD']); if (!head) return { ok: false };
-  const upto = v.on ? head : (v.until || head);
+  const wl = await waitsTo(git, dir, c, v, pin); if (!wl) return { ok: false };
+  const wait = wl.length;
+  const upto = pin || (v.on ? head : (v.until || head));
   const all = await commits(git, dir, c, v.mark.commit, upto); if (!all) return { ok: false };
-  if (!v.on) {
+  if (!v.on && !pin) {
     const after = await commits(git, dir, c, v.mark.commit, head); if (!after) return { ok: false };
     for (const r of Object.values(v.rooms || {})) if (r.state === 'work') {
       const x = await commits(git, dir, c, r.from, head); if (!x) return { ok: false };
@@ -131,7 +134,7 @@ async function settleRoom(git, dir, c, v, id, r, head, now) {
 }
 
 /** 묶음 검증 방 결과 — { done, raised, passed, problems, why } · 상태(v)를 고침 */
-async function settleBatch(git, dir, c, v, r, now) {
+async function settleBatch(git, dir, c, v, r, now) {   // b.pin 이 있으면 out.release(이번 배포에 나갈 커밋) 또는 out.widen(고정 범위로는 못 나감 — 뒤 커밋까지 다시 검증)
   const b = v.batch, p = parse(r.lastReport), out = { passed: 0, problems: p.rows.filter((x) => !x.ok).length };
   out.rows = p.rows.filter((x) => (b.ids || [])[x.n - 1]).map((x) => ({ id: b.ids[x.n - 1], ok: x.ok, text: x.text }));
   const head = await git(dir, ['rev-parse', 'HEAD']);
@@ -148,9 +151,15 @@ async function settleBatch(git, dir, c, v, r, now) {
   if (!p.commit) return fail('no-commit');
   let full = await git(dir, ['rev-parse', '--verify', '-q', p.commit + '^{commit}']);
   if (!full || !(await isAnc(git, dir, b.head, full)) || !(await isAnc(git, dir, full, head))) return fail('bad-commit');
+  if (b.pin) {
+    const s = await settlePin(git, dir, c, v.mark.commit, b, full, p); if (!s) return fail('git');
+    Object.assign(out, s); full = s.release || b.pin; if (!v.on && full !== head) v.until = head;
+    if (await isAnc(git, dir, full, v.mark.commit)) full = v.mark.commit;   // 기준은 뒤로 안 감
+  } else {
   const during = await commits(git, dir, c, b.head, full); if (!during) return fail('git');
   out.commits = during.length; out.unseen = during.filter((h) => !p.mid.some((m) => h.startsWith(m))).length;
   if (out.unseen) { full = b.head; if (!v.on) v.until = head; }   // 끈 솔루션은 until 까지만 세므로 빠진 커밋이 들어오게
+  }
   v.mark = { commit: full, at: new Date(now).toISOString(), room: r.id }; out.raised = true;
   delete v.failHead; delete v.failWhy;
   // 기준 안으로 들어간 방은 장부에서 뺌(기준 뒤 커밋은 저절로 다시 검증 전) · 일하는 중인 방은 그대로
@@ -163,6 +172,30 @@ async function settleBatch(git, dir, c, v, r, now) {
   return out;
 }
 
+const DEPS_RE = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|requirements[^/]*\.txt)$/;
+/** 고정 커밋 뒤에 부품 목록이 바뀌었나 — 배포 사본은 작업 폴더의 부품(node_modules)을 쓰므로 옛 커밋이 새 부품으로 만들어짐 · git 실패도 true(막는 쪽) */
+async function depsMoved(git, dir, pin, to) { const o = await git(dir, ['diff', '--name-only', pin, to]); return o === null || lines(o).some((f) => DEPS_RE.test(f)); }
+/** 꼬리표(Board-Verify: <일 번호>)가 붙은 커밋 — 상황판이 연 검증·고치기 방이 고친 것 · qid 없으면 아무 번호나 */
+async function tagged(git, dir, from, to, qid) { const o = await git(dir, ['log', '--format=%H', '-E', '--grep=^Board-Verify: ' + (qid ? String(qid).replace(/[^\w-]/g, '') : '[A-Za-z0-9_-]+') + '[[:space:]]*$', from + '..' + to]); return o === null ? null : lines(o); }
+/**
+ *  고친 것이 없고 · 뒤 커밋이 같은 파일을 안 건드렸고 · 부품도 그대로 → 고정 커밋 그대로
+ *  그 밖 → 기준 커밋까지 모두 확인됐으면 기준 커밋(실제로 돌려 본 그 나무) · 하나라도 확인 안 됐으면 넓혀 다시 검증 */
+async function settlePin(git, dir, c, mark, b, full, p) {
+  if (!(await isAnc(git, dir, b.pin, full))) return null;
+  const during = await commits(git, dir, c, b.pin, full), any = await tagged(git, dir, b.pin, full), mine = await tagged(git, dir, b.pin, full, b.qid);
+  const f1 = await git(dir, ['diff', '--name-only', mark, b.pin].concat(spec(c))), f2 = await git(dir, ['diff', '--name-only', b.pin, full].concat(spec(c)));
+  const after = await tagged(git, dir, full, 'HEAD');   // 기준 커밋 뒤에 또 고침 — 그 고침은 검사를 안 거쳤고, 빼고 내보내면 안 됨 → 넓혀 다시
+  if (after === null) return null;
+  if (!during || !any || !mine || f1 === null || f2 === null) return null;
+  const fixed = p.fixed || [], ranged = new Set(lines(f1));
+  const why = any.length || fixed.length || p.mid.length ? 'fixed' : !p.fixed && during.length ? 'no-line' : lines(f2).some((f) => ranged.has(f)) ? 'overlap' : (await depsMoved(git, dir, b.pin, full)) ? 'deps' : null;
+  const out = { pin: b.pin, commits: during.length };
+  if (after.length) return Object.assign(out, { widen: 'fixed-after', unseen: after.length });
+  if (!why) return Object.assign(out, { release: b.pin });
+  const unseen = during.filter((h) => !mine.includes(h) && !p.mid.concat(fixed).some((m) => h.startsWith(m))).length;
+  return Object.assign(out, unseen ? { widen: why, unseen } : { release: full });
+}
+
 /** 끔 처리 — 끈 뒤에는 «끈 순간까지» 만 검증 전으로 셈. 다 따라오면 항목을 지움 → true */
 async function drained(git, dir, c, v) {
   if (v.on) return false;
@@ -173,6 +206,17 @@ async function drained(git, dir, c, v) {
 }
 
 const waits = (v) => Object.entries((v && v.rooms) || {}).filter(([, e]) => e.state === 'wait').sort((a, b) => (a[1].seenAt || 0) - (b[1].seenAt || 0));
+/** 고정 커밋 안에 커밋이 있는 «검증 전» 일만 — 고정이 없으면 전부 · git 실패는 null */
+async function waitsTo(git, dir, c, v, pin) {
+  const all = waits(v); if (!pin) return all;
+  const out = [];
+  for (const x of all) {
+    let hit = false;
+    for (const [a, b] of x[1].segs || []) { const cs = await commits(git, dir, c, a, b), late = await commits(git, dir, c, pin, b); if (!cs || !late) return null; if (cs.some((h) => !late.includes(h))) { hit = true; break; } }
+    if (hit) out.push(x);
+  }
+  return out;
+}
 /** 지금 묶음을 넣을 까닭 — now | many | quiet | null */
 function reason(v, p, o) {
   if (!v || v.batch || !p.ok) return null;
@@ -184,4 +228,4 @@ function reason(v, p, o) {
   return o.quiet && !o.queued ? 'quiet' : null;
 }
 
-module.exports = { IDLE_MS, DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, WAKE_AFTER_MS, WAKE_AGAIN_MS, WAKE_MAX, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };
+module.exports = { tagged, depsMoved, waitsTo, IDLE_MS, DEF_FILE, conf, parse, commits, pending, started, settleRoom, settleBatch, drained, waits, reason, isDone, isFinal, STALL_MS, WAKE_AFTER_MS, WAKE_AGAIN_MS, WAKE_MAX, MAX_ITEMS, MANY, QUIET_MS, DAY_MAX };

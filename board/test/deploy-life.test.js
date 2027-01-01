@@ -10,6 +10,7 @@ const { execFileSync } = require('child_process');
 const { loadBoard } = require('./sandbox');
 
 const realNow = Date.now.bind(Date); let skew = 0; Date.now = () => realNow() + skew;
+{ const D = Date; global.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now()); } }; global.Date.now = D.now; }   // new Date() 도 같은 시계 — 상황판이 적는 누른 시각이 앞당긴 시계와 어긋나지 않게
 const st0 = global.setTimeout;
 global.setTimeout = (fn, ms, ...a) => (/queueTick|gateUnpauseTick/.test(String(fn) + (fn && fn.name)) ? { unref() {}, ref() {} } : st0(fn, Math.min(ms, 5), ...a));   // 틱은 시험이 직접 돌림
 const { board, sb } = loadBoard();
@@ -44,15 +45,15 @@ const S = () => board.loadState();
 const preps = () => A().log.filter((x) => x[0] === 'new' && x[2] === '배포 준비').length;
 const live = () => A().list.filter((x) => x.name === '배포 준비' && x.pid && x.status !== 'idle').length;
 
-let runs = [], bad = [];
-board.runner.check = async (p, ctx) => (ctx && ctx.prepOk === false ? [{ code: 'prep', ok: false, text: '준비 방 ✅ 아님' }] : bad);
-board.runner.start = async (p, o) => { const s = S(); s.deployRuns = s.deployRuns || {}; s.deployRuns.demo = { runId: 'r' + runs.length, at: iso(), end: iso(), result: 'ok' }; board.saveState(s); runs.push(o.via); return { ok: true, runId: 'r' }; };
+let runs = [], bad = [], pins = [];
+board.runner.check = async (p, ctx) => (ctx && ctx.prepOk === false ? [{ code: 'prep', ok: false, text: '준비 방 ✅ 아님' }] : ctx && ctx.press && ctx.verify && ctx.verify.n ? [{ code: 'verify', ok: false, fixable: true, text: '검증 전' }] : bad);
+board.runner.start = async (p, o) => { const s = S(); s.deployRuns = s.deployRuns || {}; s.deployRuns.demo = { runId: 'r' + runs.length, at: iso(), end: iso(), result: 'ok' }; board.saveState(s); runs.push(o.via); pins.push(o.pin ? o.pin.commit : null); return { ok: true, runId: 'r' }; };
 async function tick(min) {
   for (let t = 0; t < Math.max(1, (min || 0) * 2); t++) { skew += 30000; const d = A(); d.now = Date.now(); put(d); await board.queueTick();
     assert.ok(live() <= 1, '일하는 준비 방은 언제나 하나까지');
   }
 }
-async function reset() { put({ n: (fs.existsSync(db) ? A().n : 0), now: Date.now(), list: [], log: [] }); runs = []; bad = []; const s = S();
+async function reset() { put({ n: (fs.existsSync(db) ? A().n : 0), now: Date.now(), list: [], log: [] }); runs = []; bad = []; pins = []; const s = S();
   Object.assign(s, { paused: {}, queue: [], asks: {}, parked: {}, completed: {}, userStopped: {}, deployAuto: {}, deployRuns: {}, deployStopped: {}, deployHold: {}, deployPrepOk: {}, laterResume: {}, limitResume: {}, autoResume: {} }); board.saveState(s); skew += 3600e3; }
 let q = 0;
 async function press() { const s = S(); s.deployAuto.demo = { pressedAt: iso(), by: '__OWNER__', n: 0 }; board.saveState(s); const item = { qid: 'gate' + (++q), project: 'demo', gate: 'deploy', runner: true, runnerBy: '__OWNER__', title: '배포', task: '/배포', createdAt: iso() };
@@ -155,3 +156,137 @@ test('옛 준비 방에 보낸 사람 답 — 일하는 중에는 멈추지 않�
   const s2 = S(); s2.deployAuto.demo = { pressedAt: iso(), by: '__OWNER__', n: 0 }; board.saveState(s2);
   await tick(2); assert.ok(A().list[0].pid, '일하는 중 — 그대로'); end(a, '✅ 답함'); await tick(2); assert.ok(S().completed[A().list[0].sessionId]);
 });
+
+const all = async (min) => { for (let i = 0; i < Math.max(1, min * 2); i++) { await tick(0); await board.scheduleTick(); await board.deployAutoTick(); } };
+const stops = (id) => A().log.filter((x) => x[0] === 'stop' && x[1] === id).length;
+const checks = () => S().queue.filter((x) => x.gate === 'check').length + ((S().paused.demo || {}).gate === 'check' ? 1 : 0);
+const slot = () => Object.values(S().schedules)[0];
+async function bookedVerify(inMin) {   // «배포» → 검증이 먼저 → 검증 방이 일하는 중 · inMin 분 뒤 정기 점검(시험 시간대 서울)
+  await reset();
+  for (const [f, t] of [['scripts/verify-split.json', JSON.stringify({ paths: ['src'], ignore: [], nowPaths: ['auth'], fastNote: '빌드', batch: '전체 검사' })], ['.claude/commands/개발완료.md', 'x'], ['.claude/commands/개발시작.md', 'x']]) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); }
+  git('add', '-A'); try { git('commit', '-qm', 'conf'); } catch (_) {}
+  const mark = git('rev-parse', 'HEAD');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true }); fs.writeFileSync(path.join(dir, 'src/a.js'), 'v' + Date.now()); git('add', '-A'); git('commit', '-qm', 'src');
+  const at = new Date(Date.now() + inMin * 60000), s = S();
+  s.qStarted = {}; s.verifySplit = { demo: { on: true, at: iso(), since: iso(), mark: { commit: mark }, rooms: {} } };
+  s.schedules = { s1: { sid: 's1', project: 'demo', kind: 'check', time: new Date(at.getTime() + 9 * 3600e3).toISOString().slice(11, 16), days: [], on: true, createdAt: iso(), steps: ['devdone', 'devstart'] } };
+  board.saveState(s);
+  assert.ok(await board.verifyDeployStart(board.loadProjects()[0], { by: '__OWNER__' }));
+  await all(3); const id = (S().qStarted[S().deployAuto.demo.pending.fixQid] || {}).id; assert.ok(id, '검증 방이 열림'); return id;
+}
+const passed = (id) => end(id, '✅ 완료\n1 | 통과 | 됨\n도중 커밋 확인: 없음\n검증 기준 커밋: ' + git('rev-parse', 'HEAD'));
+
+test('예약된 검증이 도는 중 정기 점검 시각(12-31 16:15) — 검증 방을 안 멈추고 점검은 미룸 · 통과하면 배포 · 그 뒤 점검', async () => {
+  const id = await bookedVerify(10); await all(50);   // 시각이 지나고 30분(«놓침» 기준)도 넘김
+  assert.equal(stops(id), 0, '검증 방을 멈추지 않음'); assert.ok(A().list.find((x) => x.id === id).pid); assert.equal(checks(), 0);
+  assert.match(slot().held.why, /배포가 먼저/); assert.equal(slot().lastRunAt, undefined);
+  passed(id); await all(6); assert.equal(preps(), 1); assert.equal(checks(), 0, '배포 준비 중에도 점검은 안 끼어듦');
+  end(A().list.find((x) => x.name === '배포 준비').id, '✅ 배포 준비 끝'); await all(4); assert.equal(runs.length, 1);
+  await all(2); assert.equal(slot().held, undefined); assert.match(slot().lastResult, /기다린 뒤/); assert.ok(slot().lastRunAt);
+});
+
+test('검증이 통과 못 해 배포가 접힘 — 점검이 바로 이어짐(영영 밀리지 않음)', async () => {
+  const id = await bookedVerify(5); await all(10); assert.equal(stops(id), 0); assert.ok(slot().held);
+  end(id, '❌ 막힘\n1 | 문제 | 안 됨\n검증 기준 커밋: 없음'); await all(5);
+  assert.equal((S().deployAuto.demo || {}).pending, undefined); assert.equal(runs.length, 0); assert.ok(slot().lastRunAt); assert.match(slot().lastResult, /기다린 뒤/);
+});
+
+test('6시간 넘게 안 끝남 — 그 밤 점검은 건너뜀, 까닭이 결과 줄에 · 검증 방이 묻는 중이어도 안 멈춤', async () => {
+  const id = await bookedVerify(5); await all(10); perm(id); await all(5); assert.equal(stops(id), 0); assert.ok(slot().held);
+  set(id, { status: 'busy', waitingFor: undefined }); const s = S(); s.deployAuto.demo.pressedAt = new Date(Date.now() + 3 * 3600e3).toISOString(); board.saveState(s);   // 그 사이 다시 누른 것처럼
+  skew += 6 * 3600e3; await board.scheduleTick(); assert.match(slot().lastResult, /^건너뜀 — .*배포가 먼저/); assert.equal(slot().held, undefined); assert.equal(stops(id), 0);
+});
+
+test('상황판이 멈춰 둔 시간은 예약 6시간에서 뺌 · 주인이 건 일시정지는 그대로 셈', async () => {
+  const id = await bookedVerify(600), sid = A().list.find((x) => x.id === id).sessionId; let s = S(); const now = Date.now(), ch = s.deployAuto.demo, age = board.bookAge(ch, now);
+  s.parked[sid] = { id, sessionId: sid, project: 'demo', why: '정기 점검', at: iso() }; s.paused = { demo: { gate: 'check' } };
+  assert.equal(board.bookHeldTick(s, 'demo', now), true); assert.equal(board.bookAge(ch, now + 3600e3), age, '멈춘 동안 안 늘어남');
+  assert.ok(board.deployBooked(s, [], 'demo').until > Date.parse(ch.pressedAt) + 6 * 3600e3 - 1);
+  s.parked = {}; s.paused = {}; assert.equal(board.bookHeldTick(s, 'demo', now + 3600e3), true); assert.equal(board.bookAge(ch, now + 2 * 3600e3), age + 3600e3);
+  assert.equal(board.bookAge({ pressedAt: new Date(now - 20 * 3600e3).toISOString(), heldMs: 30 * 3600e3 }, now), 14 * 3600e3, '더해 주는 것도 6시간까지');
+  s.parked[sid] = { id, sessionId: sid, project: 'demo', at: iso() }; s.paused = { demo: { mode: 'park' } }; assert.equal(board.bookHeldTick(s, 'demo', now), false, '주인 일시정지는 셈');
+});
+
+test('누르지 않은 묶음 검증이 도는 중 정기 점검 시각(12-30 16:15 · 방 4f513073 을 1시간 멈춤) — 검증이 끝난 뒤 점검', async () => {
+  const id = await bookedVerify(10); const s = S(); s.deployAuto = {}; board.saveState(s);
+  await all(50); assert.equal(stops(id), 0); assert.equal(checks(), 0); assert.match(slot().held.why, /묶음 검증/);
+  passed(id); await all(3); assert.match(slot().lastResult, /기다린 뒤/); assert.equal(runs.length, 0, '안 눌렀으니 배포는 안 함');
+});
+
+test('멈춘 단계·까닭·다음 할 일 한 줄 — 어떤 멈춤이든 셋이 다 있음 · 잘 가는 중이면 없음', () => {
+  const f = board.deployStall, M = 1024;
+  const you = [{ phase: 'booked', kind: 'verify', step: 'ask' }, { phase: 'booked', kind: 'unblock', step: 'paused' }, { phase: 'bookstop', stage: 'verify', why: '묶음 검증을 통과 못 함 (방 x · 문제 1개)' }, { phase: 'bookstop', stage: 'prep', why: '준비까지만' },
+    { phase: 'bookstop', passed: true, why: 'x' }, { phase: 'bookstop', closed: true, why: '그만두기' }, { phase: 'prep', block: { why: 'paused' } }, { phase: 'prep', block: { why: 'slow' } }, { phase: 'ask' }, { phase: 'fail', runner: true, result: 'fail', cause: { title: '빌드 실패', where: 'Building frontend', line: 'x', hint: '고치기' } }, { phase: 'fail', runner: true, result: 'unknown' }, { phase: 'fail', room: 'r' }];
+  const auto = [{ phase: 'booked', kind: 'verify', step: 'queue' }, { phase: 'booked', kind: 'verify', step: 'parked' }, { phase: 'booked', kind: 'verify', step: 'stuck' }, { phase: 'booked', kind: 'verify', step: 'work', n: 2 }, { phase: 'limit' }, { phase: 'prep', block: { why: 'deployElsewhere', other: 'POS' } },
+    { phase: 'run', runner: true, pending: true, mem: { avail: 2 * M, need: 3 * M } }, { phase: 'run', runner: true, pending: true, chk: { who: ['검사'] } }, { phase: 'fail', runner: true, result: 'fail', cause: { title: '끊김', where: 'Sync' }, fix: { auto: { kind: 'retry' } } }];
+  for (const [who, list] of [['you', you], ['auto', auto]]) for (const d of list) { const r = f(d, ''); assert.ok(r && r.stage && r.why && r.next, JSON.stringify(d)); assert.equal(r.who, who, JSON.stringify(d)); }
+  for (const d of [null, { phase: 'booked', kind: 'verify', step: 'run' }, { phase: 'booked', kind: 'verify', step: 'soon' }, { phase: 'prep' }, { phase: 'run', runner: true }, { phase: 'done' }]) assert.equal(f(d, ''), null);
+  assert.equal(f(you[9], '').stage, 'Building frontend');
+});
+
+// ── 배포 범위 고정 — 준비 방 없는 솔루션 · 배포 스크립트가 DEPLOY_PIN_COMMIT 을 받음 ──
+const pinned = (fn) => async () => { const pj = path.join(sb.home, 'dev-server', 'projects.json'), keep = fs.readFileSync(pj, 'utf8'); fs.writeFileSync(pj, keep.replace('"prep":true', '"prep":false'));
+  fs.writeFileSync(path.join(dir, 'deploy.sh'), '#!/bin/sh\n# DEPLOY_PIN_COMMIT\n', { mode: 0o755 }); git('add', '-A'); try { git('commit', '-qm', 'pin'); } catch (_) {}
+  try { await fn(); } finally { fs.writeFileSync(pj, keep); } };
+const add = (f, msg) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), 'x' + Math.random()); git('add', '-A'); git('commit', '-qm', msg || f); return git('rev-parse', 'HEAD'); };
+const rep = (id, o) => end(id, ['✅ 완료', '1 | 통과 | 됨', '검증 기준 커밋: ' + git('rev-parse', 'HEAD'), '도중 커밋 확인: ' + (o.mid || '없음')].concat(o.fixed === undefined ? [] : ['고친 커밋: ' + o.fixed]).join('\n'));
+const V1 = () => S().verifySplit.demo, qid = () => S().deployAuto.demo.pending.fixQid;
+const nextRoom = async (old) => { await all(4); const id = (S().qStarted[qid()] || {}).id; assert.ok(id && id !== old, '새 검증 방'); return id; };
+
+test('검증 중 다른 방이 커밋 + 정기 점검 시각 — 누른 때의 커밋만 나가고, 뒤 커밋은 다음 배포의 검증 전으로 남음', pinned(async () => {
+  const id = await bookedVerify(10), pin = S().deployAuto.demo.pin.commit; assert.equal(pin, git('rev-parse', 'HEAD')); assert.equal(V1().batch.pin, pin);
+  const late = add('src/late.js'); await all(40); assert.equal(stops(id), 0); assert.ok(slot().held);
+  rep(id, { fixed: '없음' }); await all(6);
+  assert.deepEqual(pins, [pin], '한 번 · 누른 때의 커밋'); assert.equal(V1().mark.commit, pin); assert.notEqual(late, pin);
+  const x = await board.verifyCtx(board.loadProjects()[0]); assert.equal(x.n, 1, '뒤 커밋은 검증 전'); 
+}));
+
+test('검증 방이 고침 — 고침만 있으면 고침까지 나감 · 꼬리표를 빼먹어도 «고친 커밋» 줄로 · 둘 다 없으면 새 검증', pinned(async () => {
+  let id = await bookedVerify(600); let fix = add('src/fix.js', 'fix\n\nBoard-Verify: ' + qid()); rep(id, { fixed: fix.slice(0, 10) }); await all(4); assert.deepEqual(pins, [fix]);
+  id = await bookedVerify(600); fix = add('src/fix2.js', 'fix'); rep(id, { fixed: fix }); await all(4); assert.deepEqual(pins, [fix]);
+  id = await bookedVerify(600); fix = add('src/fix3.js', 'fix'); rep(id, {}); const id2 = await nextRoom(id); assert.equal(pins.length, 0, '고침이 빠진 채 나가지 않음'); assert.equal(V1().last.widen, 'no-line');
+  assert.equal(S().deployAuto.demo.pin.commit, fix); rep(id2, { fixed: '없음' }); await all(4); assert.deepEqual(pins, [fix]);
+}));
+
+test('고침 사이에 남의 커밋 — 확인 안 했으면 넓혀 다시 검증 · 확인해 적었으면 그대로 나감', pinned(async () => {
+  let id = await bookedVerify(600); add('src/other.js'); let fix = add('src/f4.js', 'fix\n\nBoard-Verify: ' + qid()); rep(id, { fixed: fix }); const id2 = await nextRoom(id);
+  assert.equal(pins.length, 0); assert.equal(V1().last.widen, 'fixed'); assert.equal(S().deployAuto.demo.pin.commit, fix); rep(id2, { fixed: '없음' }); await all(4); assert.deepEqual(pins, [fix]);
+  id = await bookedVerify(600); const o = add('src/other2.js'); fix = add('src/f5.js', 'fix\n\nBoard-Verify: ' + qid()); rep(id, { fixed: fix, mid: o }); await all(4); assert.deepEqual(pins, [fix]);
+}));
+
+test('뒤 커밋이 같은 파일을 고침(결함이 가려질 수 있음)·부품 목록을 바꿈 — 고정 커밋만 내지 않고 넓혀 다시 검증', pinned(async () => {
+  for (const [f, why] of [['src/a.js', 'overlap'], ['package-lock.json', null]]) {
+    const id = await bookedVerify(600), pin = S().deployAuto.demo.pin.commit; const o = add(f); if (!why) add('src/z.js'); rep(id, { fixed: '없음' }); const id2 = await nextRoom(id);
+    assert.equal(V1().last.widen, why || 'deps'); assert.equal(pins.length, 0); assert.notEqual(S().deployAuto.demo.pin.commit, pin); rep(id2, { fixed: '없음' }); await all(4); assert.deepEqual(pins, [git('rev-parse', 'HEAD')]); void o;
+  }
+}));
+
+test('준비 방 있는 솔루션 · 고정을 못 받는 스크립트 — 고정 안 함(전과 같음)', async () => {
+  await bookedVerify(600); assert.equal(S().deployAuto.demo.pin, undefined); assert.equal(V1().batch.pin, undefined);
+  await pinned(async () => { fs.writeFileSync(path.join(dir, 'deploy.sh'), '#!/bin/sh\n', { mode: 0o755 }); await bookedVerify(600); assert.equal(S().deployAuto.demo.pin, undefined); })();
+});
+
+test('고정 배포가 검사에 걸림 → 고친 방 ✅ → 고침만 더해 다시 검증하고 저절로 배포 · 그 사이 남의 커밋은 안 섞임', pinned(async () => {
+  const pj = path.join(sb.home, 'dev-server', 'projects.json'); fs.writeFileSync(pj, fs.readFileSync(pj, 'utf8').replace('"prep":false', '"prep":false,"autoRetry":true,"gateFiles":["gate/*.js"]'));
+  const id = await bookedVerify(600), pin = S().deployAuto.demo.pin.commit, real = board.runner.start;
+  board.runner.start = async (p, o) => { pins.push(o.pin.commit); const s = S(), run = { runId: 'f' + Date.now(), key: 'demo', at: iso(), end: iso(), via: 'button', by: '__OWNER__', result: 'fail', command: 'x', log: '/dev/null', commit: o.pin.commit, pinned: { at: o.pin.at }, scriptsHash: board.runner.scriptsHash(board.runner.conf(p)), markerBefore: iso(), cause: { kind: 'gate', title: '검사', items: [], hint: '' } }; s.deployRuns = { demo: run }; board.saveState(s); board.runnerDone(p, run); return { ok: true, runId: run.runId }; };
+  rep(id, { fixed: '없음' }); await all(3); board.runner.start = real; assert.deepEqual(pins, [pin]);
+  const fq = S().deployAuto.demo.pending; assert.equal(fq.kind, 'fix'); assert.match((S().queue.find((q) => q.qid === fq.fixQid) || {}).task || 'Board-Verify', /Board-Verify/);
+  await all(6); const fr = (S().qStarted[fq.fixQid] || {}).id; assert.ok(fr, '고치는 방이 열림');
+  const fix = add('src/gatefix.js', 'fix\n\nBoard-Verify: fix'); add('src/other9.js'); end(fr, '✅ 완료\n고침'); await all(8);
+  const pd = S().deployAuto.demo.pending; assert.equal(pd.kind, 'verify'); assert.equal(pd.ack, true); assert.equal(S().deployAuto.demo.pin.commit, fix);
+  const id2 = await nextRoom(id); rep(id2, { fixed: '없음' }); await all(5); assert.deepEqual(pins, [pin, fix]);
+}));
+
+test('기준 커밋 뒤에 또 고친 것이 있으면 빼고 내보내지 않음 — 넓혀 다시 검증', pinned(async () => {
+  const id = await bookedVerify(600), pin = git('rev-parse', 'HEAD'), fix = add('src/after.js', 'fix\n\nBoard-Verify: ' + qid());
+  end(id, '✅ 완료\n1 | 통과 | 됨\n검증 기준 커밋: ' + pin + '\n도중 커밋 확인: 없음\n고친 커밋: 없음'); await nextRoom(id); assert.equal(pins.length, 0); assert.equal(V1().last.widen, 'fixed-after'); assert.equal(S().deployAuto.demo.pin.commit, fix);
+}));
+
+test('고정 배포가 실패한 뒤 새 커밋이 있고 다시 누름 — 지난 고정이 아니라 지금 커밋으로 검증 전을 세어 묶음 검증부터 · 새 고정 = 지금 커밋', pinned(async () => {
+  await reset(); const http = require('http'); const pj = board.loadProjects()[0], old = git('rev-parse', 'HEAD'); const s = S();
+  s.verifySplit = { demo: { on: true, at: iso(), since: iso(), mark: { commit: old }, rooms: {} } }; s.deployAuto = { demo: { pressedAt: iso(), by: '__OWNER__', n: 0, pin: { commit: old, at: iso() } } }; board.saveState(s);
+  const now = add('src/again.js'); await new Promise((r) => board.server.listen(0, '127.0.0.1', r));
+  const body = await new Promise((ok, no) => { const q = http.request({ host: '127.0.0.1', port: board.server.address().port, path: '/api/projects/demo/deploy', method: 'POST', agent: false, headers: { host: 'localhost:8800', origin: 'http://localhost:8800', 'content-type': 'application/json' } }, (r) => { let d = ''; r.on('data', (c) => d += c); r.on('end', () => ok(d)); }); q.on('error', no); q.end(JSON.stringify({ typed: pj.key })); });
+  board.server.close(); assert.equal(JSON.parse(body).verifyFirst, true, body); assert.equal(S().deployAuto.demo.pin.commit, now);
+}));

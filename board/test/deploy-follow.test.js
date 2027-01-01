@@ -157,6 +157,7 @@ test('따라가기 틱 — 고친 방 ✅ + 새 커밋이면 «배포 한 번» 
   assert.deepEqual(did, ['demo:follow-commits']);
   let st = board.loadState();
   assert.ok(Object.values(st.asks).some((a) => /막힘 고쳐짐 — «배포» 한 번/.test(a.title) && /fix/.test(a.question)));
+  assert.match(board.deployBookStop(st, 'demo', Date.now()).why, /새 커밋이 생겨/, '버튼에 까닭 — 12-30 07:47 은 빈 값이었음');
   assert.equal(st.deployAuto.demo.pending, undefined);
   // 커밋 없음 → 이어서
   pd = await queued(); started(pd);

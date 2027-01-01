@@ -131,7 +131,38 @@ function open(file) {
     put(out);
     return out.length;
   }
-  return { queue, start, of, said, made, mine, say, loadSays, later: (room) => after.get(room) || [], fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
+  let tested = null, testedN = -1;
+  function tests() {
+    if (testedN === rooms.size) return tested;
+    tested = new Map(); testedN = rooms.size;
+    for (const r of rooms.values()) for (const q of (r.qids || []).length ? r.qids : [null]) {   // 옛 방(접수 기록에서 되살림)은 글이 방 줄에 있음
+      const x = q ? items.get(q) : r; if (!x || !x.task) continue;
+      const its = testItems(clean(x.task)), cl = its.reduce((n, i) => n + i.n, 0);
+      for (const i of its) { const at = Date.parse(r.at) || 0, had = tested.get(i.src); if (!had || had.at < at) tested.set(i.src, { room: r.room, qid: q, project: x.project, at, b: i.b, n: i.n, cl }); }
+    }
+    return tested;
+  }
+  return { tests, queue, start, of, said, made, mine, say, loadSays, later: (room) => after.get(room) || [], fillFromPrompts, has: (room) => rooms.has(room), loose, fillFromLogs, size: () => ({ items: items.size, rooms: rooms.size }) };
+}
+/** AI 테스트 글 속 항목 [{ src: 원래 방, b: 항목 번호(하나짜리는 0), n: 확인할 곳 수, from, to, form: 결과표 틀 자리 }] — 테스트 글이 아니면 []
+ *  «처음 맡긴 일» 로 인용된 다른 테스트 글의 항목은 뺀다 — 맨 끝 «채워 쓸 결과표» 에 있는 것만(틀이 없던 옛 글은 번호가 커지는 것만) */
+function testItems(task) {
+  const t = String(task || '');
+  if (!/^\s*\[(?:상황판|Board) — 🤖 (?:AI|automatic AI)/u.test(t)) return [];
+  const links = (s) => (s.split(/\n(?:처음 맡긴 일\(대조용\)|Original request|보고\(|Report \()/)[0].match(/^\d+\. https?:/gm) || []).length;
+  const end = t.indexOf('\n</board-data>'), from = t.indexOf('<board-data>'); if (from < 0 || end < from) return [];
+  const one = /(?:끝난 일\(방|finished task \(session) ([0-9a-f]{8})/.exec(t.slice(0, from));
+  if (one) return [{ src: one[1], b: 0, n: links(t.slice(from, end)), from, to: end }];
+  const form = new Map();
+  for (const m of t.slice(end).matchAll(/^## (?:항목|item) (\d+) \| (?:방|session) ([0-9a-f]{8})\n(?:- \d+ \|[^\n]*(?:\n|$))*/gm)) form.set(m[1] + m[2], [end + m.index, end + m.index + m[0].length]);
+  const out = [];
+  for (const m of t.slice(0, end).matchAll(/^## (?:항목|item) (\d+) \| (?:방|session) ([0-9a-f]{8})$/gm)) {
+    const b = Number(m[1]), last = out[out.length - 1];
+    if ((last && b <= last.b) || (form.size && !form.has(m[1] + m[2]))) continue;
+    if (last) last.to = m.index;
+    out.push({ src: m[2], b, from: m.index, to: end, form: form.get(m[1] + m[2]) });
+  }
+  return out.map((i) => Object.assign(i, { n: links(t.slice(i.from, i.to)) }));
 }
 const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 /** 찾은 자리 — 0 처음 한 말에 그대로(띄어쓰기·줄바꿈 무시) · 1 처음 한 말에 낱말 모두 · 2 이름·방 번호 · 3 보고 글까지 합쳐서 · -1 없음 (index.html srchRank 와 같게) */
@@ -241,4 +272,4 @@ function spoken(text, made) {
   const ps = s.split(ADDED_RE).map(onePart).filter(Boolean);
   return ps.length ? { t: ps.map((p) => p.t).join('\n\n'), re: ps[0].re } : { board: s.split('\n')[0] };
 }
-module.exports = { open, clean, bare, rank, view, spoken, files, NOTE_RE, MADE_RE };
+module.exports = { testItems, open, clean, bare, rank, view, spoken, files, NOTE_RE, MADE_RE };

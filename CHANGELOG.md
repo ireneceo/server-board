@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.7.12] - 2027-01-01
+
+- **A deploy you pressed no longer gets dropped before it starts** — three causes are fixed: it gave up after 45 minutes when a low-priority overnight check was running (that check gives way to deploys anyway, so the deploy no longer waits for it); it treated a batch verification session that paused or went quiet for a moment as «did not pass» (the board now wakes the session, and starts a new one only after two tries); and a task that had already been pushed back three times could run alongside a deploy (it now always gives way).
+- **Scheduled checks wait for deploys and batch verification** — a scheduled check stops working sessions, so it could cut off the verification a pressed deploy was waiting for. It now waits until the deploy or verification ends, and the card says so. Six hours past its time it is skipped once, with the reason shown. Time the board itself keeps a deploy's session stopped no longer counts toward that deploy's six-hour limit.
+- **Why a deploy stopped, in one line** — under the deploy button you now see the stage, the reason and what to do next: yellow when there is something for you to do, gray when it is just waiting. Before, the reason was only in the tooltip and was sometimes missing.
+- **Optional: a deploy ships only the commits that existed when you pressed** — commits made during verification go in the next deploy, unless verification fixed something or a later commit touches the same files or dependency lock; then the range widens and is verified again. This is on only for projects with batch verification, no prep session, and a deploy script that accepts `DEPLOY_PIN_COMMIT` and prints `[pin] <commit>`; see the server guide. Other projects deploy as before. With it on, fixes made after a failed deploy check are verified again and the deploy then continues by itself.
+- **AI tests are not repeated for the same work** — work that was already tested and is waiting for your answer, or has not changed since its test, is no longer put into another AI test batch, and is taken out of batches still in the queue. A batch in the queue now shows the name of its first task.
+
 ## [0.7.11] - 2026-12-31
 
 - **A session you just continued is no longer asked to report again** — if you sent a follow-up while the board was still reading the session list, the board could act on the old report and queue «finish what is left», «apply it and report again» or a next stage for a session that was already working. It now skips that session and looks again on the next refresh.

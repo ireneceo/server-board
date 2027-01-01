@@ -37,11 +37,11 @@ function trees(procs, extra) {
   const out = new Map();
   for (const x of procs) { const r = rootOf(x); if (!r) continue; if (!out.has(r.pid)) out.set(r.pid, { root: r, all: [] }); out.get(r.pid).all.push(x); }
   return [...out.values()].map((t) => {
-    const run = t.all.map((x) => (x.wrap || SHELL_RE.test(x.cmd) || WAIT_RE.test(x.cmd) ? null : match(x.cmd, extra))).find(Boolean) || null;   // 지금 실제로 도는 검사(감싼 셸·기다리는 껍데기는 아님)
+    const hits = t.all.map((x) => ({ pid: x.pid, hit: x.wrap || SHELL_RE.test(x.cmd) || WAIT_RE.test(x.cmd) ? null : match(x.cmd, extra) })).filter((x) => x.hit), run = hits.length ? hits[0].hit : null;   // 지금 실제로 도는 검사(감싼 셸·기다리는 껍데기는 아님)
     const text = t.all.map((x) => match(x.cmd, extra)).find(Boolean) || null;
     const idle = t.all.every((x) => x.wrap || SHELL_RE.test(x.cmd) || WAIT_RE.test(x.cmd) || IDLE_RE.test(x.cmd));   // 지금은 기다리기만 함
     // end = 방이 끝났으면 정리할 것 — 도는 검사 · 기다리기만 하는 검사나 반복. 빌드·개발 서버가 도는 묶음은 두고, 그 뒤 검사로 넘어가면 그때 잡힌다
-    return Object.assign(t, { running: run, heavy: run || text, wait: t.all.some((x) => WAIT_RE.test(x.cmd)), end: !!run || (idle && (!!text || LOOP_RE.test(t.root.cmd))) });
+    return Object.assign(t, { running: run, runPids: hits.map((x) => x.pid), heavy: run || text, wait: t.all.some((x) => WAIT_RE.test(x.cmd)), end: !!run || (idle && (!!text || LOOP_RE.test(t.root.cmd))) });
   });
 }
 /** 방이 정말 끝났나 — 끝난 방만 그 방 명령을 정리한다.
@@ -70,4 +70,24 @@ function strays(dir, extra, skip, procDir) {
   }
   return out;
 }
-module.exports = { match, trees, roomOver, strays, WAIT_RE, GRACE_MS };
+/** 지금 도는 프로그램 — pid → { ppid, cmd } */
+function procMap(procDir) {
+  const root = procDir || '/proc', out = new Map();
+  let pids = []; try { pids = fs.readdirSync(root).filter((x) => /^\d+$/.test(x)); } catch (_) { return out; }
+  for (const p of pids) try {
+    const s = fs.readFileSync(path.join(root, p, 'stat'), 'utf8');
+    out.set(+p, { ppid: +s.slice(s.lastIndexOf(')') + 2).split(' ')[1], cmd: fs.readFileSync(path.join(root, p, 'cmdline'), 'utf8').replace(/\0/g, ' ').trim() });
+  } catch (_) { /* 없어짐 */ }
+  return out;
+}
+/** 배포가 뜨면 비켜 주는 검사인가 — 나나 조상이 «늦어도 되는 일» 목록에 맞고(자리표 mem-slot 과 같은 규칙), 실제로 자리표를 거쳐 돈다.
+ *  자리표를 안 거치는 것(밤 검사가 직접 부르는 health-check)은 멈춰 줄 것이 없으므로 끝나길 기다린다. */
+const SLOT_RE = /\bmem-slot\s+run\b/;
+function yields(pid, low, pm) {
+  let isLow = false, slot = false;
+  for (let p = pid, n = 0; p > 1 && pm.has(p) && n < 40; p = pm.get(p).ppid, n++) { const c = pm.get(p).cmd; if (low.some((r) => r.test(c))) isLow = true; if (SLOT_RE.test(c)) slot = true; }
+  if (!isLow || slot) return isLow;
+  for (const [q, x] of pm) if (SLOT_RE.test(x.cmd)) for (let p = q, n = 0; p > 1 && pm.has(p) && n < 40; p = pm.get(p).ppid, n++) if (p === pid) return true;
+  return false;
+}
+module.exports = { procMap, yields, match, trees, roomOver, strays, WAIT_RE, GRACE_MS };

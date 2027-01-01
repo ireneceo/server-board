@@ -457,6 +457,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .btn.dep-on { border-color: var(--green); color: var(--green); }
   .dep-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 6px; vertical-align: 1px; animation: depPulse 1.4s ease-in-out infinite; }
   @keyframes depPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  .dep-stall { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--gray-bg); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .dep-stall.you { background: var(--amber-bg); border-color: var(--amber-line); }
+  .dep-stall .next { display: block; font-weight: 600; }
   @media (prefers-reduced-motion: reduce) { .dep-dot { animation: none; } }
   /* 삭제 — 눈에 띄지 않게 연회색 작은 ✕ */
   .xdel { all: unset; cursor: pointer; color: var(--muted); opacity: .55; font-size: 15px; line-height: 1;
@@ -8503,6 +8506,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       card.appendChild(top);
       card.appendChild(el('div', 'sched-steps', stepsText(s.steps)));
       card.appendChild(el('div', 'sched-meta', (s.on && s.nextRunAt ? K('다음 ', 'next ') + tzTime(s.nextRunAt) : K('꺼 둠 — 실행 안 함', 'off — will not run')) +
+        (s.held ? K(' · ⏳ 이번 점검은 미룸 — ', ' · ⏳ this check is waiting — ') + s.held.why + K(' (끝나면 시작 · ', ' (starts after it · ') + tzTime(s.held.until) + K(' 까지 안 끝나면 이번은 건너뜀)', ' at the latest, then skipped)') : '') +
         (s.lastFiredAt ? K(' · 지난번 ', ' · last ') + tzTime(Date.parse(s.lastRunAt)) + ' — ' + (s.lastResult || '') : '')));
       var acts = el('div', 'sched-acts');
       var ed = el('button', 'lnk', K('고치기', 'Edit'));
@@ -9419,7 +9423,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             soon: K('곧 배포 시작', 'starting soon') }[ds.step] || '' : '';
           // 아직 안 눌렀는데 검증 전인 일이 있음 — 누르면 무엇이 먼저인지
           var vfP = p.verify && p.verify.pend, vfN = vfP && !vfP.err ? (vfP.wait || vfP.n || 0) : 0, vfErr = !!(p.verify && (p.verify.on || p.verify.draining) && ((vfP && vfP.err) || !p.verify.ready));
-          if (ds && ds.phase === 'bookstop' && ds.passed && (vfN || vfErr)) ds = null;   // 통과한 뒤 검증 전 일이 또 생김 — «한 번 더 누르면 배포» 가 틀린 말이 됨
+          if (ds && ds.phase === 'bookstop' && ds.passed && (vfN || vfErr)) ds = Object.assign({}, ds, { passed: false });
           var dsLabel = !ds ? K('운영 배포', 'Deploy to production')
             : ds.phase === 'booked' ? K('운영 배포 예약됨 · ', 'Deploy booked · ') + bkStep + (ds.step === 'soon' ? '' : bkV && ds.step !== 'work' && ds.step !== 'paused' ? K(' → 통과하면 자동 배포', ' → deploys if it passes') : K(' → 이어서 자동 배포', ' → then deploys'))
             : ds.phase === 'bookstop' ? K('운영 배포 · ', 'Deploy to production · ') + (ds.passed ? K('✓ 막힘 고쳐짐 — 한 번 더 누르면 배포', '✓ block fixed — press once more to deploy') : (ds.closed ? K('✗ 예약 취소됨 ', '✗ booking cancelled ') : K('✗ 자동 배포 안 됨 ', '✗ not deployed ')) + hm(ds.at) + (ds.why ? ' (' + ds.why + ')' : ''))
@@ -9444,6 +9448,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
                 : bkV ? K('검증 전인 일을 «🧪 묶음 검증» 방이 확인하고, 통과하면 검증하며 고친 것까지 상황판이 이어서 배포해요(다시 누를 것 없음). ', 'A «🧪 batch verification» session checks the unverified work; if it passes, the board deploys, including fixes made during verification (nothing more to press). ')
                 : K('배포를 막던 것을 작업방이 고치고, 고쳐지면 상황판이 이어서 배포해요. ', 'A session clears what held the deploy, then the board deploys. '))
               + ((ds.step === 'queue' || ds.step === 'parked' || ds.step === 'reply') && bkHold ? K('아직 못 여는 까닭: ', 'Not opening yet: ') + bkHold + ' ' : '')
+              + (ds.pin ? K('이번에 나가는 범위는 누른 때의 커밋 ' + ds.pin + ' 까지예요 — 그 뒤 커밋은 다음 배포로(검증하며 고친 것이 섞이면 그만큼만 넓혀 다시 검증). ', 'This deploy covers commits up to ' + ds.pin + ' (when you pressed) — later ones go in the next deploy, unless a fix made during verification needs them. ') : '')
               + K(hm(ds.until) + ' 까지 안 끝나면 자동 배포를 그만두고 여기에 알려요. 그만두려면 옆 «배포 그만두기»(카드를 빼도 예약은 그대로)', 'If it is not finished by ' + hm(ds.until) + ' it stops and says so here. To cancel, press «Cancel deploy» next to it (closing the card keeps it booked)') + (ds.room ? K(' · 누르면 그 방을 엽니다', ' · click to open that session') : '')
             : ds.phase === 'bookstop' ? (ds.passed ? K('배포를 막던 것을 고치면서 코드가 바뀌어 상황판이 혼자 배포하지 않았어요. 누르면 배포로 이어져요', 'Clearing the block changed code, so the board did not deploy by itself. Press to deploy') : K('눌러 둔 배포가 나가지 않았어요 — 운영은 그대로예요. 까닭: ', 'The booked deploy did not run — production is unchanged. Why: ') + (ds.why || '?') + K(' · 다시 누르면 새로 시작', ' · press to start again'))
             : ds.pending ? (ds.mem ? K('배포 준비는 끝났어요. 상황판이 배포 명령을 누르려면 남은 메모리가 ' + (ds.mem.need / 1024).toFixed(1) + 'GB 필요한데 지금 ' + (ds.mem.avail / 1024).toFixed(1) + 'GB — 다른 솔루션 일과 끝난 채 켜져 있는 방' + (ds.mem.freed ? '(' + ds.mem.freed + '개 끔)' : '') + '을 비키며 기다려요 · ' + hm(ds.mem.giveUpAt) + ' 까지 모자라면 시작하지 않고 맨 위에 알려요(운영은 그대로)', 'Prep is done. The board needs ' + (ds.mem.need / 1024).toFixed(1) + 'GB free to run the deploy, now ' + (ds.mem.avail / 1024).toFixed(1) + 'GB — it moves other work and idle sessions' + (ds.mem.freed ? ' (' + ds.mem.freed + ' stopped)' : '') + ' out of the way · if still short at ' + hm(ds.mem.giveUpAt) + ' it does not start and tells you at the top (production unchanged)')
@@ -9528,6 +9533,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         });
         btnRow.appendChild(pz);
         dv.appendChild(btnRow);
+        if (p.deploy && p.deploy.stall) {   // 배포가 멈춘 단계 · 까닭 · 다음에 할 일 한 줄
+          var sl = p.deploy.stall, slBox = el('div', 'dep-stall' + (sl.who === 'you' ? ' you' : ''));
+          slBox.appendChild(el('b', '', (sl.who === 'you' ? K('배포 멈춤 · ', 'Deploy stopped · ') : K('배포 기다림 · ', 'Deploy waiting · ')) + sl.stage));
+          slBox.appendChild(document.createTextNode(' — ' + sl.why)); slBox.appendChild(el('span', 'next', K('→ 다음: ', '→ Next: ') + sl.next));
+          dv.appendChild(slBox);
+        }
         // «자세히» — 배포 실행·백업 줄과 작은 버튼(시험 배포·연결 설정·기준선·백업 열기)을 한 상자에 · 펼침 상태는 이 브라우저에 기억
         var more = el('div', 'cmore');
         if (runnerAfter) { more.appendChild(el('span', 'k', K('운영 배포', 'Deploy'))); more.appendChild(runnerAfter); }

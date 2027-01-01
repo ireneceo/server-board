@@ -311,7 +311,7 @@ run() {
   export MEM_SLOT_ME="$me"
 
   local rc preempted=0
-  if [ "$prio" = low ] && [ "$tries" -lt "$PREEMPT_MAX" ]; then
+  if [ "$prio" = low ]; then
     # 낮은 일은 뒤에서 돌리고 지켜본다 — 작업방 일이 오래 줄 서면 비켜 준다(④)
     local cpid ru=""
     if [ "$boxed" = 1 ]; then
@@ -328,7 +328,7 @@ run() {
     while kill -0 "$cpid" 2>/dev/null; do
       sleep "$STEP"
       kill -0 "$cpid" 2>/dev/null || break
-      if who=$(deploy_on) || who=$(should_preempt "$me" "$box"); then
+      if who=$(deploy_on) || { [ "$tries" -lt "$PREEMPT_MAX" ] && who=$(should_preempt "$me" "$box"); }; then
         echo "[mem-slot] $name — «$who» (배포 중이거나 ${PREEMPT_AFTER}초 넘게 줄 선 작업방 일) 에 비켜 줌: 이 일을 멈추고 줄 뒤에서 처음부터 다시 돌린다 ($((tries+1))/$PREEMPT_MAX)" >&2
         note "preempt $name for=$who try=$((tries+1))"
         if [ -n "$ru" ]; then systemctl --user stop "$ru.scope" 2>/dev/null; else kill -TERM -- "-$cpid" 2>/dev/null; fi
