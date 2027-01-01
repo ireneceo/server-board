@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.13] - 2027-01-01
+
+- **You can now write to the makers from your board** — the receiving address is open, so the «contact the makers» line now appears at the top of the guide and at the bottom of the page. Write a message, attach files, and read replies under «My inquiries». Nothing is sent until someone presses «Send». To turn it off or allow only the owner, set `"feedback": {"send": "off"}` or `"owner"` in `board/config.json` and restart the board.
+
 ## [0.7.12] - 2027-01-01
 
 - **A deploy you pressed no longer gets dropped before it starts** — three causes are fixed: it gave up after 45 minutes when a low-priority overnight check was running (that check gives way to deploys anyway, so the deploy no longer waits for it); it treated a batch verification session that paused or went quiet for a moment as «did not pass» (the board now wakes the session, and starts a new one only after two tries); and a task that had already been pushed back three times could run alongside a deploy (it now always gives way).
