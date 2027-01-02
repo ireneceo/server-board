@@ -553,12 +553,17 @@ window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;rep('
   .sched-top { display: flex; align-items: baseline; gap: 8px; }
   .sched-time { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
   .sched-days { font-size: 13px; color: var(--muted); font-weight: 600; }
-  .sched-state { margin-left: auto; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .sched-state { margin-left: auto; flex: none; white-space: nowrap; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .prog-top { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 2px; }
+  .prog-name { font-size: 13px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+  .prog-top .sched-state { margin-left: 0; }
+  .sched-item.off .prog-name { opacity: .5; }
   .sched-state.on { background: var(--green-bg); color: var(--green); }
   .sched-state.off { background: var(--gray-bg); color: var(--muted); }
   .sched-steps { font-size: 13px; }
   .sched-meta { color: var(--muted); font-size: 12px; }
-  .sched-acts { display: flex; gap: 14px; padding-top: 4px; }
+  .sched-acts { display: flex; flex-wrap: wrap; gap: 6px 14px; padding-top: 4px; }
+  .sched-acts > button { white-space: nowrap; flex: none; }
   .sched-item > .nt-input { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 6px 10px; }
   /* 🔍 점검 — 정리 정찰·코드 보안·서버 보안 (AUDIT_PLAN.md) */
   .aud-btns { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2157,6 +2162,12 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       var hd = el('div', 'svc-hd'); hd.appendChild(el('h3', null, p.name + K(' · 외부 서비스 ', ' · External services ') + items.filter(function (it) { return (it.status || 'on') === 'on'; }).length));
       var x = el('button', 'svc-x', '×'); x.type = 'button'; x.setAttribute('aria-label', K('닫기', 'Close')); hd.appendChild(x); m.appendChild(hd);
       m.appendChild(el('div', 'mmsg', K('지금 쓰는 것 — 유료 ', 'In use — paid ') + n.paid + ' · ' + K('무료 한도 뒤 유료 ', 'Free tier ') + n.tier + ' · ' + K('무료 ', 'Free ') + n.free + (j.checkedAt ? K(' · 조사 ', ' · checked ') + j.checkedAt : '')));
+      var S = last && last.aiSpend, sp = S && S.projects.filter(function (q) { return q.key === p.key; })[0];
+      if (sp) {
+        var sb = el('div', 'use-panel');
+        sb.appendChild(el('b', null, K('AI API 사용액(개발): 오늘 ', 'AI API spend (dev): today ') + usd(sp.today, sp.known) + ' · ' + monText(S.month) + ' ' + usd(sp.month, sp.known) + ' · ' + monText(S.prevMonth) + ' ' + usd(sp.prev, sp.known)));
+        sb.appendChild(spendDetail(sp, S)); m.appendChild(sb);
+      }
       var ST = { on: K('지금 쓰는 것', 'In use'), off: K('코드만 있고 꺼짐', 'In code, turned off'), plan: K('계획만 (아직 연동 안 함)', 'Planned (not connected yet)') };
       items.sort(function (a, b) { var o = { on: 0, off: 1, plan: 2 }; return (o[a.status || 'on'] - o[b.status || 'on']); });
       var lastSt = null;
@@ -3517,13 +3528,45 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (!U.ready) return K('사용량: 기록 읽는 중…', 'Usage: reading logs…') + (left ? ' · ' + left : '');
     return K('사용량: 5시간 ', 'Usage: 5h ') + tokText(useTok(U.win.h5)) + K(' · 오늘 ', ' · today ') + tokText(useTok(U.win.today)) + (left ? ' · ' + left : '');
   }
+  function usd(x, known) { return known === false ? K('모름', 'unknown') : x > 0 && x < 0.01 ? '$0.01↓' : '$' + (x || 0).toFixed(2); }
+  function monText(m) { return EN ? m : Number(m.slice(5)) + '월'; }
+  function spendSummary(S) { return K('AI API(개발): 오늘 ', 'AI API (dev): today ') + usd(S.total.today, S.known) + ' · ' + monText(S.month) + ' ' + usd(S.total.month, S.known); }
+  function spendTable(heads, rows) {
+    var w = el('div', 'use-scroll'), t = el('table'), tr = el('tr');
+    heads.forEach(function (h) { tr.appendChild(el('th', null, h)); }); t.appendChild(tr);
+    rows.forEach(function (r) { var x = el('tr'); r.forEach(function (v) { x.appendChild(el('td', null, v)); }); t.appendChild(x); });
+    w.appendChild(t); return w;
+  }
+  function spendDetail(p, S) {   // 솔루션 하나 — 용도별 · 금액 기록 없는 것 · 못 읽은 까닭
+    var d = el('div');
+    if (p.uses.length) d.appendChild(spendTable([p.name + K(' — 용도', ' — purpose'), K('모델', 'Model'), monText(S.month), monText(S.prevMonth)],
+      p.uses.map(function (u) { return [u.name, u.model, usd(u.month), usd(u.prev)]; })));
+    if (p.more) d.appendChild(el('div', 'use-note', K('그 밖 ' + p.more + '가지는 더 적음', p.more + ' more, smaller')));
+    p.missing.forEach(function (t) { d.appendChild(el('div', 'use-note', K('금액에 안 들어 있음: ', 'Not included: ') + t)); });
+    (p.noPrice || []).forEach(function (x) { d.appendChild(el('div', 'acct-msg bad', K('단가를 모르는 모델 ' + (x.model || '?') + ' — ' + x.n.toLocaleString() + '번 쓴 금액이 위 숫자에 빠져 있음(실제는 더 많음)', 'No price known for model ' + (x.model || '?') + ' — ' + x.n.toLocaleString() + ' calls are missing from the amounts above (real spend is higher)'))); });
+    p.errs.forEach(function (t) { d.appendChild(el('div', 'acct-msg bad', K('기록을 못 읽음 — ', 'Could not read the log — ') + t + (p.known ? K(' (지난 숫자를 보여 줌)', ' (showing older numbers)') : ''))); });
+    return d;
+  }
+  function spendBox(S, projects) {
+    var box = el('div');
+    box.appendChild(el('div', 'acct-sec', K('솔루션 AI API 사용액 — 이 개발서버에서 쓴 것만(달러)', 'Project AI API spend — this dev server only (USD)')));
+    var rows = S.projects.map(function (p) { return [p.name, p.providers.join(' · ') || '—', usd(p.today, p.known), usd(p.month, p.known), usd(p.prev, p.known)]; });
+    if (rows.length > 1) rows.push([K('합계', 'Total'), '', usd(S.total.today, S.known), usd(S.total.month, S.known), usd(S.total.prev, S.known)]);
+    box.appendChild(spendTable([K('솔루션', 'Project'), K('연결', 'Provider'), K('오늘', 'Today'), monText(S.month), monText(S.prevMonth)], rows));
+    S.projects.forEach(function (p) { box.appendChild(spendDetail(p, S)); });
+    var none = (projects || []).filter(function (p) { return !S.projects.some(function (x) { return x.key === p.key; }); }).map(function (p) { return p.name; });
+    if (none.length) box.appendChild(el('div', 'use-note', K('AI API 를 안 쓰거나 기록을 연결하지 않은 곳: ', 'No AI API, or no log connected: ') + none.join(' · ')));
+    box.appendChild(el('div', 'use-note', K('솔루션이 스스로 적은 기록의 합이라 실제 청구와 조금 다를 수 있어요 · 날짜는 UTC(OpenAI 화면과 같음) · 10분마다 읽음 · 운영서버 몫과 작업방 Claude Code(구독)는 여기 없음', 'Sum of what each project logs itself, so it may differ slightly from the bill · days are UTC (same as OpenAI) · read every 10 min · production spend and Claude Code sessions are not included')));
+    return box;
+  }
   function usePanel(U) {
     var box = el('div', 'use-panel');
-    var hd = el('div', 'acct-hd'); hd.appendChild(el('b', null, K('Claude Code 사용량', 'Claude Code usage')));
+    var hd = el('div', 'acct-hd'); hd.appendChild(el('b', null, last && last.aiSpend ? K('사용량 — AI API · Claude Code', 'Usage — AI API · Claude Code') : K('Claude Code 사용량', 'Claude Code usage')));
     var cls = el('button', 'btn ghost sm', K('접기', 'Close')); cls.type = 'button'; cls.onclick = function () { useOpen = false; renderAgain(); };
     hd.appendChild(cls); box.appendChild(hd);
+    if (last && last.aiSpend) box.appendChild(spendBox(last.aiSpend, last.projects));
     // 남은 양
-    box.appendChild(el('div', 'acct-sec', K('남은 양', 'Remaining')));
+    box.appendChild(el('div', 'acct-sec', K('Claude Code 남은 양', 'Claude Code remaining')));
     var O = U.official || {};
     if (U.limit) box.appendChild(el('div', 'acct-msg bad', '⛔ ' + U.limit.label));
     if (O.off) box.appendChild(el('div', 'use-note', K('공식 사용량(5시간·주간 몇 % 남았는지) 읽기가 꺼져 있어요 — 켜면 Claude Code 의 /usage 화면과 같은 숫자가 여기 나와요.', 'Reading the official usage (5-hour / weekly % left) is off — when on, the same numbers as Claude Code\'s /usage appear here.')));
@@ -3533,7 +3576,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
       if (O.at) box.appendChild(el('div', 'use-note', K('읽은 때 ', 'Read at ') + fmt(O.at) + (O.err ? K(' · 마지막 읽기 실패(' + O.err + ') — 지난 숫자', ' · last read failed (' + O.err + ') — older numbers') : '')));
     } else box.appendChild(el('div', 'use-note', O.err === 'expired' ? K('로그인 열쇠가 막 바뀌는 중 — 몇 분 뒤 나와요', 'Login key is being renewed — shows in a few minutes') : O.err ? K('아직 못 읽었어요(' + O.err + ') — 5분마다 다시', 'Not read yet (' + O.err + ') — retries every 5 min') : K('읽는 중…', 'Reading…')));
     // 쓴 양
-    box.appendChild(el('div', 'acct-sec', K('쓴 양 — 이 서버 모든 작업방·터미널(대화 기록으로 셈)', 'Used — all sessions on this server (from conversation logs)')));
+    box.appendChild(el('div', 'acct-sec', K('Claude Code 쓴 양 — 이 서버 모든 작업방·터미널(대화 기록으로 셈)', 'Used — all sessions on this server (from conversation logs)')));
     if (!U.ready) { box.appendChild(el('div', 'use-note', K('대화 기록을 처음 읽는 중이에요(1분쯤)…', 'Reading conversation logs for the first time (about a minute)…'))); return box; }
     var names = { h5: K('최근 5시간', 'Last 5 hours'), today: K('오늘', 'Today'), d7: K('최근 7일', 'Last 7 days') };
     var wg = el('div', 'use-win');
@@ -8136,8 +8179,8 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
   }
   function progCard(g) {
     var card = el('div', 'sched-item' + (progLive(g) ? '' : ' off'));
-    var top = el('div', 'sched-top');
-    top.appendChild(el('span', 'sched-time', '📐 ' + (g.title || progSrcText(g))));
+    var top = el('div', 'prog-top');
+    top.appendChild(el('span', 'prog-name', '📐 ' + (g.title || progSrcText(g))));
     top.appendChild(el('span', 'sched-state ' + (progLive(g) ? 'on' : 'off'), K(PROG_STATE[g.status][0], PROG_STATE[g.status][1])));
     card.appendChild(top);
     var pass = g.steps.filter(function (s) { return s.state === 'passed'; }).length;
@@ -9125,6 +9168,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         var au = el('div', 'ai-u'); asTop.appendChild(au); asTop.classList.add('split');
         au.appendChild(el('div', 'k', K('사용량', 'Usage')));
         au.appendChild(el('div', 'h', useSummary(data.claudeUsage).replace(/^(사용량|Usage): /, '')));
+        if (data.aiSpend) au.appendChild(el('div', 'h', spendSummary(data.aiSpend)));
         var ub = el('button', 'lim-btn', useOpen ? K('접기', 'Close') : K('사용량 보기', 'Usage'));
         ub.onclick = function () { useOpen = !useOpen; renderAgain(); };
         au.appendChild(ub);

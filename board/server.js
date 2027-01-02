@@ -251,7 +251,7 @@ const LN = require('./lanes');   // 👥 같은 솔루션 방 여러 개(파일�
 const WG = require('./workgroups');   // 📊 같은 맥락 일 저절로 묶기 (DEV_FLOW_V2_PLAN.md)   // 솔루션 개발 진행 안내 — 묶음별 «몇 중 몇» (PROGRESS_VIEW_PLAN.md)
 const backup = require('./backup');
 const auth = require('./auth');
-const gate = require('./gate');
+const gate = require('./gate'), GC = require('./gate-check'), gateWatcher = require('./gate-watch');
 /** 상황판이 방에 넣는 글의 머리 — 사람 말이 아님 */
 const BOARD_TAG_RE = /^\[(상황판|Board)/;
 /** 처음 한 말 그대로(화면 머리글) — 방 번호로 · 다른 방이 넣은 일은 사람 말로 보이지 않게 by 로 가름 */
@@ -4234,6 +4234,8 @@ function usageView() {
   v.limit = limitNow ? { until: limitNow.until, label: limitNow.label } : null;
   return v;
 }
+const aiSpend = require('./ai-spend').make({ K, run: (f, a, o) => new Promise((ok) => execFileAs(f === 'mysql' ? 'self' : 'check', f, a, Object.assign({ timeout: 30000, maxBuffer: 8 * 1024 * 1024 }, o), (e, out, err) => ok({ code: e ? (typeof e.code === 'number' ? e.code : -1) : 0, out: String(out || ''), err: String(err || (e && e.code) || '') }))) });
+function aiSpendTick() { return aiSpend.tick(loadProjects()).catch((e) => writeLog({ action: 'ai-spend-error', err: String(e.message || e).slice(0, 200) })); }
 function limitActive() { return !!(limitNow && limitNow.until + LIMIT_GRACE_MS > Date.now()); }
 function limitHoldText(l) {
   return K('⏸ ' + l.label + ' — 그때까지 새 일을 시작하지 않아요(열어도 바로 같은 한도로 멈춤). 풀리면 한도로 멈췄던 방부터 같은 대화로 저절로 이어서 하고, 그다음 대기 일',
@@ -4460,6 +4462,22 @@ function diskDu() {
         (err, out) => resolve(String(out || '').includes('\t/\n') || /\t\/\s*$/.test(String(out || '')) ? String(out) : null));   // 읽기 못 하는 폴더 때문에 끝 번호가 1이어도 출력은 씀
     } catch (_) { resolve(null); }
   });
+}
+let gateWatch = null;
+function gateAlert(state) {
+  const st = loadState(), old = Object.keys(st.asks).filter((k) => st.asks[k].gateWatch);
+  if (!state && !old.length) return;
+  for (const k of old) delete st.asks[k];
+  if (state) {
+    const pk = loadProjects().some((p) => p.key === 'server') ? 'server' : ((loadProjects()[0] || {}).key || 'server');
+    const before = new Set(Object.keys(st.asks));
+    doctorAsk(st, null, pk, state === 'fake' ? K('개발 사이트 로그인 확인 자리를 다른 프로그램이 차지함', 'Another program took the dev-site sign-in check port') : K('개발 사이트 로그인 확인 프로그램이 꺼짐', 'The dev-site sign-in check program is down'),
+      state === 'fake' ? K('개발 사이트에 누가 들어와도 되는지 답하는 자리(서버 안 포트 ' + GC.portOf(CONFIG) + ')에서 우리 프로그램이 아닌 것이 답하고 있어요. 로그인 없이 열릴 수 있어요. **서버 방에 무엇이 차지했는지 찾아 되돌리라고 할까요?**', 'Something that is not our program answers on port ' + GC.portOf(CONFIG) + ', which decides who may open the dev sites. They may open without sign-in. **Ask the server session to find it and restore ours?**')
+        : K('지금은 상황판이 대신 답하고 있어 개발 사이트는 열려요. 다만 상황판이 바쁘거나 다시 켜질 때 개발 사이트가 멈추거나 오류가 날 수 있어요. **서버 방에 다시 켜라고 할까요?**', 'The board answers in its place, so the dev sites still open — but they may stall while the board is busy or restarting. **Ask the server session to start it again?**'),
+      K('예 — pm2 의 dev-gate 를 확인하고 다시 켜기', 'Yes — check dev-gate in pm2 and start it again'));
+    for (const k of Object.keys(st.asks)) if (!before.has(k)) st.asks[k].gateWatch = state;
+  }
+  saveState(st); cache.at = 0;
 }
 async function diskTick(opt) {
   const o = opt || {};
@@ -6490,6 +6508,7 @@ async function buildBoard0(gen) {
     memory: memInfo(),
     ai: aiView(rooms, now),
     aiAccounts: acctView(st, now),   // AI 계정 여러 개 — 이름·한도만(열쇠 없음)
+    aiSpend: aiSpend.view(),   // 솔루션이 쓴 AI API 돈 — 주인 화면만(scopeBoard)
     claudeUsage: usageView(),   // Claude Code 쓴 양·남은 양 — 주인 화면만(scopeBoard)
     claudeCheck: (() => { const c = peekState().claudeCheck; return c ? { version: c.version, at: c.at, ok: c.ok, fails: c.fails, okVersion: c.okVersion, okAt: c.okAt, tests: c.tests ? { pass: c.tests.pass, fail: c.tests.fail } : null } : null; })(),
     update: updateView(),
@@ -7004,12 +7023,13 @@ const OWNER_UID = acct.SPLIT ? ((acct.passwdOf(acct.OWNER_ACCOUNT) || {}).uid ??
 // 한 사람 = 권한(role) · 직무(job) · 직책(title) 세 칸
 //   권한만 버튼을 가른다(permit) — 직무·직책은 이름표: 화면·안내문·작업방 머리글(누가 제안했나)에만 보인다
 //   예전 role:'designer' 는 «권한 member + 직무 designer» 로 읽는다(설정을 다시 저장하면 새 모양으로 남음)
-const TEAM_ROLES = ['owner', 'reviewer', 'member', 'viewer'];
+const TW = require('./team-who');
+const TEAM_ROLES = TW.TEAM_ROLES;
 const PUBKEY_RE = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) ([A-Za-z0-9+/]{40,8000}={0,3})(?:\s|$)/;
 const ACCT_RE = /^[a-z_][a-z0-9_-]{0,31}$/;
-const TEAM_JOBS = ['developer', 'designer', 'planner', 'qa', 'marketer', 'ops', 'other'];
+const TEAM_JOBS = TW.TEAM_JOBS;
 const JOB_NAMES = { developer: ['개발자', 'Developer'], designer: ['디자이너', 'Designer'], planner: ['기획자', 'Planner'], qa: ['검수(QA)', 'QA'], marketer: ['마케터', 'Marketer'], ops: ['운영', 'Operations'], other: ['기타', 'Other'] };
-const cleanTitle = (x) => String(x || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>\[\]]/g, '').trim().slice(0, 20);   // 직책 — 작업방 머리글 괄호·화면을 못 깨게 (Fable 완료 검증)
+const cleanTitle = TW.cleanTitle;   // 직책 — 작업방 머리글 괄호·화면을 못 깨게 (Fable 완료 검증)
 const jobName = (j) => JOB_NAMES[j] ? K(JOB_NAMES[j][0], JOB_NAMES[j][1]) : '';
 const isWorker = (who) => !!who && (who.role === 'member' || who.role === 'designer' || who.role === 'reviewer');
 const ANSWER_MODES = ['own', 'project', 'none'];
@@ -7033,21 +7053,14 @@ function memberRule(user) {
 function normTeam(t) {
   t = t && typeof t === 'object' ? t : {};
   const members = (Array.isArray(t.members) ? t.members : []).map((m) => ({
-    user: String((m && m.user) || '').trim().slice(0, 32),
-    name: String((m && (m.name || m.user)) || '').trim().slice(0, 40),
-    role: TEAM_ROLES.includes(m && m.role) ? m.role : 'member',   // 'designer'(예전)·모르는 값 → member (보기만보다 넓어지지 않음: 예전 designer = member 와 같은 권한이었음)
-    job: TEAM_JOBS.includes(m && m.job) ? m.job : (m && m.role === 'designer' ? 'designer' : ''),
-    title: cleanTitle(m && m.title),
-    projects: Array.isArray(m && m.projects) ? m.projects.map((x) => String(x).slice(0, 40)).slice(0, 50) : [],
-    tailscale: String((m && m.tailscale) || '').trim().toLowerCase().slice(0, 120),
+    ...TW.person(m),   // 아이디·이름·권한·직무·직책·맡은 솔루션·사설망 계정·켜짐
     pubkey: cleanPubkey(m && m.pubkey),   // 그 사람 SSH 공개 열쇠(종류·base64 만) — «붙여 넣기 한 줄» 에 들어감
     keyGen: !!(m && m.keyGen),   // 공개 열쇠를 상황판이 만들었음(개인 열쇠는 메모리에만 · 초대 때 한 번) — 저장 때 서버가 다시 가름
-    active: !(m && m.active === false),   // 끄면 로그인·접속이 바로 막힌다(지운 것과 달리 설정은 남음)
     email: cleanEmail(m && m.email),   // 안내 메일 받을 주소(선택) — 화면이 «메일로 보내기» 에 씀 · 상황판이 직접 보내지 않음(그 사람 메일 앱이 엶)
     // 계정별 설정 — 비면 팀 기본값(아래 approval·memberAnswers)
     answers: ANSWER_MODES.includes(m && m.answers) ? m.answers : '',
     approval: m && (m.approval === 'on' || m.approval === 'off' || m.approval === 'front') ? m.approval : '',   // front = 프론트엔드 범위는 바로(14절)
-  })).filter((m) => /^[a-z_][a-z0-9_.-]{0,31}$/.test(m.user) || /@/.test(m.tailscale));
+  })).filter(TW.valid);
   return {
     members,
     approval: t.approval !== false,                                   // 팀원이 넣은 일 → 최종 컨펌자가 «하기·고쳐서 하기·안 하기» 를 정한 뒤 시작
@@ -7117,18 +7130,12 @@ function peerKindAs(inode) {
 const whoSeen = new Map();
 const SESS_COOKIE = 'sb_sess_' + PORT;
 const OLD_SESS_COOKIE = 'sb_sess';
-const OWNER_ID = String(acct.SPLIT ? acct.OWNER_ACCOUNT : unixUser(BOARD_UID)).toLowerCase();
+const OWNER_ID = TW.ownerIdOf(acct, BOARD_UID);
 /** 로그인 아이디 — 서버 계정이 있으면 그 이름, 없으면(사설망만) 사설망 계정 */
-const loginIdOf = (m) => String((m && (m.user || m.tailscale)) || '').toLowerCase();
-function memberOf(m) { return { role: m.role, job: m.job || '', title: m.title || '', user: loginIdOf(m), name: m.name || m.user || m.tailscale, projects: m.role === 'owner' ? ['*'] : m.projects }; }
+const loginIdOf = TW.loginIdOf;
+const memberOf = TW.memberOf;
 /** 로그인 아이디 → 지금 역할 (매 요청 팀 설정에서 다시 봄 — 역할 변경·끄기가 다음 요청부터) · 없거나 꺼졌으면 null */
-function personOf(id) {
-  id = String(id || '').trim().toLowerCase();
-  if (!id) return null;
-  if (id === OWNER_ID) return { role: 'owner', user: OWNER_ID, name: OWNER, projects: ['*'] };
-  const m = TEAM.members.find((x) => loginIdOf(x) === id);
-  return m && m.active ? memberOf(m) : null;
-}
+function personOf(id) { return TW.personIn(TEAM.members, id, OWNER_ID, OWNER); }
 /** 이 사람이 로그인할 때 인증 앱 6자리가 필요한가 — 최종 컨펌자는 늘, 다른 사람은 ⚙ 팀 «팀원도 인증 앱» 이 켜져 있으면 */
 const needTotpFor = (p) => !!p && (p.role === 'owner' || TEAM.memberTotp);
 /** 인증 앱에 보일 이 서버 이름 — 상황판을 여러 서버에 깔면 앱 항목이 서버마다 따로 보여야 한다(이름이 같으면 어느 서버 숫자인지 모르고, «지우세요» 안내가 다른 서버 항목까지 지우게 함)
@@ -7216,7 +7223,7 @@ function whoIs(req) {
   }
   return who;
 }
-const canSee = (who, key) => !!who && (who.projects.includes('*') || who.projects.includes(key));
+const canSee = TW.canSee;
 const isOwner = (who) => !!who && (who.role === 'owner' || who.role === 'system');
 /** 기록에 남길 짧은 이름 */
 const actorOf = (who) => who ? who.view ? 'owner-view' : (who.role === 'owner' || who.role === 'system' || who.role === 'agent' ? who.role + (who.role === 'owner' ? ':' + who.user : '') : who.role + ':' + who.user) : undefined;
@@ -7989,6 +7996,7 @@ function inqFlowView(st, key) {
 }
 /** 팀원·보기 전용에게 보낼 상황판 자료 — 맡은 솔루션 것만 */
 function scopeBoard(out, who) {
+  if (!isOwner(who) && out && 'aiSpend' in out) out = Object.assign({}, out, { aiSpend: null });
   if (!isOwner(who) && out && 'claudeUsage' in out) out = Object.assign({}, out, { claudeUsage: null });
   if (!isOwner(who) && out && 'todoCounts' in out) out = Object.assign({}, out, { todoCounts: {} });   // 직접 할 일 숫자 풀이 — 주인만(AI 맡기기·내 컴퓨터 크롬이 주인 것)   // 사용량 — 주인만(솔루션별 숫자)
   if (!isOwner(who) && out && out.browse) {   // 🤖 AI 테스트 — 볼 수 있는 솔루션의 «테스트» 결과 줄만(할 일 해 보기·내 컴퓨터 크롬은 주인만) · 묶음 숫자는 중간 컨펌자의 맡은 솔루션만
@@ -13128,7 +13136,7 @@ function renderLogin() {
     // 로그인 화면에서도 일꾼(sw.js)을 깐다 — 아이폰 홈 화면 앱은 로그인이 Safari 와 따로라 처음엔 늘 여기서 시작 · 깔려 있어야 상황판 재시작 중 «다시 켜는 중» 화면이 뜬다
     + '<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></body></html>';
 }
-gate.init({ secretsDir: process.env.BOARD_AUTH_DIR || path.join(__dirname, 'secrets'), boardDir: __dirname, loadProjects, personOf, needTotpFor, canSee: (w, k) => canSee(w, k), writeLog, K, auth, totpWrongMessage, nginxUser: String(CONFIG.nginxUser || 'www-data') });
+gate.init({ secretsDir: process.env.BOARD_AUTH_DIR || path.join(__dirname, 'secrets'), boardDir: __dirname, loadProjects, projectsFile: PROJECTS_FILE, personOf, needTotpFor, canSee: (w, k) => canSee(w, k), writeLog, K, auth, totpWrongMessage, nginxUser: String(CONFIG.nginxUser || 'www-data') });
 // ✉ 문의 보내기 · 들어온 문의 (FEEDBACK_PLAN.md) — 만든 곳(원본)은 board/VERSION 이 없고 공개판 묶기 도구가 있는 서버
 const FB_ORIGIN = !updater.currentVersion(UPD_DIR) && fs.existsSync(path.join(UPD_DIR, 'kit', 'export-public.sh'));
 const feedback = require('./feedback').create({
@@ -17540,6 +17548,10 @@ if (require.main === module) {
   setInterval(doctorTick, DOCTOR_EVERY_MS);   // 작업방 자동 점검 — 5분마다
   deployBookMigrate();
   setInterval(() => deployAutoTick().catch(() => {}), 60 * 1000);   // 자동 다시 배포 — 1분마다(맡은 것이 있을 때만 일함)
+  gateWatch = gateWatcher.create({ port: GC.portOf(CONFIG), macOf: gate.versionMac, hash: GC.codeHash(), log: writeLog, alert: gateAlert,
+    restart: () => new Promise((ok) => execFileAs('pm2', 'pm2', ['restart', 'dev-gate'], { timeout: 20000 }, () => ok())) });
+  const gateTick = () => gateWatch.tick().catch((e) => writeLog({ action: 'gate-watch-error', err: String(e.message || e).slice(0, 200) }));
+  setTimeout(gateTick, 20 * 1000); setInterval(gateTick, 60 * 1000);   // 관문 프로그램이 진짜인지·옛 코드인지
   setInterval(doctorFastTick, DOCTOR_FAST_MS);   // 보고 끝낸 방이 폴더를 안 놓으면 1분 안에
   setTimeout(doctorTick, 60 * 1000);
   setInterval(limitTick, 60 * 1000);
@@ -17566,6 +17578,7 @@ if (require.main === module) {
   setInterval(() => feedback.tick(), 30 * 60 * 1000); setTimeout(() => { feedback.refreshUrl().then(() => feedback.tick()); }, 100 * 1000);   // ✉ 문의 답 가져오기 — 열린 문의가 있을 때만 바깥에 물음
   setInterval(triageTick, 60 * 1000); setTimeout(triageTick, 2 * 60 * 1000);
   setInterval(() => inqRefreshTick().catch(() => {}), 60 * 1000); setTimeout(() => inqRefreshTick().catch(() => {}), 3 * 60 * 1000);   // 들어온 문의 목록 — inquiryRefresh 가 있는 솔루션만 20분마다(읽기만 · AI 방 없음)
+  setInterval(aiSpendTick, 10 * 60 * 1000); setTimeout(aiSpendTick, 30 * 1000);   // 솔루션 AI API 사용액
   setInterval(() => dueProbeTick().catch(() => {}), 60 * 1000); setTimeout(() => dueProbeTick().catch(() => {}), 120 * 1000);   // 매시 확인 명령 — 시간마다 한 번(열쇠 기다림은 1분마다 파일만 봄)
   setInterval(() => inqFlowTick().catch(() => {}), 60 * 1000); setTimeout(() => inqFlowTick().catch(() => {}), 90 * 1000);   // 문의 끝까지 자동 — 읽기 명령은 everyMin 마다(바뀌면 목록도 바로), 완료 답장은 1분 안에   // 피드백 AI 조사 — 운영 읽기는 20분마다, 끝난 방 결과는 1분 안에
   setTimeout(notifyTick, 6000);   // 다시 켜진 직후 기준 잡기
@@ -17591,4 +17604,4 @@ const TODO_REPOST_MS = 12 * 3600 * 1000;
 function todoRepostOf(st, project, title, now) {
   return (st.todoDoneRecent || []).filter((x) => x.project === project && now - Date.parse(x.at) < TODO_REPOST_MS && sameWork(x.title, title));
 }
-module.exports = { boardStale: () => { cache.at = 0; }, LOOP, pinAfterFail, prodCut, shippedNow, deployStall, scheduleTick, schedDeployWait, bookAge, bookHeldTick, deployBooked, deployBookStop, ASKED, browseSeen, browseDupTick, handedOf, titleClean, REPLY_HEADER, NOTE_HEADER, NOW_HEADER, DENY_HEADER, attachText, inqProbeChanged, applyOf, applyTick, saidOf, taskHeader, laneNote, feedback, askLinesTick,  collectAsks, mergeTick, bundleQueue, bundleTick, bundleView, bundleNote, roomParts, repUi, sameAsk, markAnsweredState, liveRoomsExport, CONFIG, taskSize, LN, laneView, laneFixed, laneUsed, laneSkipped, withBatch, laneBlock, lanePick, laneWatchTick, laneFull, laneNoteRoom, setLaneTest: (v) => { laneTest = Object.assign({ at: Date.now(), busy: false }, v); }, runClaude, consultPrompt, permit, consults, bookHold, bookPass, browseFixTick, browseMoved, progressStatus, holdsSkipped, warmTranscripts, idleOnes, liveWork, cpuBusy, checkTrees, endLeftChecks, leftCheckTick, checksBefore, gateUnpauseTick, gateRetakeTick, prepTidyTick, runnerGo, deployCancelable, deployBookCancel, pauseForGate, gateMayStart, isLivePrep, livePrepId, prepNotDone, prepReusable, prepSuperseded, prepRelease, retakePause, prepWaitStep, queueTick, gateTakePause, gateTakeAtStart, deployLostPress, pubPathMatch, RESUME_TEXT, verifyRoomState, verifySetupState, verifySetupTask, peekState, chainNote, byNote, directHeader, lockHeader, askedFor, browseTodoBulkTask, verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, laterUntilAt, reportDueAt, verifyStuckAct, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployBookCard, deployBookCancel, deployBookMigrate, deployCancelable, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditSkips, auditApplied, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, confirmRoom };
+module.exports = { gateAlert, boardStale: () => { cache.at = 0; }, LOOP, pinAfterFail, prodCut, shippedNow, deployStall, scheduleTick, schedDeployWait, bookAge, bookHeldTick, deployBooked, deployBookStop, ASKED, browseSeen, browseDupTick, handedOf, titleClean, REPLY_HEADER, NOTE_HEADER, NOW_HEADER, DENY_HEADER, attachText, inqProbeChanged, applyOf, applyTick, saidOf, taskHeader, laneNote, feedback, askLinesTick,  collectAsks, mergeTick, bundleQueue, bundleTick, bundleView, bundleNote, roomParts, repUi, sameAsk, markAnsweredState, liveRoomsExport, CONFIG, taskSize, LN, laneView, laneFixed, laneUsed, laneSkipped, withBatch, laneBlock, lanePick, laneWatchTick, laneFull, laneNoteRoom, setLaneTest: (v) => { laneTest = Object.assign({ at: Date.now(), busy: false }, v); }, runClaude, consultPrompt, permit, consults, bookHold, bookPass, browseFixTick, browseMoved, progressStatus, holdsSkipped, warmTranscripts, idleOnes, liveWork, cpuBusy, checkTrees, endLeftChecks, leftCheckTick, checksBefore, gateUnpauseTick, gateRetakeTick, prepTidyTick, runnerGo, deployCancelable, deployBookCancel, pauseForGate, gateMayStart, isLivePrep, livePrepId, prepNotDone, prepReusable, prepSuperseded, prepRelease, retakePause, prepWaitStep, queueTick, gateTakePause, gateTakeAtStart, deployLostPress, pubPathMatch, RESUME_TEXT, verifyRoomState, verifySetupState, verifySetupTask, peekState, chainNote, byNote, directHeader, lockHeader, askedFor, browseTodoBulkTask, verifyTick, verifyCheckDrop, verifyStartNote, verifyStarted, verifyBatchOpen, verifyQueue, verifyCtx, verifyView, verifyDeployStart, verifyDeployStep, diskTick, diskMem, dueProbeTick, dueProbeMem, liteBoard, liteRoom, liteHeavy, boardSearch, bulkBackfill, memSlotWaitOf, memSlotWaitText, inqOpenItems, inqClosedRefs, otherRunnerDeploy, deployBusyElsewhere, deployElsewhereName, gateBlock, gateHoldText, cmdLines, cmdRunState, cmdHash, cmdSig, cmdlogRows, shellTick, todoRanInRoom, inqAdopt, inqRefreshTick, inqrFill, inqrConf, inqrMem, inqShownTitle, inqSummaryText, inqrIsMachine, usageView, inqItem, inqFirstOn, queueOrder, memSlotView, extraRooms, scoutBlock, inqFlowTick, inqFlowPick, inqFlowQueue, inqFlowWithdraw, inqDonePass, inqProbeParse, inqFlowTask, inqDoneTask, inqFlowView, inqProbeMem, INQ_STAGES, browseAutoTick, browseAutoCands, browseAutoRoom, browseHuman, browseNudgeSend, viewCodeCheck, viewIssue, viewValid, viewBlock, nextOk, VIEW_COOKIE, msgAuthor, roomAuthor, queueAuthor, withAuthors, browseAroundRule, browseLiveTally, browseFixTick, browseAround, browseCheckTask, consultPage, consultHistory, consultSlot, consultSlotParse, consultUser, consultOthers, consultPeek, consultList, consultMine, checkByConfirm, todoAssignee, askAssignee, askAssignOk, askAssignedRoom, todoMayAct, todoTeamOn, todoAssignable, solDirCheck, solDrift, solPrepTask, solConfirmedLine, setupItems, accountSetup, genKeys, genKeyPending, boardKeyName, makeKeyPair, cleanPubkey, humanAccounts, uncheckedWork, markChecked, reviewMode, reviewNote, gradeKick, gradeJobs, fileServe, scopeBoard, fileDrop, fileSrcLeft, fileOffer, filesByRoom, filesSweep, FILE_SECRET, publishScan, publishView, publishQueue, publishTick, publishTask, pubUnreleased, pubNext, sshSeenRefresh, sshGuess, sshSeenNow: () => sshSeen, setupBoard, resetAgentsCache: () => { agentsShared = { at: 0, v: null, p: null }; cache.at = 0; cache.data = null; }, worktreeWarn, bgIsolationOf, attachSweep, attachResolve, attachText, consultContent, attSafeName, reportOk, updateBootResult, updateView, updateCheckMessage, updateTick, updateOnView, keyWin, execFile: (f, a, o, cb) => execFileAs(isClaudeFile(f) ? 'claude' : 'self', f, a, o, cb), execFileAs, listAgents, longKeySync, acctNow, acctAt, acctOfRoom, acctNoteRoom, acctView, acctAskDue, acctAskMake, acctSuspect, acctData, limitNowOf, queueLimitRooms, isActionTitle, todoIsCheck, todoRepostOf, server, gate, termHolder, queueLaterRooms, retireStops, laterStatus, laterUntil, laterUntilAt, reportDueAt, verifyStuckAct, gateKind, OWN, claudeContract, claudeCheckRun, runSelfTests, startHandNow, gitRecent, tzOffsetText, ymd, decideWho, pathOk, personOf, needTotpFor, memberRule, memberMayAnswer, cleanEmail, serverLabel, totpWrongMessage, OWNER_ID, needsFresh, permit, sockOf, auth, authStatus, authAgain: () => { authCache.at = 0; }, setTeamForTest: (x) => { TEAM = normTeam(x); }, aiView, aiLoginStart, aiLoginCode, aiLoginStop, LOGIN_GONE_RE, loginProof, checkLifted, loginWho, triageTick, fbtOpen, fbtFinish, fbtUpload, fbtText, fbtPoll, fbtPollSql, fbtExclude, fbtWrite, fbtReadResult, fbtRoomState, fbtBlock, fbtImages, fbtFailed, queueAppend, runnerDone, deployAutoTick, deployFollowPre, deployBookCard, deployBookCancel, deployBookMigrate, deployCancelable, deployUnblockQueue, deployUnblockStep, FOLLOW, deployPrepText, deployAutoWhyNot, deployAutoBlock, DEPLOY_AUTO, pauseForGate, gateUnpauseTick, startQueuedNow, directInherit, directCarry, runnerGo, runCheck, runner, backup, backupView, backupForViewer, backupRefresh, devdoneState, deployState, handoverRooms, handoverText, jobAcctOther, lastUserText, jobTooLong, stopWhy, isCheckTitle, todoDue, todoDates, todoCheckTask, todoCheckQueue, todoCheckRunning, todoWaiting, todoRank, todoStale, todoMention, todoExtIds, todoOverlap, todoBrief, withTodoBrief, similarTodos, queueTick, loadState, saveState, collectAsks, loadProjects, precheck, checkPrompt, checkContext, parseCheck, needsCheck, inqReplyTick, checkOk, checkHeld, needAskMake, needAnswer, checkResolve, checkApply, seenAnswer, seenWhat, seenAskMake, doneWatchMake, doneWatchKeep, applyTodoWait, todoOpenFor, doneWatchFill, turnReports, finalReport, reportSummary, checkWaitTick, checkHead, startCheck, flowOf, flowParse, sendModeOf, doctorTick, sessionProcs, diagnose, cpuBusy, subagentActivity, doctorSummary, buildBoard: () => buildBoard(), DONE_LINE_RE, GATE_ROOM_RE, markFg, onScreen, fgOf, sendPushAll, notifyWanted, notifyKinds, notifyView, notifyReach, notifyTick, notifyState: () => notify, pushEncrypt, pushAuth, pushKeys, sendPushOne, LANG, TZ, CMD, SUPPORT_URL, tzParts, tzLocalToUtc, tzMDHM, renderIndex, scheduleTick, schedNext, schedLastDue, schedDayEnd, fireSchedule, schedSteps, schedStepsFor, schedValid, fableTick, fableRetryText, FABLE_KINDS, asideCandidates, waitSince, ASIDE_MS, isPaused, gateItem, resumeItem, holdingRooms, replyHolders, setJustWoke: (k, v) => { if (v) justWoke[k] = v; else delete justWoke[k]; }, holdWhy, workKey, sameWork, extractLinks, parseAsTag, signDevLogin, openAsUrl, devLoginSecret, devLoginLink, browseTally, browseState, browseSetupView, browseOn, browseLinks, browseView, browseBlock, browseHumanShared, browseSharedOwner, macUse, browseChunks, browseCheckTargets, browseDoneTargets, browseSettle, browseAutoDoneTick, browseBulkTask, browseTodoBulkTask, todoTried, browseTodoTargets, todoAiState, todoCountsView, memoDupOfCard, todoVerdict, macPrompt, macScrub, queueMacRelay, macRelayText, runnerView, runnerJobStill, browseMay, browseCanOf, auditParse, auditHeadOf, auditStart, auditTick, auditView, auditSkips, auditApplied, auditTask, auditFixTask, auditFixQueue, auditFixBundle, auditFixBundleTask, auditGitSnap, pendingQuestion, pendingFromState, makeTitle, readMessages, readTranscript, judge, waitingNotes, transcriptPath, TASK_HEADER, taskHeader, noAiDeployAsk, noAiDeployCmd, setLimitNow: (l) => { limitNow = l; }, limitActive, programTick, programMarkStart, programsView, progSource, progSources, progRoom, progRoomEnd, planHold, plainItem, pinnedItem, clearPause, PRG, finishTick, doneGuard, doneStamp, chainNext, noteRoomMeta, roomMarksView, confirmRoom };

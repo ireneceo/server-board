@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.7.15] - 2027-01-02
+
+- **Optional: dev sites behind the sign-in gate no longer wait for the board** — a tiny separate program, `dev-gate`, can answer nginx's sign-in check, so dev sites keep opening while the board is busy or restarting. On our server the check used to take over half a second 13–36 times in a 50-second test; with `dev-gate` it was 0 times, and restarting the board caused no errors on the dev sites (measured with the gate installed but switched off for each site). Nothing changes until you turn it on: start the program with the command in the «Dev-site sign-in gate» row of `docs/OPERATIONS.md`, then run `kit/board-gate-install.sh` again. If `dev-gate` stops, the board answers in its place. Restart the two one at a time — `pm2 restart all` stops both, and the dev sites are blocked for a moment.
+- **The board checks that `dev-gate` is really ours** — once a minute it asks for a signed answer, and shows a card if the program is down or another program has taken its port. After a board update it restarts a `dev-gate` that still runs old code.
+- **Safer gate install and removal** — `kit/board-gate-install.sh` now puts everything back if it stops partway, no longer risks emptying a site file that is a link when it restores, and reads the board port from `config.json`, so there is no port to edit by hand.
+- **If `projects.json` or `config.json` cannot be read, the gate stays closed** — it uses the last settings it read, or blocks if it never read any, instead of letting requests through.
+- **See what your projects spend on AI APIs (OpenAI and others)** — today, this month and last month, by project and purpose, under «Usage» and in the «External services» window. Only the owner sees it. The board adds up amounts your projects already log (a log file, a table in the dev database, or a script) and only reads them, every 10 minutes; it covers this dev server only, and may differ slightly from the bill. Add `aiUsage` to the project in `projects.json` to turn it on; see `docs/SERVER-GUIDE.md`.
+- **Plan cards are easier to read** — plan titles use normal text size with the status on its own line, and buttons on plan and schedule cards no longer wrap inside the button on phones.
+
 ## [0.7.14] - 2027-01-02
 
 - **Less work when the board rebuilds its page data** — that work blocks every other request, including the sign-in check nginx makes for each dev-site file, so dev sites behind the gate could stall. The board now repeats far less, pauses between short steps so other requests get through, and does not rebuild when nothing changed. This reduces the stalls but does not remove them: on a busy board with many sessions we still measured waits of 1–3 seconds. Any freeze over half a second is written to the daily log with the part that caused it (`loop-stall`).

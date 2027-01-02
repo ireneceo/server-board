@@ -105,7 +105,7 @@
 | Tailscale(휴대폰 접속) | `curl -fsSL https://tailscale.com/install.sh \| sh` → `sudo tailscale up` → `sudo tailscale serve --bg 8800` (443 을 웹서버가 쓰면 `--https=8443`) | SSH 통로로만 접속 |
 | 사용자 systemd 유지(메모리 자리표 상자) | `sudo loginctl enable-linger <상황판 계정>` | 자리표가 상자 없이 돔(8절) |
 | 방화벽 — 22·80·443 외 막기 | `sudo ufw allow 22,80,443/tcp && sudo ufw enable` (클라우드 방화벽이면 그 화면에서) | 개발용 백엔드 포트가 바깥에 열릴 수 있음 |
-| 개발 사이트 로그인 관문(선택) | `sudo bash ~/dev-server/kit/board-gate-install.sh /etc/nginx/sites-enabled/<사이트 파일>:<도메인>` (사이트 여러 개면 이어서 · 설정 백업 → `nginx -t` 통과할 때만 reload, 아니면 되돌림 · 빼기 `board-gate-uninstall.sh`) — 넣은 뒤 상황판 ⚙ 에서 프로젝트마다 켜기. 켜기 전에 예외 경로(웹훅·앱 연결 파일·서버 안 자동 시험)를 조사. 상황판 포트가 8800 이 아니면 `kit/nginx-board-gate.conf` 의 8800 을 바꿈 · 넣은 뒤엔 상황판이 꺼지면 개발 사이트도 막힘 | 개발 사이트는 각자 로그인만 |
+| 개발 사이트 로그인 관문(선택) | `sudo bash ~/dev-server/kit/board-gate-install.sh /etc/nginx/sites-enabled/<사이트 파일>:<도메인>` (사이트 여러 개면 이어서 · 설정 백업 → `nginx -t` 통과할 때만 reload, 아니면 되돌림 · 빼기 `board-gate-uninstall.sh`) — 넣은 뒤 상황판 ⚙ 에서 프로젝트마다 켜기. 켜기 전에 예외 경로(웹훅·앱 연결 파일·서버 안 자동 시험)를 조사. 상황판 포트는 스크립트가 `config.json` 에서 읽음. 먼저 권함: `cd ~/dev-server/board && pm2 start gate-check.js --name dev-gate --node-args="--max-old-space-size=64" --max-memory-restart 150M && pm2 save` — nginx 물음에만 답하는 작은 프로그램(127.0.0.1 · 상황판 포트+1 또는 `gatePort`)이라 상황판이 바쁘거나 다시 켜져도 개발 사이트가 멈추지 않음. 켜져 있을 때만 스크립트가 쓰고, 꺼지면 상황판이 대신 답함 · 넣은 뒤엔 둘 다 꺼지면 개발 사이트도 막힘(`pm2 restart all` 쓰지 않기) | 개발 사이트는 각자 로그인만 |
 | 팀원 SSH 계정·열쇠 | `sudo adduser <이름>` · 그 계정 `~/.ssh/authorized_keys` | 팀원은 Tailscale 로만 상황판 사용 |
 
 ## 10. 상황판 새 판 받기 (최종 컨펌자)

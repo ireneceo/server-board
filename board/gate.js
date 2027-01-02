@@ -4,9 +4,25 @@ const path = require('path');
 const crypto = require('crypto');
 
 let H = null;   // init 으로 받는 상황판 쪽 함수들
-// 페이지 하나가 그림·스크립트 수십 개를 부르고 그때마다 판정한다 — 파일은 2초 동안 다시 안 읽음(고친 설정은 2초 안에 적용)
+// 페이지 하나가 그림·스크립트 수십 개를 부르고 그때마다 판정한다 — 파일은 바뀌었을 때만 다시 읽음(물음마다 stat 한 번).
+//   판정은 두 프로그램(상황판 · gate-check.js)이 같이 하므로 «끊기·끄기» 가 다음 물음부터 적용되려면 파일로 알아야 한다.
+//   같은 눈금에 연달아 저장하면 stat 이 그대로일 수 있어, 2초가 지나면 안 바뀐 것 같아도 다시 읽는다.
 const memo = new Map();
-function cached(k, fn) { const m = memo.get(k); if (m && Date.now() - m.at < 2000) return m.v; const v = fn(); memo.set(k, { at: Date.now(), v }); return v; }
+const STALE_MS = 2000;
+const statKey = (f) => { const s = fs.statSync(f, { bigint: true }); return s.ino + ':' + s.mtimeNs + ':' + s.ctimeNs + ':' + s.size; };
+/** 파일 하나 — 없으면 missing(주지 않았으면 오류) · 깨졌거나 못 읽으면 마지막으로 읽은 값, 그것도 없으면 오류(→ 막힘. 열림 아님) */
+function fileMemo(f, parse, missing) {
+  const m = memo.get(f); let k = null, err = null;
+  try { k = statKey(f); } catch (e) { if (e.code === 'ENOENT' && missing !== undefined) k = 'none'; else err = e; }
+  if (k && m && m.k === k && Date.now() - m.at < STALE_MS) return m.v;
+  if (k && k !== 'none') try { const v = parse(fs.readFileSync(f, 'utf8')); memo.set(f, { k, at: Date.now(), v }); return v; } catch (e) { err = e; }
+  if (k === 'none') { const v = m && m.k === 'none' ? m.v : missing(); memo.set(f, { k, at: Date.now(), v }); return v; }
+  if (m) return m.v;
+  throw new Error('gate: cannot read ' + path.basename(f) + ' — ' + String((err && err.code) || 'bad content'));
+}
+/** 방금 내가 고친 파일 — 다음에 꼭 다시 읽음(마지막 값은 남김) */
+const touched = (f) => { const m = memo.get(f); if (m) m.at = 0; };
+const asObj = (t) => { const v = JSON.parse(t); if (!v || typeof v !== 'object') throw new Error('not an object'); return v; };
 const SECRETS = () => H.secretsDir;
 const COOKIE = 'sb_gate';
 const MAX_AGE = 30 * 86400;
@@ -16,60 +32,72 @@ const DATA_PATHS = ['/api/', '/socket.io/', '/agent/', '/uploads/', '/audio/', '
 const SHARE_BOTS = 'facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|SkypeUriPreview|TelegramBot|WhatsApp|Kakaotalk-scrap|Discordbot|Pinterest|Embedly|Applebot|Mastodon|redditbot';
 const DEFAULT_EXCEPT = {};
 
-function secretFile(name, bytes) {
+/** 비밀 파일 — 없거나 짧으면 상황판만 만든다. 관문 프로그램(readOnly)은 절대 만들지 않음: 쓰는 중에 읽고 새 열쇠로 덮으면 모든 로그인이 풀린다 */
+function secret(name, bytes) {
   const f = path.join(SECRETS(), name);
-  try { const v = fs.readFileSync(f, 'utf8').trim(); if (v.length >= 32) return v; } catch (_) {}
-  fs.mkdirSync(SECRETS(), { recursive: true, mode: 0o700 });
-  const v = crypto.randomBytes(bytes).toString('hex');
-  fs.writeFileSync(f, v + '\n', { mode: 0o600 });
-  return v;
+  const good = (t) => { const v = t.trim(); if (v.length < 32) throw Object.assign(new Error('short'), { code: 'SHORT' }); return v; };
+  if (!memo.has(f) && !H.readOnly) {
+    let need = false; try { good(fs.readFileSync(f, 'utf8')); } catch (e) { need = e.code === 'ENOENT' || e.code === 'SHORT'; }   // 권한 오류 등으로 못 읽은 것은 덮지 않음
+    if (need) {
+      fs.mkdirSync(SECRETS(), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(f + '.tmp', crypto.randomBytes(bytes).toString('hex') + '\n', { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
+    }
+  }
+  return fileMemo(f, good);
 }
-const key = () => cached('key', () => secretFile('gate-key', 32));
+const key = () => secret('gate-key', 32);
 /** 서버 안 자동 시험(e2e) 표식 — 머리글 X-Board-Gate-Test 에 이 값. 파일은 상황판 실행 계정만 읽음 */
-const testToken = () => cached('test', () => secretFile('gate-test-token', 24));
+const testToken = () => secret('gate-test-token', 24);
+/** 관문 프로그램이 «우리 것» 임을 보이는 서명 — 쿠키 서명과 섞이지 않게 앞말을 붙임 */
+const versionMac = (n, hash) => crypto.createHmac('sha256', key()).update('gate-version|' + n + '|' + hash).digest('hex');
 
 // ── 설정 (config.json «gate») — 솔루션마다 { on, except:[...] }
 function cfgPath() { return path.join(H.boardDir, 'config.json'); }
-function readCfg() { try { return JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch (_) { return {}; } }
+/** 설정 — 파일이 없으면 {}(새 설치) · 깨졌으면 마지막 값 또는 오류. 돌려받은 것을 고치지 말 것 */
+function config() { return fileMemo(cfgPath(), asObj, () => ({})); }
+const projects = () => { if (H.projectsFile) return fileMemo(H.projectsFile, (t) => { const v = JSON.parse(t); if (!Array.isArray(v)) throw new Error('not a list'); return v; }, () => []); const v = H.loadProjects(); return Array.isArray(v) ? v : []; };
 function normProj(key, g) {
   g = g && typeof g === 'object' ? g : {};
   const ex = Array.isArray(g.except) ? g.except : DEFAULT_EXCEPT[key] || [];
   return { on: g.on === true, except: ex.map((x) => String(x).trim()).filter((x) => x && x.length < 400 && (x.startsWith('/') || /^ua:/.test(x))).slice(0, 60) };
 }
-function settings() { return cached('settings', settings0); }
-function settings0() {
-  const g = readCfg().gate || {};
+let setMemo = null;
+function settings() {
+  const c = config(), ps = projects();
+  if (setMemo && setMemo.c === c && setMemo.ps === ps) return setMemo.out;
+  const g = c.gate || {};
   const out = {};
-  for (const p of H.loadProjects()) if (p.devUrl && /^https:\/\//.test(p.devUrl)) out[p.key] = normProj(p.key, (g.projects || {})[p.key]);
+  for (const p of ps) if (p.devUrl && /^https:\/\//.test(p.devUrl)) out[p.key] = normProj(p.key, (g.projects || {})[p.key]);
+  setMemo = { c, ps, out };
   return out;
 }
-function saveSettings(projects) {
-  const cur = readCfg();
-  const keys = new Set(H.loadProjects().filter((p) => p.devUrl && /^https:\/\//.test(p.devUrl)).map((p) => p.key));
+function saveSettings(projs) {
+  let cur = {}; try { cur = asObj(fs.readFileSync(cfgPath(), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }   // 깨진 설정 위에 저장하면 팀·언어까지 지워짐 — 저장하지 않음
+  const keys = new Set(projects().filter((p) => p.devUrl && /^https:\/\//.test(p.devUrl)).map((p) => p.key));
   const next = {};
-  for (const [k, v] of Object.entries(projects || {})) if (keys.has(k)) next[k] = normProj(k, v);
+  for (const [k, v] of Object.entries(projs || {})) if (keys.has(k)) next[k] = normProj(k, v);
   cur.gate = { projects: next };
-  memo.clear();
   const f = cfgPath();
-  fs.writeFileSync(f + '.tmp', JSON.stringify(cur, null, 2) + '\n', { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
+  fs.writeFileSync(f + '.tmp', JSON.stringify(cur, null, 2) + '\n', { mode: 0o600 }); fs.renameSync(f + '.tmp', f); touched(f);
   return next;
 }
 function projectOfHost(host) {
   host = String(host || '').toLowerCase().replace(/:\d+$/, '');
-  return cached('projects', H.loadProjects).find((p) => { try { return p.devUrl && new URL(p.devUrl).hostname.toLowerCase() === host; } catch (_) { return false; } }) || null;
+  return projects().find((p) => { try { return p.devUrl && new URL(p.devUrl).hostname.toLowerCase() === host; } catch (_) { return false; } }) || null;
 }
 
 // ── 쿠키 — 아이디·도메인·끝나는 때·세대(접속 끊기·끄기·빼기 때 올림)
-function genState() { return cached('gen', genState0); }
-function genState0() { try { return JSON.parse(fs.readFileSync(path.join(SECRETS(), 'gate-gen.json'), 'utf8')); } catch (_) { return {}; } }
-function gen(id) { return Number(genState()[id] || 0); }
+function genFile() { return path.join(SECRETS(), 'gate-gen.json'); }
+function genState() { return fileMemo(genFile(), asObj, () => ({})); }
+function gen(id, st) { const s = st || genState(); return Number(Object.prototype.hasOwnProperty.call(s, id) ? s[id] : s['*'] || 0) || 0; }   // «*» = 세대 파일을 새로 만든 뒤의 바닥값
 /** 이 사람의 관문 쿠키를 모두 무효로 */
 function bump(id) {
-  const s = genState(); s[id] = Number(s[id] || 0) + 1;
-  const f = path.join(SECRETS(), 'gate-gen.json');
+  const f = genFile(); let s;
+  try { s = asObj(fs.readFileSync(f, 'utf8')); } catch (e) { s = e.code === 'ENOENT' ? {} : { '*': Date.now() }; }   // 깨졌으면 모두 다시 로그인 — 끊었던 쿠키가 되살아나지 않게
+  s[id] = gen(id, s) + 1;
   fs.mkdirSync(SECRETS(), { recursive: true, mode: 0o700 });
   fs.writeFileSync(f + '.tmp', JSON.stringify(s) + '\n', { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
-  memo.delete('gen');
+  touched(f);
 }
 const b64 = (s) => Buffer.from(s).toString('base64url');
 function sign(id, host) {
@@ -145,10 +173,11 @@ const LOGIN_WHY = () => ({
 function safeNext(n) { n = String(n || '/'); return /^\/(?!\/)[^\s\\]*$/.test(n) && !n.startsWith('/__gate/') && n.length < 2000 ? n : '/'; }
 async function handle(req, res, url, sock, body) {
   const send = (code, obj, head) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, head || {})); res.end(JSON.stringify(obj)); };
-  if (!isNginx(sock)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('gate: nginx only'); }
+  if (!isNginx(sock)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end('gate: nginx only'); }
   const host = String(req.headers['x-gate-host'] || '').toLowerCase();
   if (url === '/__gate/check') {
-    const r = decide({ host, uri: req.headers['x-gate-uri'], ua: req.headers['user-agent'], testHdr: String(req.headers['x-board-gate-test'] || ''), cookie: cookieOf(req) });
+    let r; try { r = decide({ host, uri: req.headers['x-gate-uri'], ua: req.headers['user-agent'], testHdr: String(req.headers['x-board-gate-test'] || ''), cookie: cookieOf(req) }); }
+    catch (e) { console.error(String(e.message || e).slice(0, 200)); res.writeHead(503, { 'Cache-Control': 'no-store' }); return res.end(); }   // 설정·열쇠를 못 읽음 — 막힘
     res.writeHead(r.ok ? 204 : r.why === 'scope' ? 403 : 401, { 'Cache-Control': 'no-store' });
     return res.end();
   }
@@ -221,5 +250,5 @@ function nginxSnippet(port) {
   ].join('\n') + '\n';
 }
 
-function init(h) { H = h; try { key(); testToken(); } catch (_) {} }   // 켜질 때 열쇠·시험 표식 파일을 만들어 둔다(솔루션 시험이 읽음)
-module.exports = { init, isNginx, projectOfHost, handle, decide, isOff, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };
+function init(h) { H = h; if (!h.readOnly) try { key(); testToken(); } catch (_) {} }   // 켜질 때 열쇠·시험 표식 파일을 만들어 둔다(솔루션 시험이 읽음)
+module.exports = { init, config, versionMac, isNginx, projectOfHost, handle, decide, isOff, cleanPath, settings, saveSettings, bump, testToken, nginxSnippet, verify, sign, DEFAULT_EXCEPT, ALWAYS, DATA_PATHS, COOKIE };
