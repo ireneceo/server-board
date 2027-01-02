@@ -41,8 +41,15 @@ const PAST_RE = /했(?:습니다|어요|음|고|다)|돌렸|실행함|실행됨|
 // 하지 말라고 적은 명령 · 지우거나 멈추는 명령 — 카드의 «붙여 넣을 명령» 으로 올리지 않는다
 const NEVER_RE = /(?:실행|입력|붙여\s*넣|사용|쓰|넣|돌리)[^.\n]{0,12}(?:마세요|마십시오|말아|말\s*것|마라|금지|않습니다|않아요|안\s*됩니다|안\s*돼요|안\s*됨)|(?:do not|don['’]t|never|must not) (?:run|use|paste|execute)/i;
 const RISKY_RE = /\brm\s+(?:-\S+\s+)*-\S*[rRf]|\b(?:mkfs|dd|shred|wipefs|shutdown|reboot|poweroff|userdel|fdisk|parted)\b|\b(?:drop|truncate)\s+(?:table|database)|\bsystemctl\s+(?:stop|disable|mask)\b|--force\b|reset\s+--hard/i;
-/** 보고에서 — { mark, markText, cmds, ask, prop } */
+//   두 벌로 돌려 씀 — 한 벌이 차면 지난 벌만 버림. 방이 1,300개라 «1,000개 넘으면 비우기» 로는 매번 전부 다시 계산했다
+const MEMO_MAX = 4000;
+let readMemo = new Map(), readOld = new Map();
 function read(report) {
+  const k = String(report || ''); let v = readMemo.get(k);
+  if (!v) { v = readOld.get(k) || read0(k); if (readMemo.size >= MEMO_MAX) { readOld = readMemo; readMemo = new Map(); } readMemo.set(k, v); }
+  return Object.assign({}, v, { cmds: v.cmds.slice() });
+}
+function read0(report) {
   const o = { cmds: [] }; let prev = '', head = '', code = false, past = false, n = 0;
   for (const long of String(report || '').split('\n')) {
     const raw = long.slice(0, 2000), never = NEVER_RE.test(raw); if (never) { o.never = true; if (code) past = true; }

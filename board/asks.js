@@ -107,12 +107,12 @@ function guessLine(cmds) {
   return null;
 }
 /** 이 카드의 줄 — sure: 접어도 되는 줄(방이 직접 적었거나 솔루션이 «번호가 커지면 앞 것을 포함» 이라고 정함) */
-function lineOf(a, bundle, alias) {   // bundle: true/false 또는 (명령 모양) → 접을까(주인이 모양마다 정한 것)
+function lineOf(a, bundle, alias) {   // bundle: true/false 또는 (명령 모양) → 접을까(주인이 모양마다 정한 것) · alias: (명령 모양) → 방이 같은 모양에 적어 둔 줄 이름
   if (a.line && Number.isFinite(Number(a.seq)) && a.seq !== null && a.seq !== '') return { line: String(a.line), seq: Number(a.seq), sure: true };
   const g = guessLine(a.terminal);
   if (!g) return null;
   const on = !!(typeof bundle === 'function' ? bundle(g.line) : bundle);
-  return { line: on && alias === g.line ? 'bundle' : g.line, seq: g.seq, sure: on, guess: true };
+  return { line: (on && alias && alias(g.line)) || g.line, seq: g.seq, sure: on, guess: true };
 }
 /**
  * 번호만 다른 같은 모양 명령이 여러 방에 열려 있는데 아무도 «새 번호가 앞 것을 대신하나» 를 정한 적이 없음 — 가장 새 카드에서 한 번 물음(그 전엔 아무것도 숨기지 않음)
@@ -155,16 +155,40 @@ function lineRefuse(rec, o) {
   if ((rec.state === 'open' || rec.state === 'pending') && o.seq < rec.seq && o.room !== rec.room) return { code: 'older', seq: rec.seq };
   return null;
 }
-const REJECT_DEF = /넣지\s*않았|반영(하지|되지)\s*않았|얹을\s*수\s*없|이미\s*(들어|반영|적용)(갔|됐|되었|되어|했)|already\s+(applied|deployed|installed)|\b(rejected|refused|not applied|out of date)\b/i;
+const REJECT_DEF = /넣지\s*않았|반영(하지|되지)\s*않았|얹을\s*수\s*없|already\s+(applied|deployed|installed)\b[^\n]{0,40}\b(skip|abort|nothing|no changes?\b)|\b(rejected|refus(ed|ing)|not applied|out of date)\b/i;
 function rejected(text, re) { if (re) { try { if (new RegExp(re, 'i').test(String(text || ''))) return true; } catch (_) { /* 잘못 적은 정규식 — 기본만 */ } } return REJECT_DEF.test(String(text || '')); }
 
 /** 보고가 «406번이 들어갔다» 고 말하나 — 같은 줄에 그 번호와 «반영됐·들어갔·적용됐» · 아직/안 됨·앞으로 할 일은 아님 */
 function saysIn(report, seq) {
   if (!/^\s*✅/u.test(String(report || '')) || !Number.isFinite(seq)) return false;
-  const n = new RegExp('(?:^|[^\\d.:])' + seq + '(?!\\d|[.:]\\d|\\s*(?:개|줄|건|곳|명|files?\\b|lines?\\b))([^\\n]{0,40})'), yes = /(?:반영|적용)(?:됐|되었|돼\s*있|이?\s*끝났|\s*완료)|들어갔|들어가\s*있|\b(?:is|was|now) (?:in|applied|live)\b/i;
+  const n = new RegExp('(?:^|[^\\d.:])' + seq + '(?!\\d|[.:]\\d|\\s*(?:개|줄|건|곳|명|files?\\b|lines?\\b))([^\\n]{0,40})'), yes = /(?:반영|적용)(?:됐|되었|돼\s*있|이?\s*끝났|\s*완료)|들어갔|들어가\s*있|들어간\s*(?:것|걸)\S{0,2}\s*(?:읽기로\s*)?확인(?!\s*(?:할|해|하려|하면|전))|\b(?:is|was|now) (?:in|applied|live)\b/i;
   const no = /아직|않|못|전입니다|뒤에|나면|으면|예정|확인\s*필요|는지|[?？]|\bnot\b|n['’]t\b|\b(?:once|after|when|if|until|will|to be)\b/i;
   // 번호와 «반영됐» 이 같은 문장에, 번호 뒤 40자 안에 · 그 사이에 다른 번호가 없어야
   return String(report).split('\n').some((l) => l.slice(0, 1000).split(/[.!。;·](?=\s|$)|(?<=[?？])/).some((t) => { const m = t.match(n), y = m && m[1].match(yes); return !!y && !/\d{3,}/.test(m[1].slice(0, y.index)) && !no.test(t) && !rejected(t); }));
+}
+
+const OUT = /(?<![가-힣])(?:안|못)\s*(?:넣|올리|올렸|올림|들어|반영|적용)(?!\S*도\s)|(?:넣|올리|들어가|반영하|반영되|적용하|적용되)지(?:는|도)?\s*(?:않(?!아도)|못|말)|(?:넣기|올리기|반영|적용|묶음|명령|번호?)\S{0,2}\s*(?:취소|보류|그만|건너)|(?:묶음|명령|번호|카드)\S{0,2}\s*닫|\bnot\s+(?:applied|deployed|installed|in\b)|\bwithout\s+(?:applying|deploying)|\b(?:cancell?ed|skipped)\b/i;
+/** ✅ 보고가 «이 번호를 안 넣었다» 고 말하나 — 그 번호가 있는 문장, 또는 다른 번호가 없는 첫 줄 · 운영·공개판 이야기는 뺌 */
+function saysOut(report, seq) {
+  return String(report || '').split('\n').filter((l) => l.trim()).some((l, i) => l.slice(0, 1000).split(/[.!。;·](?=\s|$)|(?<=[?？])/).some((t) => {
+    const m = t.match(OUT); if (!m || /운영|공개판|\bprod/i.test(t)) return false;
+    const before = (t.slice(0, m.index + m[0].length).match(/\d{2,}/g) || []).pop(), any = (t.match(/\d{2,}/g) || []).pop();
+    return before ? Number(before) === seq : any ? Number(any) === seq : i === 0;
+  }));
+}
+// 사람 답 — «안 넣기로 했어» 의 «했어» 를 «했어요» 로 읽지 않게, 안 한다는 말을 먼저 덜어 냄
+const NOT_DONE = /(?<![가-힣])(?:안|못)\s*(?:넣|올|하|할|해|했|돌|쓰)\S*(?:\s*(?:기로|거|것|게|걸)\S*)*(?:\s*(?:했|할|하)\S*)?|(?:넣|올리|하|돌리)지\S?\s*(?:않|말|마|못)\S*(?:\s*(?:했|할|하)\S*)?|(?:취소|그만|보류|건너)\S*(?:\s*(?:했|할|하)\S*)?|나중에|필요\s*없\S*|\b(?:don['’]?t|do not|did not|didn['’]?t|not|skip\w*|cancel\w*|later|never ?mind)\b[^.\n]*/gi;
+const DID = /했어|했습니다|했음|했다|넣었|올렸|돌렸|완료|됐|되었|끝났|(?:^|\s)네(?:\s|[.,!]|$)|\b(?:done|ran|applied|deployed|finished|ok|success\w*)\b/i;
+function wentIn(report, seq, says, re) {
+  if (!/^\s*✅/u.test(String(report || ''))) return 'out';
+  if (saysIn(report, seq)) return 'in';
+  if (saysOut(report, seq)) return 'out';
+  const ts = (says || []).map((s) => String(s || '')).filter((s) => s.trim());
+  const no = ts.some((t) => rejected(t, re) || (t.length <= 200 && t.search(NOT_DONE) >= 0)), yes = ts.some((t) => !rejected(t, re) && DID.test(t.replace(NOT_DONE, ' ').replace(/기로\s*(?:했|할|하)\S*/g, ' ')));
+  if (no) return yes ? 'ask' : 'out';
+  if (yes) return 'in';
+  const named = new RegExp('(?<!\\d)' + seq + '(?!\\d)[^\\n\\d?？]{0,20}(?:확인|완료|정상|성공|넣음|넣었|올렸|\\b(?:confirmed|done|verified)\\b)', 'i');
+  return !ts.length && named.test(String(report)) ? 'in' : 'ask';
 }
 
 // ── 4. 묶음 만들기는 한 곳 ──
@@ -212,4 +236,4 @@ function sameTopic(a, b, stop) {
   return hit.length >= 2 && hit.length >= 0.5 * Math.min(x.size, y.size) ? hit : null;
 }
 
-module.exports = { ui, normOptions, optionLines, boldQs, key, askIds, answeredBy, guessLine, lineOf, lineAsks, foldLines, lineRefuse, rejected, saysIn, bundleWaits, batchParts, sameTopic };
+module.exports = { ui, normOptions, optionLines, boldQs, key, askIds, answeredBy, guessLine, lineOf, lineAsks, foldLines, lineRefuse, rejected, saysIn, saysOut, wentIn, bundleWaits, batchParts, sameTopic };

@@ -380,8 +380,15 @@ test('답을 받아 차례만 기다리는 검증 방은 «멈춤» 이 아님 �
   put1({ qid: 'laterx', fromLater: true }); assert.deepEqual(see(off), ['resume', 'stuck']);
   put1({ qid: 'limitx', fromLimit: true }); assert.deepEqual(see(off), ['resume', 'stuck']);
   put1({ qid: 'replyy', task: board.RESUME_TEXT }); assert.deepEqual(see(off), ['resume', 'stuck'], '«재개» 는 답이 아님');
+  put1({ qid: 'notex', note: true }); assert.deepEqual(see(off), ['note', 'note']);
+  assert.equal(board.verifyRoomState(board.loadState(), off), 'reply', '깨우기·배포 조건이 읽는 상태는 그대로');
+  await tick([off], clock + 90 * 60e3); assert.equal(board.loadState().queue.length, 1); assert.equal(V().batch.qid, q1); assert.ok(!(V().batch.wakes || []).length);
+  // 일하는 중에 말이 줄 섬 — «검증» 줄도 배포 버튼도 «검증 중»(state 없음 = 화면 «묶음 검증 중»)
+  const busy = Object.assign({}, off, { turnOpen: true, alive: true, status: { code: 'working' } });
+  for (const qid of ['notex', 'replyx']) { put1({ qid, note: qid === 'notex' || undefined }); assert.deepEqual(see(busy), [undefined, 'run'], qid); }
   const h = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(h, /bs === 'reply' \? K\('🧪 답 받음/); assert.match(h, /\n +reply: K\('🧪 답 받음/);
+  assert.match(h, /bs === 'note' \? K\('🧪 보낸 말/); assert.match(h, /\n +note: K\('🧪 보낸 말/);
   reset();
 });
 

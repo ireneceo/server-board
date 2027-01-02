@@ -61,3 +61,9 @@ test('선택지 카드 — 버튼이 나오고 «답하기» 는 «다른 답 �
   S.own(false); const m = S.askSpec(d, room); assert.deepEqual(m.btns.map((p) => p.id), ['keep']); assert.equal(m.rec, false, '옛 «권고대로» 로 새지 않음'); S.own(true);
   assert.deepEqual(S.askSpec(d, room).btns.map((p) => p.id), ['rec', 'keep']);
 });
+
+test('배포 결과 카드 — 권고는 한 번만(카드 공통 줄) · 단추는 «✓ 확인함»', () => {
+  assert.match(h, /if \(a\.recommend && special\) it\.appendChild/); assert.match(h, /var special = [^;]*a\.deployBook/);
+  const part = cut('      if (a.deployBook) {', "      if (a.kind === 'acctwarn') {");
+  assert.doesNotMatch(part, /a\.recommend/); assert.match(part, /✓ 확인함/);
+});

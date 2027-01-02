@@ -3981,10 +3981,10 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
     if (x.batch) {   // 멈춤·차례 기다림이면 까닭을 바로 아래에
       var bs = x.batch.state, bAt = x.batch.stopAt ? K(' · ' + hm(x.batch.stopAt) + ' 부터', ' · since ' + hm(x.batch.stopAt)) : '';
       if (bs === 'stuck' || bs === 'resume') say(K('⚠ 검증 방이 멈춤', '⚠ Verification session stopped') + bAt + K(' · 방 ', ' · session ') + x.batch.room, 'cc-b');
-      else say(x.batch.parked ? K('🧪 묶음 검증 잠깐 멈춤', '🧪 Batch paused') : bs === 'reply' ? K('🧪 답 받음 — 검증 방 차례 기다림 · 방 ', '🧪 Answered — verification waiting its turn · session ') + x.batch.room : bs === 'ask' ? K('🧪 검증 방이 답 기다림 · 방 ', '🧪 Verification needs your answer · session ') + x.batch.room : bs === 'wait' ? K('🧪 검증 방 기다리는 중 — ', '🧪 Verification waiting — ') + (x.batch.waitFor || '') : x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : x.batch.front ? K('🧪 묶음 검증 — 대기열 맨 앞', '🧪 Batch — front of the queue') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
+      else say(x.batch.parked ? K('🧪 묶음 검증 잠깐 멈춤', '🧪 Batch paused') : bs === 'reply' ? K('🧪 답 받음 — 검증 방 차례 기다림 · 방 ', '🧪 Answered — verification waiting its turn · session ') + x.batch.room : bs === 'note' ? K('🧪 보낸 말 — 검증 방 차례 기다림 · 방 ', '🧪 Message sent — verification waiting its turn · session ') + x.batch.room : bs === 'ask' ? K('🧪 검증 방이 답 기다림 · 방 ', '🧪 Verification needs your answer · session ') + x.batch.room : bs === 'wait' ? K('🧪 검증 방 기다리는 중 — ', '🧪 Verification waiting — ') + (x.batch.waitFor || '') : x.batch.room ? K('🧪 묶음 검증 중', '🧪 Batch running') : x.batch.front ? K('🧪 묶음 검증 — 대기열 맨 앞', '🧪 Batch — front of the queue') : K('🧪 묶음 검증 차례 기다림', '🧪 Batch queued'));
       var hold = (p.queueHold || []).filter(function (t) { return !/^🔍/.test(t); })[0];
       if (bs === 'stuck' || bs === 'resume') say(bs === 'resume' ? K('상황판이 이어서 시킴 — 차례가 오면 계속해요(할 것 없음)', 'Queued to continue — nothing to do') + (hold ? ' · ' + hold : '') : K('상황판이 몇 분 안에 다시 깨워요. 두 번 깨워도 멈추면 새 검증으로 바꿔요(할 것 없음)', 'The board wakes it within minutes; after two tries it starts a new verification — nothing to do')).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
-      else if (bs === 'reply' && !x.batch.parked) say(K('차례가 오면 보낸 답으로 이어서 검증해요(할 것 없음)', 'It continues with your answer when its turn comes — nothing to do') + (hold ? ' · ' + hold : '')).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
+      else if ((bs === 'reply' || bs === 'note') && !x.batch.parked) say((bs === 'note' ? K('차례가 오면 남긴 말을 전하고 이어서 검증해요(할 것 없음)', 'It gets your message and continues when its turn comes — nothing to do') : K('차례가 오면 보낸 답으로 이어서 검증해요(할 것 없음)', 'It continues with your answer when its turn comes — nothing to do')) + (hold ? ' · ' + hold : '')).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
       else if (x.batch.parked || !x.batch.room) say(hold || (x.batch.parked ? K('곧 이어서 해요', 'Continues shortly') : K('곧 열려요', 'Opens shortly'))).style.cssText = 'font-size:12px;flex-basis:100%;overflow-wrap:anywhere;order:9;';
     }
     if (pd.err) say(K('⚠ git 을 못 읽음 — 배포 막힘', '⚠ Cannot read git — deploys blocked'), 'cc-b');
@@ -5950,7 +5950,6 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
         wrap.appendChild(it); return;
       }
       if (a.deployBook) {   // 배포 예약 안내 — 답할 것이 없음: 확인(예약 그대로) · 그만두기
-        if (a.deployBook === 'note' && a.recommend) { var bkR = el('div', 'note', '👉 ' + a.recommend); bkR.style.cssText = 'margin-top:8px;font-weight:700;white-space:pre-wrap;'; it.appendChild(bkR); }
         var bk1 = el('button', 'btn', a.deployBook === 'on' ? K('✓ 확인 — 예약 그대로', '✓ OK — keep it booked') : K('✓ 확인함', '✓ OK'));
         bk1.addEventListener('click', function () { act('/api/asks/' + a.aid + '/delete', {}, bk1); });
         bar.appendChild(bk1);
@@ -9417,6 +9416,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
             run: bkV ? K('🧪 검증 중', '🧪 verifying') : K('🔧 막힘 고치는 중', '🔧 clearing the hold'),
             ask: bkV ? K('🧪 검증 방이 답 기다림', '🧪 verification needs your answer') : K('🔧 고치는 방이 답 기다림', '🔧 fix needs your answer'),
             reply: K('🧪 답 받음 — 검증 차례 기다림', '🧪 answered — verification waiting its turn'),
+            note: K('🧪 보낸 말 — 검증 차례 기다림', '🧪 message sent — verification waiting its turn'),
             stuck: K('⚠ 검증 방이 멈춤 — 다시 깨우는 중', '⚠ verification stopped — waking it'),
             paused: K('작업 일시정지라 못 이어감', 'held — work is paused'),
             work: K('하던 방 ' + (ds.n || 1) + '개만 마치면 검증(새 일은 멈춤)', (ds.n || 1) + ' running session(s) to finish, then verify (new work held)'),
@@ -9447,7 +9447,7 @@ echo "⑥ Tailscale:"; /Applications/Tailscale.app/Contents/MacOS/Tailscale stat
               + (ds.step === 'paused' ? K('작업 일시정지를 풀면 이어서 배포해요. ', 'It continues when the pause is lifted. ') : ds.step === 'work' ? K('지금 일하는 방' + ((ds.names || []).length ? '(' + ds.names.map(function (x) { return '«' + x + '»'; }).join(', ') + ')' : '') + '의 차례가 끝나면, 새로 생긴 검증 전 커밋을 검증하고 배포해요. 그동안 다른 새 일은 시작하지 않아요. ', 'There are new unverified commits; when the running session ends its turn they are verified, then deployed. No other new work starts meanwhile. ')
                 : bkV ? K('검증 전인 일을 «🧪 묶음 검증» 방이 확인하고, 통과하면 검증하며 고친 것까지 상황판이 이어서 배포해요(다시 누를 것 없음). ', 'A «🧪 batch verification» session checks the unverified work; if it passes, the board deploys, including fixes made during verification (nothing more to press). ')
                 : K('배포를 막던 것을 작업방이 고치고, 고쳐지면 상황판이 이어서 배포해요. ', 'A session clears what held the deploy, then the board deploys. '))
-              + ((ds.step === 'queue' || ds.step === 'parked' || ds.step === 'reply') && bkHold ? K('아직 못 여는 까닭: ', 'Not opening yet: ') + bkHold + ' ' : '')
+              + ((ds.step === 'queue' || ds.step === 'parked' || ds.step === 'reply' || ds.step === 'note') && bkHold ? K('아직 못 여는 까닭: ', 'Not opening yet: ') + bkHold + ' ' : '')
               + (ds.pin ? K('이번에 나가는 범위는 누른 때의 커밋 ' + ds.pin + ' 까지예요 — 그 뒤 커밋은 다음 배포로(검증하며 고친 것이 섞이면 그만큼만 넓혀 다시 검증). ', 'This deploy covers commits up to ' + ds.pin + ' (when you pressed) — later ones go in the next deploy, unless a fix made during verification needs them. ') : '')
               + K(hm(ds.until) + ' 까지 안 끝나면 자동 배포를 그만두고 여기에 알려요. 그만두려면 옆 «배포 그만두기»(카드를 빼도 예약은 그대로)', 'If it is not finished by ' + hm(ds.until) + ' it stops and says so here. To cancel, press «Cancel deploy» next to it (closing the card keeps it booked)') + (ds.room ? K(' · 누르면 그 방을 엽니다', ' · click to open that session') : '')
             : ds.phase === 'bookstop' ? (ds.passed ? K('배포를 막던 것을 고치면서 코드가 바뀌어 상황판이 혼자 배포하지 않았어요. 누르면 배포로 이어져요', 'Clearing the block changed code, so the board did not deploy by itself. Press to deploy') : K('눌러 둔 배포가 나가지 않았어요 — 운영은 그대로예요. 까닭: ', 'The booked deploy did not run — production is unchanged. Why: ') + (ds.why || '?') + K(' · 다시 누르면 새로 시작', ' · press to start again'))

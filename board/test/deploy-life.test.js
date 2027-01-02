@@ -199,7 +199,7 @@ test('6시간 넘게 안 끝남 — 그 밤 점검은 건너뜀, 까닭이 결�
 
 test('상황판이 멈춰 둔 시간은 예약 6시간에서 뺌 · 주인이 건 일시정지는 그대로 셈', async () => {
   const id = await bookedVerify(600), sid = A().list.find((x) => x.id === id).sessionId; let s = S(); const now = Date.now(), ch = s.deployAuto.demo, age = board.bookAge(ch, now);
-  s.parked[sid] = { id, sessionId: sid, project: 'demo', why: '정기 점검', at: iso() }; s.paused = { demo: { gate: 'check' } };
+  s.parked[sid] = { id, sessionId: sid, project: 'demo', why: '정기 점검', at: new Date(now).toISOString() }; s.paused = { demo: { gate: 'check' } };
   assert.equal(board.bookHeldTick(s, 'demo', now), true); assert.equal(board.bookAge(ch, now + 3600e3), age, '멈춘 동안 안 늘어남');
   assert.ok(board.deployBooked(s, [], 'demo').until > Date.parse(ch.pressedAt) + 6 * 3600e3 - 1);
   s.parked = {}; s.paused = {}; assert.equal(board.bookHeldTick(s, 'demo', now + 3600e3), true); assert.equal(board.bookAge(ch, now + 2 * 3600e3), age + 3600e3);

@@ -13,6 +13,10 @@ test('질문 정리(저장함)는 틈보다 앞', () => {
   const gap = b.indexOf('await lastDevDoneFromGit');
   assert.ok(gap > 0 && b.indexOf('collectAsks(') > 0 && b.indexOf('collectAsks(') < gap);
   assert.ok(!/collectAsks\(|saveState\(/.test(b.slice(gap)));
+  const st = b.indexOf('\n  let st = freshSt();'), ask = b.indexOf('collectAsks('), re = b.lastIndexOf('st = freshSt();', ask);
+  assert.ok(st > 0 && st < re && re < ask && !/\bawait\b/.test(b.slice(re, ask)));
+  assert.ok(!/saveState\(st\)/.test(b), '묶음 안에서 st 를 직접 저장하지 않음');
+  for (const f of ['browseSettle(', 'browseDupTick(', 'browseFixTick(', 'askLinesTick(', 'finishTick(']) assert.ok(b.indexOf(f) > 0 && b.indexOf(f) < st, f);
 });
 
 test('진짜로 켠 상황판 — 일꾼 길로 온 접속도 누구인지 가림(사람 로그인 없이는 주인이 아님) · 관문은 nginx 아니면 거절', { skip: !fs.existsSync('/proc/net/tcp') && 'no /proc' }, async () => {

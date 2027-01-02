@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.7.14] - 2027-01-02
+
+- **Less work when the board rebuilds its page data** — that work blocks every other request, including the sign-in check nginx makes for each dev-site file, so dev sites behind the gate could stall. The board now repeats far less, pauses between short steps so other requests get through, and does not rebuild when nothing changed. This reduces the stalls but does not remove them: on a busy board with many sessions we still measured waits of 1–3 seconds. Any freeze over half a second is written to the daily log with the part that caused it (`loop-stall`).
+- **Docs: what «contact the makers» sends, in full** — the name and nickname boxes are prefilled (edit or clear them), and a random install key and per-sender code go along so replies reach the right person.
+- **Clearer state for a batch verification session you wrote to** — a message you left for it no longer shows as «Answered»; it now says «Message sent — verification waiting its turn». While the session is still working, the «Verify» row and the deploy button both say it is running. Only the labels changed.
+- **Numbered command cards: «finished» no longer means «applied»** — when the session with the newest number ended with ✅ after you said not to apply it, the board still treated that number as live, removed the older card and refused to take it again. It now looks at the report and your answer; if they do not say, it asks that session once.
+- **«Show separately» fully undoes «newer replaces older»** — older numbers can be posted again and new sessions are no longer told to stop at the commit. Cards that name their line anything other than `bundle` are now grouped with unnamed cards for the same command.
+- **«It's already applied» is no longer counted as a rejection** of the command.
+- **`kit/bin/collab-guard-stats` runs again** — it looked for `projects.json` inside `kit/` and stopped with an error. It now reads the board folder, and prints one line when there is nothing to count yet.
+- **«Later» reports wake at the right time** — when a 🕓 report wrote its time after a date with a closing bracket, a weekday or a Korean particle, for example «내일(12-27) 오전 9시», the time was missed and the session was woken at midnight instead.
+- **Deploy result cards show their recommendation once** — the same text appeared twice on the card.
+
 ## [0.7.13] - 2027-01-01
 
 - **You can now write to the makers from your board** — the receiving address is open, so the «contact the makers» line now appears at the top of the guide and at the bottom of the page. Write a message, attach files, and read replies under «My inquiries». Nothing is sent until someone presses «Send». To turn it off or allow only the owner, set `"feedback": {"send": "off"}` or `"owner"` in `board/config.json` and restart the board.

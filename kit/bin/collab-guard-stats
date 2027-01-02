@@ -4,11 +4,24 @@ Fable 완료 검증(12-23): 장부 ÷ 커밋 ≥ 80% 이고 잘못 멈춤 0 이�
 쓰는 법: python3 -I bin/collab-guard-stats [일수=3]"""
 import json, os, re, subprocess, sys, time, collections
 BASE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+if os.path.basename(BASE) == 'kit':
+    BASE = os.path.dirname(BASE)  # 공개판은 kit/bin 에 있음 — 상황판 폴더는 한 칸 위(collab-guard 와 같음)
 D = os.path.join(BASE, 'board', 'log', 'collab')
 SKIP = re.compile(r'(^|/)(session-state\.md|MEMORY\.md|CHANGELOG\.md)$|/\.claude/|/node_modules/|/(dist|build|coverage|\.next|out)/|/log/|/logs/|\.(lock|log|map|min\.js|min\.css)$|(^|/)package-lock\.json$')
+
+
+def load(path, what):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        print('%s 아직 없어 셀 것이 없습니다 — %s' % (what, path))
+        sys.exit(0)
+
+
 days = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-repos = [BASE] + [p['dir'] for p in json.load(open(os.path.join(BASE, 'projects.json'))) if p.get('dir') and os.path.isdir(os.path.join(p['dir'], '.git'))]
-led = json.load(open(os.path.join(D, 'ledger.json')))
+repos = [BASE] + [p['dir'] for p in load(os.path.join(BASE, 'projects.json'), '솔루션 목록(projects.json)이') if p.get('dir') and os.path.isdir(os.path.join(p['dir'], '.git'))]
+led = load(os.path.join(D, 'ledger.json'), '협업 검사 장부(ledger.json)가')
 L = collections.defaultdict(set)
 for f, es in led.items():
     for e in es:

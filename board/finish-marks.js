@@ -14,9 +14,16 @@ function idsIn(t) {
   return [...new Set((s.match(ID_RE) || []).filter((x) => /[0-9]/.test(x)).concat(after.match(ID_RE) || []))].slice(0, 12);
 }
 /** 보고 글 → { diff, left, stage:{n,of,next} } (없는 것은 빠짐) · 줄 머리에 있을 때만(본문 속 인용은 안 셈) */
+const MEMO_MAX = 4000;   // 두 벌로 돌려 씀(방 수보다 커야 함)
+let marksMemo = new Map(), marksOld = new Map();
 function parseMarks(report) {
+  if (typeof report !== 'string' || !report) return {};
+  let v = marksMemo.get(report);
+  if (!v) { v = marksOld.get(report) || parseMarks0(report); if (marksMemo.size >= MEMO_MAX) { marksOld = marksMemo; marksMemo = new Map(); } marksMemo.set(report, v); }
+  return Object.assign({}, v, v.leftIds ? { leftIds: v.leftIds.map((x) => x.slice()) } : {}, v.stage ? { stage: Object.assign({}, v.stage) } : {});
+}
+function parseMarks0(report) {
   const out = {};
-  if (typeof report !== 'string' || !report) return out;
   // 코드 묶음(```) 안은 예시일 수 있어 뺀다
   let inCode = false;
   for (const raw of report.split('\n')) {
